@@ -3266,8 +3266,29 @@ const CPTEC_RADAR_CONFIG = {
 const CPTEC_RADAR_LIVE_POLL_MS=60000;
 let cptecRadarLiveTimer=null;
 let cptecRadarLiveBusy=false;
+const CPTEC_NOWCAST_BASE="https://nowcasting.cptec.inpe.br";
 function cptecProxyUrl(apiPath){
  return "/api/cptec?path="+encodeURIComponent(apiPath);
+}
+function cptecDirectUrl(apiPath){
+ return CPTEC_NOWCAST_BASE+apiPath;
+}
+// Tenta primeiro o proxy local (quando o servidor oferece /api/cptec).
+// Se o app estiver hospedado apenas como HTML estático, tenta a API oficial.
+async function cptecFetchJson(apiPath){
+ const urls=[cptecProxyUrl(apiPath),cptecDirectUrl(apiPath)];
+ let lastError=null;
+ for(const url of urls){
+  try{
+   const response=await fetch(url,{cache:"no-store",headers:{Accept:"application/json"}});
+   if(!response.ok)throw new Error("HTTP "+response.status);
+   const body=await response.text();
+   let payload;
+   try{payload=JSON.parse(body);}catch(_){throw new Error("A resposta não é JSON válido");}
+   return payload;
+  }catch(error){lastError=error;}
+ }
+ throw lastError||new Error("Não foi possível consultar o Nowcasting/CPTEC.");
 }
 function cptecTimesPath(station){
  return "/paths/radar/layers/"+station.path+"/times";
@@ -3280,8 +3301,14 @@ let cptecRadarRequest=0;
 let cptecRadarActiveKey=null;
 let cptecRadarOverlay=null;
 
+function cptecFramePath(station,time){
+ return "/paths/frames/radar/"+station.path+"/"+time+"/full";
+}
 function cptecFrameUrl(station,time){
- return cptecProxyUrl("/paths/frames/radar/"+station.path+"/"+time+"/full");
+ return cptecProxyUrl(cptecFramePath(station,time));
+}
+function cptecDirectFrameUrl(station,time){
+ return cptecDirectUrl(cptecFramePath(station,time));
 }
 function cptecExtractTimes(payload){
  const found=new Set();
@@ -3376,6 +3403,13 @@ function cptecRenderFrame(){
  const overlay=L.imageOverlay(cptecFrameUrl(station,time),cptecRadarBounds(station),{
   opacity:0,interactive:false,crossOrigin:false,zIndex:651,className:"leaflet-radar-raster"
  });
+ let directFrameRetried=false;
+ overlay.on("error",()=>{
+  if(directFrameRetried)return;
+  directFrameRetried=true;
+  // Fallback direto para instalações sem a rota /api/cptec no servidor.
+  overlay.setUrl(cptecDirectFrameUrl(station,time));
+ });
  if(slider){slider.max=String(cptecRadarFrames.length-1);slider.value=String(cptecRadarIndex);}
  if(label)label.textContent=(cptecRadarIndex+1)+" / "+cptecRadarFrames.length+" · "+pretty;
  if(stationLabel)stationLabel.textContent=station.label;
@@ -3439,9 +3473,7 @@ async function cptecLoadLegend(key,request){
  if(!station||!target)return;
  target.textContent="Carregando legenda oficial do CPTEC/INPE…";
  try{
-  const response=await fetch(cptecProxyUrl("/paths/radar/layers/"+station.path+"/legend"),{cache:"no-store"});
-  if(!response.ok)throw new Error("HTTP "+response.status);
-  const payload=await response.json();
+  const payload=await cptecFetchJson("/paths/radar/layers/"+station.path+"/legend");
   if(request!==cptecRadarRequest)return;
   const entries=cptecLegendEntries(payload);
   target.replaceChildren();
@@ -3479,9 +3511,7 @@ async function cptecPollLatestFrames(){
  if(!station||cptecRadarLiveBusy)return;
  cptecRadarLiveBusy=true;
  try{
-  const response=await fetch(cptecProxyUrl(cptecTimesPath(station)),{cache:"no-store"});
-  if(!response.ok)throw new Error("HTTP "+response.status);
-  const payload=await response.json();
+  const payload=await cptecFetchJson(cptecTimesPath(station));
   const fresh=cptecExtractTimes(payload);
   if(!fresh.length)throw new Error("A API não retornou horários reconhecíveis.");
   if(key!==cptecRadarActiveKey)return;
@@ -3524,9 +3554,7 @@ async function cptecLoadStation(key){
  cptecLoadLegend(key,request);
  let times=[];
  try{
-  const response=await fetch(cptecProxyUrl(cptecTimesPath(station)),{cache:"no-store"});
-  if(!response.ok)throw new Error("HTTP "+response.status);
-  const payload=await response.json();
+  const payload=await cptecFetchJson(cptecTimesPath(station));
   const apiTimes=cptecExtractTimes(payload);
   if(apiTimes.length)times=apiTimes;
   else throw new Error("A API não retornou horários reconhecíveis.");
@@ -3536,7 +3564,7 @@ async function cptecLoadStation(key){
   cptecRadarFrames=[];
   if(label)label.textContent="— / —";
   if(slider){slider.max="0";slider.value="0";}
-  cptecSetStatus("Não foi possível consultar horários atuais de "+station.label+": "+error.message+". Nenhum horário antigo será exibido como se fosse atual.");
+  cptecSetStatus("Não foi possível consultar horários atuais de "+station.label+": "+error.message+". Verifique a conexão com o Nowcasting/CPTEC e a disponibilidade de CORS/proxy. Nenhum horário antigo será exibido como se fosse atual.");
   return;
  }
  if(request!==cptecRadarRequest)return;
@@ -3580,8 +3608,10 @@ function cptecSelectProduct(product){
  goes13Enabled=false;
  clearInterval(goes13RefreshTimer);goes13RefreshTimer=null;
  const station=CPTEC_RADAR_CONFIG[key];
- document.getElementById("subtitle").textContent="CPTEC/INPE · "+station.label.toUpperCase()+" · CAPPI 3 KM";
- document.querySelector(".loop h3").textContent="ANIMAÇÃO TEMPORAL · RADAR REGIONAL CPTEC/INPE";
+ const subtitle=document.getElementById("subtitle");
+ if(subtitle)subtitle.textContent="CPTEC/INPE · "+station.label.toUpperCase()+" · CAPPI 3 KM";
+ const loopTitle=document.querySelector(".loop h3");
+ if(loopTitle)loopTitle.textContent="ANIMAÇÃO TEMPORAL · RADAR REGIONAL CPTEC/INPE";
  map.fitBounds(cptecRadarBounds(station),{padding:[18,18],maxZoom:7});
  cptecLoadStation(key);
 }
@@ -7286,7 +7316,7 @@ function cgCptecRequestLocation(){
    if(window.L&&window.map){if(cgCptecUserMarker&&map.hasLayer(cgCptecUserMarker))map.removeLayer(cgCptecUserMarker);cgCptecUserMarker=L.circleMarker(here,{radius:7,color:'#fff',weight:2,fillColor:'#16a6ff',fillOpacity:1}).addTo(map).bindPopup('Sua localização · análise CAPPI 3 km');}
   }catch(e){}
   const configs=CPTEC_RADAR_CONFIG||{};
-  const candidates=['ararangua','gama','morroigreja','picocouto'].map(key=>({key,station:configs[key]}).filter(x=>x.station).map(x=>({...x,distance:cgCptecDistanceKm(here,x.station.center)}))).flat().sort((a,b)=>a.distance-b.distance);
+  const candidates=['ararangua','gama','morroigreja','picocouto'].map(key=>({key,station:configs[key]})).filter(x=>x.station).map(x=>({...x,distance:cgCptecDistanceKm(here,x.station.center)})).sort((a,b)=>a.distance-b.distance);
   const nearest=candidates[0];
   if(!nearest||nearest.distance>nearest.station.rangeKm){
    status.textContent='Localização obtida, mas nenhum dos quatro radares selecionados está dentro do alcance configurado. Não é possível concluir se está chovendo com esses radares.';
