@@ -86,11 +86,22 @@ function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
 // A conexão HTTPS continua usando o hostname original para validar o certificado TLS.
 const cptecDnsResolver = new dns.Resolver();
 cptecDnsResolver.setServers(['1.1.1.1', '8.8.8.8']);
+const cptecDnsCache = new Map();
+const CPTEC_DNS_CACHE_MS = 10 * 60 * 1000;
+const cptecHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 8, maxFreeSockets: 4 });
 
 function cptecLookup(hostname, options, callback) {
+  const cached = cptecDnsCache.get(hostname);
+  if (cached && cached.expiresAt > Date.now()) {
+    const records = cached.records;
+    if (options && options.all) return callback(null, records);
+    return callback(null, records[0].address, records[0].family);
+  }
+
   dns.lookup(hostname, { all: true, verbatim: true }, (systemError, records) => {
     const usable = (records || []).filter((item) => item && item.address);
     if (!systemError && usable.length) {
+      cptecDnsCache.set(hostname, { records: usable, expiresAt: Date.now() + CPTEC_DNS_CACHE_MS });
       if (options && options.all) return callback(null, usable);
       return callback(null, usable[0].address, usable[0].family);
     }
@@ -105,10 +116,43 @@ function cptecLookup(hostname, options, callback) {
         return callback(systemError || dnsError || new Error('Falha de resolução DNS do CPTEC.'));
       }
       const fallbackRecords = addresses.map((address) => ({ address, family: 4 }));
+      cptecDnsCache.set(hostname, { records: fallbackRecords, expiresAt: Date.now() + CPTEC_DNS_CACHE_MS });
       if (options && options.all) return callback(null, fallbackRecords);
       return callback(null, fallbackRecords[0].address, 4);
     });
   });
+}
+
+// Cache curto para quadros recentes e cache longo para metadados estáveis.
+// Em falha momentânea do upstream, o último conteúdo válido continua disponível.
+const cptecResponseCache = new Map();
+const CPTEC_CACHE_MAX_ENTRIES = 180;
+function cptecCachePolicy(pathname) {
+  if (/\/legend$/i.test(pathname)) return { ttl: 6 * 60 * 60 * 1000, stale: 24 * 60 * 60 * 1000 };
+  if (/\/times$/i.test(pathname)) return { ttl: 20 * 1000, stale: 5 * 60 * 1000 };
+  return { ttl: 12 * 1000, stale: 3 * 60 * 1000 };
+}
+function cptecResponseFromCache(entry) {
+  return {
+    ok: entry.status >= 200 && entry.status < 300,
+    status: entry.status,
+    headers: { get: (name) => entry.headers[String(name).toLowerCase()] ?? null },
+    text: async () => entry.body.toString('utf8'),
+    arrayBuffer: async () => entry.body.buffer.slice(entry.body.byteOffset, entry.body.byteOffset + entry.body.byteLength)
+  };
+}
+function cptecCacheStore(key, status, headers, body, policy) {
+  cptecResponseCache.delete(key);
+  cptecResponseCache.set(key, {
+    status,
+    headers,
+    body: Buffer.from(body),
+    expiresAt: Date.now() + policy.ttl,
+    staleUntil: Date.now() + policy.ttl + policy.stale
+  });
+  while (cptecResponseCache.size > CPTEC_CACHE_MAX_ENTRIES) {
+    cptecResponseCache.delete(cptecResponseCache.keys().next().value);
+  }
 }
 
 // Implementação HTTPS com lookup DNS customizado para a API CPTEC.
@@ -120,29 +164,53 @@ function fetchCptecWithDns(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
       return reject(new Error('Destino HTTPS do CPTEC não permitido.'));
     }
 
+    const cacheKey = target.pathname;
+    const policy = cptecCachePolicy(target.pathname);
+    const cached = cptecResponseCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      // Atualiza a posição no Map para manter os itens usados recentemente.
+      cptecResponseCache.delete(cacheKey);
+      cptecResponseCache.set(cacheKey, cached);
+      return resolve(cptecResponseFromCache(cached));
+    }
+
+    let settled = false;
+    const useStaleOrReject = (error) => {
+      if (settled) return;
+      settled = true;
+      const stale = cptecResponseCache.get(cacheKey);
+      if (stale && stale.staleUntil > Date.now()) {
+        console.warn('[CLOUDGOD CPTEC] Upstream indisponível; servindo cache anterior:', target.pathname, error?.message || error);
+        return resolve(cptecResponseFromCache(stale));
+      }
+      reject(error);
+    };
+
     const request = https.request(target, {
       method: 'GET',
       headers: options.headers || {},
       lookup: cptecLookup,
+      agent: cptecHttpsAgent,
       servername: target.hostname,
       timeout: timeoutMs
     }, (response) => {
       const chunks = [];
       response.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-      response.on('error', reject);
+      response.on('error', useStaleOrReject);
       response.on('end', () => {
+        if (settled) return;
+        settled = true;
         const body = Buffer.concat(chunks);
-        const headerGet = (name) => {
-          const value = response.headers[String(name).toLowerCase()];
-          return Array.isArray(value) ? value.join(', ') : (value == null ? null : String(value));
-        };
-        resolve({
-          ok: response.statusCode >= 200 && response.statusCode < 300,
-          status: response.statusCode || 0,
-          headers: { get: headerGet },
-          text: async () => body.toString('utf8'),
-          arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)
-        });
+        const headers = {};
+        for (const name of ['content-type', 'content-length', 'last-modified', 'etag']) {
+          const value = response.headers[name];
+          if (value != null) headers[name] = Array.isArray(value) ? value.join(', ') : String(value);
+        }
+        const status = response.statusCode || 0;
+        if (status >= 200 && status < 300 && body.length) {
+          cptecCacheStore(cacheKey, status, headers, body, policy);
+        }
+        resolve(cptecResponseFromCache({ status, headers, body }));
       });
     });
 
@@ -151,7 +219,7 @@ function fetchCptecWithDns(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
       error.name = 'AbortError';
       request.destroy(error);
     });
-    request.on('error', reject);
+    request.on('error', useStaleOrReject);
     request.end();
   });
 }
@@ -479,7 +547,18 @@ app.route('/api/radar-image').get(async (req, res) => {
 
 app.get('/health', (_req, res) => {
   res.set('Cache-Control', 'no-store');
-  res.json({ ok: true, service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature', apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature'] });
+  res.json({
+    ok: true,
+    service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature',
+    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature'],
+    cptec: {
+      upstream: 'https://nowcasting.cptec.inpe.br/api/v1',
+      dnsFallback: ['1.1.1.1', '8.8.8.8'],
+      dnsCacheEntries: cptecDnsCache.size,
+      responseCacheEntries: cptecResponseCache.size,
+      responseCacheLimit: CPTEC_CACHE_MAX_ENTRIES
+    }
+  });
 });
 
 app.options(['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature'], (req, res) => {

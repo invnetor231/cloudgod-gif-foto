@@ -1006,6 +1006,9 @@ button:active,.mode-button:active,.cg-shortcut:active,.render-preset:active,.cg-
 
 <style>
 /* Fallback visual para imagens cuja origem bloqueia leitura de pixels por CORS. */
+.leaflet-image-layer.cg-quality-image-processed{image-rendering:auto!important}
+.leaflet-image-layer.cg-quality-image-processed.radar-quality-ultra{filter:saturate(1.18) contrast(1.08)!important}
+.leaflet-image-layer.cg-quality-image-processed.radar-quality-realgod{filter:saturate(1.25) contrast(1.12) brightness(1.02)!important}
 .leaflet-radar-raster.radar-quality-css-fallback img{transform:none!important}
 .leaflet-radar-raster.radar-quality-css-fallback.radar-quality-smooth img{filter:none!important}
 .leaflet-radar-raster.radar-quality-css-fallback.radar-quality-ultra img{filter:saturate(1.18) contrast(1.08)!important}
@@ -1206,6 +1209,36 @@ button{letter-spacing:.2px}
 @media(max-width:520px){.cg-raincalc-grid{grid-template-columns:1fr}.cg-raincalc-wide{grid-column:auto}}
 </style>
 
+
+<style id="cloudgod-growup-ui">
+:root{scroll-behavior:smooth}
+button,select,input{touch-action:manipulation}
+button:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:2px solid #38a7ff;outline-offset:2px}
+.map-card,.panel,.loop{transition:border-color .18s ease,box-shadow .18s ease}
+.map-card:hover,.panel:hover,.loop:hover{border-color:#c7dcf3;box-shadow:0 12px 34px #234b7718}
+#map{contain:layout paint;isolation:isolate}
+.leaflet-image-layer{will-change:opacity}
+.render-preset{min-height:58px}
+.cptec-radar-controls button{min-height:40px}
+@media(max-width:850px){
+ main{padding:10px}
+ .dashboard{grid-template-columns:minmax(0,1fr)!important;gap:12px}
+ #map{height:58dvh;min-height:380px;max-height:720px}
+ .side{gap:10px}
+}
+@media(max-width:520px){
+ header{height:auto;min-height:62px;padding:9px 12px}
+ .brand{gap:8px}.logo{width:38px;height:38px}
+ main{padding:8px}
+ #map{height:55dvh;min-height:340px}
+ .map-head{height:auto;min-height:58px;padding:10px;gap:8px}
+ .cptec-radar-controls{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .cptec-radar-controls .primary{grid-column:span 2}
+ .render-quality-panel{padding:10px}
+}
+@media(prefers-reduced-motion:reduce){:root{scroll-behavior:auto}*,*:before,*:after{transition-duration:.01ms!important;animation-duration:.01ms!important;animation-iteration-count:1!important}}
+</style>
+
 </head>
 <body>
 <div class="startup-screen" id="startupScreen">
@@ -1226,8 +1259,8 @@ button{letter-spacing:.2px}
     <div class="startup-section-head"><strong>01 / MOTOR DE IMAGEM</strong><span>PERFIL DE RENDERIZAÇÃO</span></div>
     <div class="render-presets startup-presets-v2" id="startupPresets">
       <button class="render-preset" data-quality="smooth" onclick="setRenderQuality('smooth')"><span class="preset-icon">◌</span><strong>SUAVE</strong><small>Visual leve e processamento mínimo.</small><em>BAIXO CONSUMO</em></button>
-      <button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><span class="preset-icon">✧</span><strong>ULTRA CLOUD</strong><small>Suavização visual intermediária.</small><em>EQUILIBRADO</em></button>
-      <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><span class="preset-icon">✦</span><strong>REALGOD</strong><small>Tratamento visual aprimorado.</small><em>RECOMENDADO</em></button>
+      <button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><span class="preset-icon">✧</span><strong>ULTRAGOD</strong><small>Resolução de processamento: 80%.</small><em>EQUILIBRADO</em></button>
+      <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><span class="preset-icon">✦</span><strong>REALGOD</strong><small>Resolução de processamento: 100% · qualidade máxima da imagem original.</small><em>RECOMENDADO</em></button>
     </div>
     <div class="startup-bottom-grid">
       <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option></select></label>
@@ -1458,8 +1491,8 @@ button{letter-spacing:.2px}
 <label style="margin-top:0">TRATAMENTO VISUAL DA REFLECTIVIDADE · MOTOR TURBO AUTOMÁTICO</label>
 <div class="render-presets">
 <button class="render-preset" data-quality="smooth" onclick="setRenderQuality('smooth')"><strong>SUAVE</strong><small>Reflectividade normal, sem suavização adicional.</small></button>
-<button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><strong>ULTRA CLOUD</strong><small>Suavização avançada e transições de cor mais limpas.</small></button>
-<button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><strong>REALGOD</strong><small>Suavização e reforço visual de detalhes.</small></button>
+<button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><strong>ULTRAGOD</strong><small>Resolução de processamento: 80%.</small></button>
+<button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><strong>REALGOD</strong><small>Resolução de processamento: 100% · qualidade máxima da imagem original.</small></button>
 
 </div>
 <div class="storm-panel">
@@ -3195,6 +3228,8 @@ function setRenderQuality(name){
  if(message)message.textContent="Perfil de pixels ativo: "+profile.description+". Reprocessando o quadro atual…";
  // O quadro atual é recarregado para que a troca de qualidade afete a reflectividade imediatamente.
  if(typeof frames!=="undefined"&&frames.length&&typeof showFrame==="function")showFrame(currentFrame);
+ // Também reprocessa o radar regional CPTEC ativo, não apenas os quadros REDEMET.
+ if(typeof cptecRadarActiveKey!=="undefined"&&cptecRadarActiveKey&&Array.isArray(cptecRadarFrames)&&cptecRadarFrames.length&&typeof cptecRenderFrame==="function")cptecRenderFrame();
  if(loopTimer)startLoop();
 }
 function enterCloudgod(){
@@ -3310,25 +3345,59 @@ function cptecFrameUrl(station,time){
 function cptecDirectFrameUrl(station,time){
  return cptecDirectUrl(cptecFramePath(station,time));
 }
+function cptecNormalizeTime(value){
+ const compact=(raw)=>{
+  const digits=String(raw).replace(/\D/g,"");
+  if(!/^20\d{10,13}$/.test(digits))return null;
+  // A API do Nowcasting usa YYYYMMDDHHmm; quando vierem segundos,
+  // mantém o minuto da observação para formar o identificador do frame.
+  const t=digits.slice(0,12);
+  const y=+t.slice(0,4),mo=+t.slice(4,6),d=+t.slice(6,8),h=+t.slice(8,10),mi=+t.slice(10,12);
+  const date=new Date(Date.UTC(y,mo-1,d,h,mi));
+  if(date.getUTCFullYear()!==y||date.getUTCMonth()!==mo-1||date.getUTCDate()!==d||date.getUTCHours()!==h||date.getUTCMinutes()!==mi)return null;
+  return t;
+ };
+ if(typeof value==="number"&&Number.isFinite(value)){
+  // Primeiro testa formato compacto YYYYMMDDHHmm[ss]; só depois epoch.
+  if(Number.isInteger(value)&&String(value).length>=12&&String(value).length<=14){const c=compact(value);if(c)return c;}
+  const ms=value>1e12?value:value>1e9?value*1000:NaN;
+  if(Number.isFinite(ms)){const d=new Date(ms);if(!isNaN(d))return d.getUTCFullYear()+String(d.getUTCMonth()+1).padStart(2,"0")+String(d.getUTCDate()).padStart(2,"0")+String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0");}
+  return null;
+ }
+ if(typeof value!=="string")return null;
+ const text=value.trim();
+ const compactMatch=text.match(/(?:^|\D)(20\d{10,13})(?:\D|$)/);
+ if(compactMatch){const c=compact(compactMatch[1]);if(c)return c;}
+ // Também aceita ISO com Z/offset e data-hora sem fuso (tratada como UTC).
+ const isoMatch=text.match(/20\d{2}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/i);
+ if(isoMatch){
+  let iso=isoMatch[0].replace(" ","T");
+  if(!/(Z|[+-]\d{2}:?\d{2})$/i.test(iso))iso+="Z";
+  const d=new Date(iso);
+  if(!isNaN(d))return d.getUTCFullYear()+String(d.getUTCMonth()+1).padStart(2,"0")+String(d.getUTCDate()).padStart(2,"0")+String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0");
+ }
+ // Epoch enviado como texto (segundos ou milissegundos).
+ if(/^\d{10}$/.test(text)||/^\d{13}$/.test(text)){
+  const n=Number(text),d=new Date(text.length===10?n*1000:n);
+  if(!isNaN(d))return d.getUTCFullYear()+String(d.getUTCMonth()+1).padStart(2,"0")+String(d.getUTCDate()).padStart(2,"0")+String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0");
+ }
+ return null;
+}
 function cptecExtractTimes(payload){
  const found=new Set();
- const add=value=>{
-  if(typeof value==="number"&&Number.isFinite(value)){
-   const ms=value>1e12?value:value>1e9?value*1000:NaN;
-   if(Number.isFinite(ms)){const d=new Date(ms);if(!isNaN(d))found.add(d.getUTCFullYear()+String(d.getUTCMonth()+1).padStart(2,"0")+String(d.getUTCDate()).padStart(2,"0")+String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0"));}
-   return;
-  }
-  if(typeof value!=="string")return;
-  const compact=value.match(/20\d{10}/g)||[];
-  compact.forEach(t=>found.add(t));
-  // Também aceita datas ISO retornadas pela API (ex.: 2026-11-14T12:30:00Z).
-  const iso=value.match(/20\d{2}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g)||[];
-  iso.forEach(t=>{const d=new Date(t);if(!isNaN(d))found.add(d.getUTCFullYear()+String(d.getUTCMonth()+1).padStart(2,"0")+String(d.getUTCDate()).padStart(2,"0")+String(d.getUTCHours()).padStart(2,"0")+String(d.getUTCMinutes()).padStart(2,"0"));});
- };
  const visit=value=>{
-  if(typeof value==="string"||typeof value==="number")add(value);
-  else if(Array.isArray(value))value.forEach(visit);
-  else if(value&&typeof value==="object")Object.values(value).forEach(visit);
+  if(typeof value==="string"||typeof value==="number"){
+   const time=cptecNormalizeTime(value);if(time)found.add(time);return;
+  }
+  if(Array.isArray(value)){value.forEach(visit);return;}
+  if(value&&typeof value==="object"){
+   // Campos conhecidos do catálogo/Nowcasting têm prioridade, mas a
+   // varredura recursiva também cobre formatos futuros da resposta.
+   Object.entries(value).forEach(([key,child])=>{
+    if(/time|date|frame|timestamp|valid|datetime|observ/i.test(key))visit(child);
+    else if(child&&typeof child==="object")visit(child);
+   });
+  }
  };
  visit(payload);
  return [...found].sort();
@@ -3404,12 +3473,15 @@ function cptecRenderFrame(){
   opacity:0,interactive:false,crossOrigin:false,zIndex:651,className:"leaflet-radar-raster"
  });
  let directFrameRetried=false;
- overlay.on("error",()=>{
-  if(directFrameRetried)return;
-  directFrameRetried=true;
-  // Fallback direto para instalações sem a rota /api/cptec no servidor.
-  overlay.setUrl(cptecDirectFrameUrl(station,time));
- });
+ const onFrameError=()=>{
+  if(!directFrameRetried){
+   directFrameRetried=true;
+   // Só considera falha depois de tentar o endpoint oficial diretamente.
+   overlay.setUrl(cptecDirectFrameUrl(station,time));
+   return;
+  }
+  finish(false);
+ };
  if(slider){slider.max=String(cptecRadarFrames.length-1);slider.value=String(cptecRadarIndex);}
  if(label)label.textContent=(cptecRadarIndex+1)+" / "+cptecRadarFrames.length+" · "+pretty;
  if(stationLabel)stationLabel.textContent=station.label;
@@ -3434,8 +3506,8 @@ function cptecRenderFrame(){
    else{if(map.hasLayer(overlay))map.removeLayer(overlay);cptecSetStatus("Falha ao carregar este frame. O último quadro válido foi mantido; tente outro horário ou atualizar.");}
    resolve(ok);
   };
-  overlay.once("load",()=>finish(true));overlay.once("error",()=>finish(false));
-  overlay.addTo(map);timeout=setTimeout(()=>{const el=overlay.getElement();finish(Boolean(el&&el.complete&&el.naturalWidth>0));},18000);
+  overlay.on("load",()=>finish(true));overlay.on("error",onFrameError);
+  overlay.addTo(map);timeout=setTimeout(()=>{const el=overlay.getElement();finish(Boolean(el&&el.complete&&el.naturalWidth>0));},22000);
  });
 }
 function cptecGoToFrame(index){
@@ -3541,11 +3613,12 @@ async function cptecPollLatestFrames(){
 }
 
 async function cptecLoadStation(key){
+ const station=key&&CPTEC_RADAR_CONFIG[key];
+ if(!station){cptecSetStatus("Selecione uma estação regional CPTEC válida.");return false;}
  const request=++cptecRadarRequest;
  cptecStopLoop();
  cptecRadarActiveKey=key;
  cptecClearStormRoute();
- const station=CPTEC_RADAR_CONFIG[key];
  const label=document.getElementById("cptecRadarFrameLabel");
  const slider=document.getElementById("cptecRadarTimeline");
  cptecRemoveOverlay();
@@ -3572,16 +3645,17 @@ async function cptecLoadStation(key){
  cptecRadarIndex=Math.max(0,times.length-1);
  if(!times.length){
   if(label)label.textContent="— / —";
-  cptecSetStatus("Nenhum quadro disponível para esta estação.");
+  cptecSetStatus("O CPTEC não publicou quadros disponíveis para "+station.label+" neste momento.");
   return;
  }
+ if(times.length===1)cptecSetStatus("A API do CPTEC entregou somente 1 horário para "+station.label+". A imagem individual será exibida; o loop será habilitado automaticamente quando houver pelo menos 2 quadros reais.");
  const frameOk=await cptecRenderFrame();
  if(request!==cptecRadarRequest)return;
  if(!frameOk){
   cptecSetStatus("Horários encontrados, mas a imagem do radar não carregou. Tente atualizar ou selecionar outro horário.");
   return;
  }
- cptecSetStatus("AO VIVO · "+times.length+" quadros disponíveis · CAPPI 3 km · atualização automática a cada 60 s.");
+ if(times.length>=2)cptecSetStatus("AO VIVO · "+times.length+" quadros disponíveis · CAPPI 3 km · atualização automática a cada 60 s.");
  cptecStartLivePolling();
 }
 function cptecRefresh(){
@@ -3774,7 +3848,7 @@ async function fetchSelectedFrames(signal){
  if(message)message.textContent="Iniciando busca de quadros...";
  const maxBatches=Math.min(240,Math.max(4,Math.ceil(requested/15)+12));
  let nextBatch=0;
- const concurrency=Math.min(TURBO_ENGINE?8:4,maxBatches);
+ const concurrency=Math.min(4,maxBatches);
  const batchErrors=[];
  async function worker(){
   while(nextBatch<maxBatches&&collected.size<requested){
@@ -4017,9 +4091,9 @@ function renderStorm200Palette(){
 // Processamento visual dos pixels do raster antes de montar a camada Leaflet.
 const radarRasterCache=new Map();
 const RASTER_QUALITY={
- smooth:{mode:"original"},
- ultra:{mode:"smooth",strength:0.42},
- realgod:{mode:"enhance",strength:0.30,detail:0.55}
+ smooth:{mode:"original",resolution:1.0},
+ ultra:{mode:"smooth",strength:0.42,resolution:0.80},
+ realgod:{mode:"enhance",strength:0.30,detail:0.55,resolution:1.0}
 };
 function processRadarPixels(canvas,profile){
  if(!profile||profile.mode==="original")return;
@@ -4049,21 +4123,29 @@ function processRadarPixels(canvas,profile){
 function prepareRadarRaster(sourceUrl){
  const quality=currentRenderQuality||"smooth";
  const cacheKey=quality+"|"+sourceUrl;
- if(radarRasterCache.has(cacheKey))return radarRasterCache.get(cacheKey);
+ if(/^data:image\//i.test(sourceUrl)||/^blob:/i.test(sourceUrl))return Promise.resolve(sourceUrl);
+ if(radarRasterCache.has(cacheKey)){
+  const cached=radarRasterCache.get(cacheKey);
+  radarRasterCache.delete(cacheKey);radarRasterCache.set(cacheKey,cached);
+  return cached;
+ }
  const task=new Promise(resolve=>{
   const img=new Image();
   img.crossOrigin="anonymous";
+  img.decoding="async";
   img.onload=()=>{
    try{
     const profile=RASTER_QUALITY[quality]||RASTER_QUALITY.smooth;
-    // Mantém a resolução original: os modos agora alteram os pixels de verdade,
-    // em vez de apenas ampliar a imagem ou mudar a velocidade da animação.
+    // Aplica o perfil a qualquer raster, mesmo quando ele ocupa uma área pequena no mapa.
     const canvas=document.createElement("canvas");
-    canvas.width=Math.max(1,img.naturalWidth);
-    canvas.height=Math.max(1,img.naturalHeight);
+    const resolution=Math.max(0.01,Math.min(1,Number(profile.resolution)||1));
+    canvas.width=Math.max(1,Math.round(img.naturalWidth*resolution));
+    canvas.height=Math.max(1,Math.round(img.naturalHeight*resolution));
     const ctx=canvas.getContext("2d",{alpha:true,willReadFrequently:true});
     if(!ctx)throw new Error("Canvas indisponível");
-    ctx.drawImage(img,0,0);
+    ctx.imageSmoothingEnabled=true;
+    ctx.imageSmoothingQuality="high";
+    ctx.drawImage(img,0,0,canvas.width,canvas.height);
     processRadarPixels(canvas,profile);
     resolve(canvas.toDataURL("image/png"));
    }catch(error){console.warn("Raster sem processamento de pixels (CORS/memória):",error);resolve(sourceUrl);}
@@ -4072,10 +4154,61 @@ function prepareRadarRaster(sourceUrl){
   img.src=sourceUrl;
  });
  radarRasterCache.set(cacheKey,task);
- if(radarRasterCache.size>90){const first=radarRasterCache.keys().next().value;radarRasterCache.delete(first);}
+ // Cache limitado: 190 frames não devem ocupar toda a memória do celular.
+ if(radarRasterCache.size>36){const first=radarRasterCache.keys().next().value;radarRasterCache.delete(first);}
  return task;
 }
 
+// Aplica a melhoria automaticamente em TODAS as camadas de imagem do Leaflet:
+// radares regionais CPTEC, REDEMET, GOES, imagens pequenas e produtos raster.
+// Se o navegador bloquear leitura do raster por CORS, aplica um realce visual
+// direto no elemento para que a melhoria não desapareça nessas camadas.
+(function installUniversalRadarImageQuality(){
+ if(!window.L||typeof L.imageOverlay!=="function"||L.imageOverlay._cgUniversalQuality)return;
+ const originalImageOverlay=L.imageOverlay;
+ const wrappedImageOverlay=function(url,bounds,options){
+  const layer=originalImageOverlay.call(this,url,bounds,options||{});
+  let qualityState="waiting";
+  const applyFallback=()=>{
+   const element=layer.getElement&&layer.getElement();
+   if(!element)return;
+   element.style.imageRendering="auto";
+   element.style.filter=currentRenderQuality==="realgod"
+    ?"saturate(1.25) contrast(1.12) brightness(1.02)"
+    :currentRenderQuality==="ultra"
+     ?"saturate(1.18) contrast(1.08)"
+     :"none";
+   element.classList.add("cg-quality-image-processed");
+  };
+  layer.on("load",async()=>{
+   if(qualityState!=="waiting")return;
+   const source=layer._url||url;
+   if(typeof source!=="string"||!source||/^data:image\//i.test(source)||/^blob:/i.test(source))return;
+   if(layer._cgQualityProcessed)return;
+   qualityState="processing";
+   try{
+    const processed=await prepareRadarRaster(source);
+    if(processed&&processed!==source){
+     qualityState="done";
+     layer._cgQualityProcessed=true;
+     layer.setUrl(processed);
+     const element=layer.getElement&&layer.getElement();
+     if(element)element.classList.add("cg-quality-image-processed");
+    }else{
+     qualityState="fallback";
+     applyFallback();
+    }
+   }catch(error){
+    qualityState="fallback";
+    console.warn("Melhoria universal do raster indisponível:",error);
+    applyFallback();
+   }
+  });
+  return layer;
+ };
+ wrappedImageOverlay._cgUniversalQuality=true;
+ L.imageOverlay=wrappedImageOverlay;
+})();
 
 async function showFrame(index){
  if(!frames.length) return;
@@ -4273,12 +4406,15 @@ async function preloadRadarLoopFrames(indexes, startPosition, token){
  // Prepara todo o conjunto selecionado antes/durante o loop. Assim, a troca
  // não precisa esperar a transferência e o processamento de cada imagem.
  const jobs=[];
- for(let offset=0;offset<indexes.length;offset++){
+ // Janela móvel: prepara os próximos 6 quadros, não os 190 de uma vez.
+ // Isso reduz RAM e evita saturar o processador em celulares.
+ const preloadFrames=Math.min(6,indexes.length);
+ for(let offset=0;offset<preloadFrames;offset++){
   const frame=frames[indexes[(startPosition+offset)%indexes.length]];
   if(frame)for(const item of (frame.images||[]))jobs.push(item.url);
  }
  let cursor=0;
- const workerCount=TURBO_ENGINE?12:8;
+ const workerCount=Math.min(3,Math.max(1,jobs.length));
  const workers=Array.from({length:workerCount},async()=>{
   while(cursor<jobs.length&&token===loopPreloadToken){
    const url=jobs[cursor++];
@@ -7316,7 +7452,7 @@ function cgCptecRequestLocation(){
    if(window.L&&window.map){if(cgCptecUserMarker&&map.hasLayer(cgCptecUserMarker))map.removeLayer(cgCptecUserMarker);cgCptecUserMarker=L.circleMarker(here,{radius:7,color:'#fff',weight:2,fillColor:'#16a6ff',fillOpacity:1}).addTo(map).bindPopup('Sua localização · análise CAPPI 3 km');}
   }catch(e){}
   const configs=CPTEC_RADAR_CONFIG||{};
-  const candidates=['ararangua','gama','morroigreja','picocouto'].map(key=>({key,station:configs[key]})).filter(x=>x.station).map(x=>({...x,distance:cgCptecDistanceKm(here,x.station.center)})).sort((a,b)=>a.distance-b.distance);
+  const candidates=['macae','ararangua','gama','morroigreja','picocouto'].map(key=>({key,station:configs[key]})).filter(x=>x.station).map(x=>({...x,distance:cgCptecDistanceKm(here,x.station.center)})).sort((a,b)=>a.distance-b.distance);
   const nearest=candidates[0];
   if(!nearest||nearest.distance>nearest.station.rangeKm){
    status.textContent='Localização obtida, mas nenhum dos quatro radares selecionados está dentro do alcance configurado. Não é possível concluir se está chovendo com esses radares.';
