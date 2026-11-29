@@ -4,6 +4,8 @@ const express = require('express');
 const path = require('path');
 const os = require('os');
 const fs = require('fs/promises');
+const dns = require('node:dns');
+const https = require('node:https');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -77,6 +79,81 @@ function fetchWithTimeout(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   return fetch(url, { ...options, signal: controller.signal })
     .finally(() => clearTimeout(timer));
+}
+
+// DNS de contingência exclusivo do Nowcasting/CPTEC.
+// Primeiro usa o resolvedor normal do servidor; se falhar, tenta DNS públicos.
+// A conexão HTTPS continua usando o hostname original para validar o certificado TLS.
+const cptecDnsResolver = new dns.Resolver();
+cptecDnsResolver.setServers(['1.1.1.1', '8.8.8.8']);
+
+function cptecLookup(hostname, options, callback) {
+  dns.lookup(hostname, { all: true, verbatim: true }, (systemError, records) => {
+    const usable = (records || []).filter((item) => item && item.address);
+    if (!systemError && usable.length) {
+      if (options && options.all) return callback(null, usable);
+      return callback(null, usable[0].address, usable[0].family);
+    }
+
+    cptecDnsResolver.resolve4(hostname, (dnsError, addresses) => {
+      if (dnsError || !addresses || !addresses.length) {
+        console.error('[CLOUDGOD CPTEC DNS] Falha nos resolvedores do sistema e DNS alternativo:', {
+          hostname,
+          system: systemError?.code || systemError?.message,
+          fallback: dnsError?.code || dnsError?.message
+        });
+        return callback(systemError || dnsError || new Error('Falha de resolução DNS do CPTEC.'));
+      }
+      const fallbackRecords = addresses.map((address) => ({ address, family: 4 }));
+      if (options && options.all) return callback(null, fallbackRecords);
+      return callback(null, fallbackRecords[0].address, 4);
+    });
+  });
+}
+
+// Implementação HTTPS com lookup DNS customizado para a API CPTEC.
+// Mantém a interface usada abaixo: ok/status/headers.get/text/arrayBuffer.
+function fetchCptecWithDns(url, options = {}, timeoutMs = REQUEST_TIMEOUT_MS) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    if (target.protocol !== 'https:' || target.hostname !== 'nowcasting.cptec.inpe.br') {
+      return reject(new Error('Destino HTTPS do CPTEC não permitido.'));
+    }
+
+    const request = https.request(target, {
+      method: 'GET',
+      headers: options.headers || {},
+      lookup: cptecLookup,
+      servername: target.hostname,
+      timeout: timeoutMs
+    }, (response) => {
+      const chunks = [];
+      response.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+      response.on('error', reject);
+      response.on('end', () => {
+        const body = Buffer.concat(chunks);
+        const headerGet = (name) => {
+          const value = response.headers[String(name).toLowerCase()];
+          return Array.isArray(value) ? value.join(', ') : (value == null ? null : String(value));
+        };
+        resolve({
+          ok: response.statusCode >= 200 && response.statusCode < 300,
+          status: response.statusCode || 0,
+          headers: { get: headerGet },
+          text: async () => body.toString('utf8'),
+          arrayBuffer: async () => body.buffer.slice(body.byteOffset, body.byteOffset + body.byteLength)
+        });
+      });
+    });
+
+    request.setTimeout(timeoutMs, () => {
+      const error = new Error('Tempo limite ao consultar o CPTEC.');
+      error.name = 'AbortError';
+      request.destroy(error);
+    });
+    request.on('error', reject);
+    request.end();
+  });
 }
 
 
@@ -441,12 +518,11 @@ app.get('/api/cptec', async (req, res) => {
   }
 
   try {
-    const upstream = await fetchWithTimeout(CPTEC_BASE + requestedPath, {
+    const upstream = await fetchCptecWithDns(CPTEC_BASE + requestedPath, {
       headers: {
         Accept: isFrameEndpoint ? 'image/*, application/octet-stream;q=0.9, */*;q=0.8' : 'application/json, text/plain, */*',
-        'User-Agent': 'CLOUDGOD-CPTEC-Proxy/1.1'
-      },
-      cache: 'no-store'
+        'User-Agent': 'CLOUDGOD-CPTEC-Proxy/1.2'
+      }
     }, isFrameEndpoint ? 30000 : REQUEST_TIMEOUT_MS);
 
     if (!upstream.ok) {
