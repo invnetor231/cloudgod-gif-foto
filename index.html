@@ -1426,6 +1426,21 @@ button{letter-spacing:.2px}
 </div><div class="product" data-product="cptec_ararangua" onclick="selectProduct('cptec_ararangua')">
 <div><strong>CAPPI 3 KM · SDCSC ARARANGUÁ</strong><small>Radar regional · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
 </div>
+<div class="product" data-product="cemaden_saofrancisco" onclick="selectProduct('cemaden_saofrancisco')">
+<div><strong>CAPPI 3 KM · CEMADEN SÃO FRANCISCO</strong><small>Radar CEMADEN · INPE/BDC · Minas Gerais</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cemaden_natal" onclick="selectProduct('cemaden_natal')">
+<div><strong>CAPPI 3 KM · CEMADEN NATAL</strong><small>Radar CEMADEN · INPE/BDC · Rio Grande do Norte</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cemaden_petrolina" onclick="selectProduct('cemaden_petrolina')">
+<div><strong>CAPPI 3 KM · CEMADEN PETROLINA</strong><small>Radar CEMADEN · INPE/BDC · Pernambuco</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cemaden_salvador" onclick="selectProduct('cemaden_salvador')">
+<div><strong>CAPPI 3 KM · CEMADEN SALVADOR</strong><small>Radar CEMADEN · INPE/BDC · Bahia</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cemaden_santatereza" onclick="selectProduct('cemaden_santatereza')">
+<div><strong>CAPPI 3 KM · CEMADEN SANTA TEREZA</strong><small>Radar CEMADEN · INPE/BDC · Espírito Santo</small></div><div class="dot"></div>
+</div>
 <div aria-label="Tabela de cores de referência da temperatura de brilho" class="bt-legend" id="btColorLegend">
 <h4>LEGENDA BT · COLOR ENHANCED</h4>
 <table class="bt-table">
@@ -1510,6 +1525,22 @@ button{letter-spacing:.2px}
 <div class="cptec-radar-legend-content" id="cptecRadarLegendContent">A legenda oficial será carregada junto com o radar.</div>
 </div>
 <div class="cptec-radar-status" id="cptecRadarStatus">Selecione um dos produtos CAPPI 3 km.</div>
+</div>
+<div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cemadenRadarProduct">
+<h4>CAMADA RADAR · CEMADEN</h4>
+<p>Reflectividade CAPPI 3 km dos radares do CEMADEN, lida do catálogo STAC do INPE/BDC (coleção br-weather-radar-cappi-1, licença CC BY 4.0). A imagem é a miniatura georreferenciada publicada pelo INPE; sem eco, ela fica transparente. As cores são as do INPE e não há legenda dBZ na miniatura.</p>
+<div class="cptec-radar-meta">
+<span id="cemadenRadarStationLabel">CEMADEN</span>
+<strong id="cemadenRadarFrameLabel">— / —</strong>
+</div>
+<input class="cptec-radar-timeline" id="cemadenRadarTimeline" max="0" min="0" oninput="cemadenGoToFrame(Number(this.value))" step="1" type="range" value="0"/>
+<div class="cptec-radar-controls">
+<button class="secondary" onclick="cemadenStep(-1)" type="button">ANTERIOR</button>
+<button class="primary" id="cemadenRadarPlay" onclick="cemadenToggleLoop()" type="button">INICIAR LOOP</button>
+<button class="secondary" onclick="cemadenStep(1)" type="button">PRÓXIMO</button>
+<button class="secondary" onclick="cemadenRefresh()" type="button">ATUALIZAR</button>
+</div>
+<div class="cptec-radar-status" id="cemadenRadarStatus">Selecione um radar CEMADEN.</div>
 </div></section><section class="panel cg-search-item" data-search-item="1">
 <h3>LEGENDA CLOUDGOD STORM · REFLECTIVIDADE</h3>
 <div class="storm-gradient"></div>
@@ -7339,6 +7370,262 @@ function cgCptecRequestLocation(){
   coords.textContent='Coordenadas: indisponíveis';button.disabled=false;button.textContent='TENTAR NOVAMENTE';
  },{enableHighAccuracy:true,timeout:15000,maximumAge:60000});
 }
+</script>
+
+<script>
+/* CEMADEN · radares CAPPI 3 km via catálogo STAC do INPE/BDC (br-weather-radar-cappi-1), com loop próprio */
+(function(){
+ // O arquivo original chama cptecClearStormRoute() mas não a define; este stub evita ReferenceError.
+ if(typeof window.cptecClearStormRoute!=="function")window.cptecClearStormRoute=function(){};
+
+ const STAC_ITEMS="https://data.inpe.br/bdc/stac/v1/collections/br-weather-radar-cappi-1/items";
+ // bbox = [oeste, sul, leste, norte], igual ao bbox dos itens publicados pelo INPE.
+ const RADARS={
+  saofrancisco:{label:"CEMADEN · São Francisco (MG)",bbox:[-47.0193,-18.2258,-42.3478,-13.7396]},
+  natal:{label:"CEMADEN · Natal (RN)",bbox:[-37.5154,-8.1296,-33.0014,-3.6432]},
+  petrolina:{label:"CEMADEN · Petrolina (PE)",bbox:[-42.8473,-11.5894,-38.2966,-7.1030]},
+  salvador:{label:"CEMADEN · Salvador (BA)",bbox:[-40.6230,-15.1220,-36.0165,-10.6358]},
+  santatereza:{label:"CEMADEN · Santa Tereza (ES)",bbox:[-42.9488,-22.2023,-38.1704,-17.7163]}
+ };
+ const MAX_FRAMES=24, POLL_MS=120000, WINDOWS_H=[3,12,48];
+ let frames=[], index=0, key=null, overlay=null;
+ let loopTimer=null, loopToken=0, renderToken=0, requestToken=0, pollTimer=null, pollBusy=false;
+ const warm=new Set();
+ const $=id=>document.getElementById(id);
+ const pad=n=>String(n).padStart(2,"0");
+
+ function pretty(iso){
+  const d=new Date(iso);
+  return pad(d.getUTCDate())+"/"+pad(d.getUTCMonth()+1)+"/"+d.getUTCFullYear()+" · "+pad(d.getUTCHours())+":"+pad(d.getUTCMinutes())+" UTC";
+ }
+ function boundsOf(bbox){return [[bbox[1],bbox[0]],[bbox[3],bbox[2]]];}
+ function setStatus(message){
+  const el=$("cemadenRadarStatus");if(el)el.textContent=message;
+  const station=key&&RADARS[key];
+  const box=$("cgReadingStatus");if(box)box.textContent=message;
+  const st=$("cgReadingStation");if(st)st.textContent=station?station.label:"Aguardando radar";
+  const fr=$("cgReadingFrames");if(fr)fr.textContent=frames.length?String(frames.length):"—";
+  const tm=$("cgReadingTime");if(tm)tm.textContent=frames[index]?pretty(frames[index].time):"—";
+ }
+ function removeOverlay(){
+  if(overlay&&map.hasLayer(overlay))map.removeLayer(overlay);
+  overlay=null;
+ }
+ function stopLoop(){
+  loopToken++;
+  if(loopTimer)clearTimeout(loopTimer);
+  loopTimer=null;
+  const b=$("cemadenRadarPlay");if(b)b.textContent="INICIAR LOOP";
+ }
+ function stopPolling(){if(pollTimer)clearInterval(pollTimer);pollTimer=null;pollBusy=false;}
+
+ // ---------- Catálogo STAC ----------
+ async function fetchWindow(id,hours){
+  const station=RADARS[id];
+  const end=new Date(), start=new Date(end.getTime()-hours*3600*1000);
+  const iso=d=>d.toISOString().replace(/\.\d{3}Z$/,"Z");
+  const lon=(station.bbox[0]+station.bbox[2])/2, lat=(station.bbox[1]+station.bbox[3])/2, e=0.05;
+  let url=STAC_ITEMS+"?limit=300&bbox="+[lon-e,lat-e,lon+e,lat+e].join(",")+"&datetime="+iso(start)+"/"+iso(end);
+  const found=new Map();
+  for(let page=0;page<6&&url;page++){
+   const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"});
+   if(!response.ok)throw new Error("HTTP "+response.status);
+   const payload=await response.json();
+   (payload.features||[]).forEach(f=>{
+    const p=f.properties||{}, thumb=f.assets&&f.assets.thumbnail;
+    if(p.owner==="cemaden"&&p.radar===id&&thumb&&thumb.href){
+     found.set(p.datetime,{time:p.datetime,url:thumb.href,bbox:f.bbox||station.bbox});
+    }
+   });
+   if(found.size>=MAX_FRAMES*2)break;
+   const next=(payload.links||[]).find(l=>l.rel==="next");
+   url=next?next.href:null;
+  }
+  return [...found.values()].sort((a,b)=>a.time<b.time?-1:1).slice(-MAX_FRAMES);
+ }
+ async function fetchFrames(id){
+  let list=[];
+  for(const hours of WINDOWS_H){
+   list=await fetchWindow(id,hours);
+   if(list.length>=2)break;
+  }
+  return list;
+ }
+
+ // ---------- Pré-carga e desenho ----------
+ function preloadAll(){
+  const urls=frames.map(f=>f.url).filter(u=>!warm.has(u));
+  let cursor=0;
+  const worker=async()=>{
+   while(cursor<urls.length){
+    const url=urls[cursor++];
+    warm.add(url);
+    await new Promise(resolve=>{const img=new Image();img.decoding="async";img.onload=resolve;img.onerror=()=>{warm.delete(url);resolve();};img.src=url;});
+   }
+  };
+  for(let i=0;i<4;i++)worker();
+ }
+ function renderFrame(){
+  const frame=frames[index], station=key&&RADARS[key];
+  if(!frame||!station)return Promise.resolve(false);
+  const token=++renderToken;
+  const slider=$("cemadenRadarTimeline"), label=$("cemadenRadarFrameLabel"), stLabel=$("cemadenRadarStationLabel");
+  const previous=overlay;
+  const next=L.imageOverlay(frame.url,boundsOf(frame.bbox),{opacity:0,interactive:false,crossOrigin:false,zIndex:651,className:"leaflet-radar-raster"});
+  if(slider){slider.max=String(frames.length-1);slider.value=String(index);}
+  if(label)label.textContent=(index+1)+" / "+frames.length+" · "+pretty(frame.time);
+  if(stLabel)stLabel.textContent=station.label;
+  return new Promise(resolve=>{
+   let done=false,timeout;
+   const finish=ok=>{
+    if(done)return;done=true;clearTimeout(timeout);
+    if(token!==renderToken){if(map.hasLayer(next))map.removeLayer(next);resolve(false);return;}
+    if(ok){
+     next.setOpacity(.86);
+     setTimeout(()=>{
+      if(token!==renderToken){if(map.hasLayer(next))map.removeLayer(next);resolve(false);return;}
+      if(previous&&map.hasLayer(previous))map.removeLayer(previous);
+      overlay=next;
+      setStatus("CAPPI 3 km ativo · "+station.label+" · "+pretty(frame.time)+" · CEMADEN via INPE/BDC.");
+      resolve(true);
+     },160);
+     return;
+    }
+    if(map.hasLayer(next))map.removeLayer(next);
+    setStatus("Falha ao carregar este quadro. O último quadro válido foi mantido.");
+    resolve(false);
+   };
+   next.once("load",()=>finish(true));
+   next.once("error",()=>finish(false));
+   next.addTo(map);
+   timeout=setTimeout(()=>{const el=next.getElement();finish(Boolean(el&&el.complete&&el.naturalWidth>0));},15000);
+  });
+ }
+
+ // ---------- Loop e navegação ----------
+ function toggleLoop(){
+  if(loopTimer){stopLoop();return;}
+  if(frames.length<2){setStatus("São necessários pelo menos dois quadros para iniciar a animação.");return;}
+  const token=++loopToken;
+  const b=$("cemadenRadarPlay");if(b)b.textContent="PARAR LOOP";
+  const tick=async()=>{
+   if(token!==loopToken)return;
+   index=(index+1)%frames.length;
+   await renderFrame();
+   if(token!==loopToken)return;
+   // Faz uma pausa maior no quadro mais recente para facilitar a leitura.
+   const base=(typeof TURBO_ENGINE!=="undefined"&&TURBO_ENGINE)?200:550;
+   loopTimer=setTimeout(tick,index===frames.length-1?base*3:base);
+  };
+  loopTimer=setTimeout(tick,0);
+ }
+ function goTo(i){
+  if(!frames.length)return;
+  index=Math.max(0,Math.min(frames.length-1,i));
+  renderFrame();
+ }
+ function step(dir){
+  if(!frames.length)return;
+  index=(index+dir+frames.length)%frames.length;
+  renderFrame();
+ }
+
+ // ---------- Carga da estação e atualização ao vivo ----------
+ async function load(id){
+  const req=++requestToken;
+  stopLoop();stopPolling();
+  key=id;frames=[];index=0;removeOverlay();
+  const label=$("cemadenRadarFrameLabel");if(label)label.textContent="Carregando…";
+  setStatus("Consultando quadros CAPPI 3 km do CEMADEN no catálogo INPE/BDC…");
+  let list;
+  try{list=await fetchFrames(id);}
+  catch(error){
+   if(req!==requestToken)return;
+   if(label)label.textContent="— / —";
+   setStatus("Não foi possível consultar o catálogo INPE/BDC ("+(error.message||error)+"). Verifique a conexão; se o servidor do INPE bloquear CORS nesta hospedagem, será necessário um proxy.");
+   return;
+  }
+  if(req!==requestToken)return;
+  if(!list.length){
+   if(label)label.textContent="— / —";
+   setStatus("Nenhum quadro recente deste radar no catálogo (últimas 48 h). O radar pode estar fora de operação.");
+   return;
+  }
+  frames=list;index=frames.length-1;
+  preloadAll();
+  const ok=await renderFrame();
+  if(req!==requestToken)return;
+  if(!ok){setStatus("Quadros encontrados, mas a imagem não carregou. Tente atualizar.");return;}
+  setStatus("AO VIVO · "+frames.length+" quadros · CAPPI 3 km · consulta a cada 2 min · use INICIAR LOOP para animar.");
+  pollTimer=setInterval(poll,POLL_MS);
+ }
+ async function poll(){
+  const id=key;
+  if(!id||pollBusy)return;
+  pollBusy=true;
+  try{
+   const fresh=await fetchWindow(id,3);
+   if(id!==key||!fresh.length)return;
+   const lastOld=frames.length?frames[frames.length-1].time:"";
+   if(fresh[fresh.length-1].time<=lastOld)return;
+   const current=frames[index]&&frames[index].time;
+   const wasLatest=index>=frames.length-1;
+   const merged=new Map();
+   frames.concat(fresh).forEach(f=>merged.set(f.time,f));
+   frames=[...merged.values()].sort((a,b)=>a.time<b.time?-1:1).slice(-MAX_FRAMES);
+   preloadAll();
+   const kept=frames.findIndex(f=>f.time===current);
+   index=wasLatest||kept<0?frames.length-1:kept;
+   if(!loopTimer)await renderFrame();
+   else{const s=$("cemadenRadarTimeline");if(s)s.max=String(frames.length-1);}
+  }catch(_){/* mantém o último quadro válido */}
+  finally{pollBusy=false;}
+ }
+
+ // ---------- Seleção do produto ----------
+ function select(product){
+  const id=product.slice("cemaden_".length), station=RADARS[id];
+  if(!station)return;
+  try{pauseLoop();}catch(_){}
+  try{currentProduct=product;}catch(_){}
+  document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===product));
+  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
+  const bt=$("btColorLegend");if(bt)bt.classList.remove("open");
+  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";
+  try{deactivateGFSTemperature();}catch(_){}
+  try{cptecDeactivate();}catch(_){}
+  try{radarGroup.clearLayers();}catch(_){}
+  try{
+   if(goes13Layer&&map.hasLayer(goes13Layer))map.removeLayer(goes13Layer);
+   goes13Enabled=false;clearInterval(goes13RefreshTimer);goes13RefreshTimer=null;
+  }catch(_){}
+  const panel=$("cemadenRadarProduct");if(panel)panel.hidden=false;
+  const subtitle=$("subtitle");if(subtitle)subtitle.textContent="CEMADEN · "+station.label.replace("CEMADEN · ","").toUpperCase()+" · CAPPI 3 KM · INPE/BDC";
+  const loopTitle=document.querySelector(".loop h3");if(loopTitle)loopTitle.textContent="ANIMAÇÃO TEMPORAL · RADAR CEMADEN";
+  const msg=$("message");if(msg)msg.textContent="Radar CEMADEN · CAPPI 3 km · fonte: catálogo STAC do INPE (CC BY 4.0).";
+  map.fitBounds(boundsOf(station.bbox),{padding:[18,18],maxZoom:7});
+  load(id);
+ }
+ function deactivate(){
+  requestToken++;
+  stopLoop();stopPolling();removeOverlay();
+  frames=[];key=null;
+  const panel=$("cemadenRadarProduct");if(panel)panel.hidden=true;
+ }
+
+ window.cemadenGoToFrame=goTo;
+ window.cemadenStep=step;
+ window.cemadenToggleLoop=toggleLoop;
+ window.cemadenRefresh=function(){if(key)load(key);};
+
+ // Intercepta selectProduct sem alterar a função original.
+ const original=window.selectProduct;
+ window.selectProduct=function(product){
+  if(typeof product==="string"&&product.indexOf("cemaden_")===0){select(product);return;}
+  deactivate();
+  return original.apply(this,arguments);
+ };
+})();
 </script>
 
 </body>
