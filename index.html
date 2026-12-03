@@ -1462,7 +1462,7 @@ button{letter-spacing:.2px}
 <div><strong>TEMPERATURA DE BRILHO (BT)</strong><small>GOES-19 ABI C13 · referência Color Enhanced · 10,3 µm</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="temperature_gfs" onclick="selectProduct('temperature_gfs')">
-<div><strong>TEMPERATURE GLOBAL / ECMWF IFS HRES 0,25°</strong><small>Temperatura do ar a 2 m · previsão global · °C</small></div><div class="dot"></div>
+<div><strong>TEMPERATURE GLOBAL · ECMWF 0,25° / NOAA GFS 0,25°</strong><small>Temperatura do ar a 2 m · previsão global · °C · fontes oficiais</small></div><div class="dot"></div>
 </div><div class="product" data-product="cptec_macae" onclick="selectProduct('cptec_macae')">
 <div><strong>CAPPI 3 KM · INEA MACAÉ</strong><small>Radar regional · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
 </div><div class="product" data-product="cptec_ararangua" onclick="selectProduct('cptec_ararangua')">
@@ -1517,11 +1517,12 @@ button{letter-spacing:.2px}
 <div class="bt-note">Escala ilustrativa de referência para o realce Color Enhanced. Os intervalos e cores precisam corresponder à tabela de cores aplicada ao raster BT; a legenda, sozinha, não calibra nem altera os pixels.</div>
 </div>
 <div id="gfsTemperaturePanel" class="bt-legend" style="display:none;margin:10px 0 12px">
- <h4>TEMPERATURA GLOBAL · ECMWF IFS HRES · 2 M</h4>
+ <h4>TEMPERATURA GLOBAL · 2 M · 0,25°</h4>
+ <select id="gfsTempModel" onchange="loadGlobalGFSTemperature(true)" style="width:100%;margin:6px 0;padding:8px;border-radius:8px;background:#0c1b30;color:#e8f2ff;border:1px solid #284566;font-size:12px"><option value="ecmwf">ECMWF IFS HRES · 0,25° (direto no navegador)</option><option value="gfs">NOAA GFS · 0,25° (GRIB2 oficial)</option></select>
  <div style="display:flex;gap:5px;flex-wrap:wrap;font-size:10px;color:#d9e8f6;margin:8px 0"><span>−40 °C</span><span style="flex:1;min-width:120px;height:9px;border-radius:5px;background:linear-gradient(90deg,#54278f,#2c7fb8,#41b6c4,#a1dab4,#ffffb2,#fe9929,#cc4c02,#7f0000)"></span><span>+40 °C</span></div>
- <div id="gfsTemperatureStatus" style="font-size:10px;line-height:1.5;color:#9db2c9">Camada desligada. Ative para consultar ECMWF IFS HRES.</div>
+ <div id="gfsTemperatureStatus" style="font-size:10px;line-height:1.5;color:#9db2c9">Camada desligada. Ative para consultar o modelo escolhido.</div>
  <button type="button" class="primary instability-refresh" id="gfsTemperatureRefresh" onclick="loadGlobalGFSTemperature()">ATUALIZAR TEMPERATURA GLOBAL</button>
- <small style="display:block;margin-top:6px;color:#91a5ba">Temperatura do ar a 2 m · ECMWF IFS HRES 0,25° global · raster de previsão GRIB2 original. Não é observação de superfície.</small>
+ <small style="display:block;margin-top:6px;color:#91a5ba">Temperatura do ar a 2 m · ECMWF IFS HRES ou NOAA GFS, ambos 0,25° globais · raster de previsão decodificado do GRIB2 original. Sem Open-Meteo. Não é observação de superfície.</small>
 </div>
 <div class="info" style="margin:10px 0 12px">Exibindo imagens de todos os radares disponíveis. O ícone 📡 indica a localização de cada estação de radar.</div>
 <label>OPACIDADE DA IMAGEM</label>
@@ -2153,7 +2154,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button id="menu-05km" onclick="selectProduct('05km');closeEconomyMenu()">REFLECTIVIDADE 5 KM</button>
 <button id="menu-infrared" onclick="selectProduct('infrared');closeEconomyMenu()">SATÉLITE INFRAVERMELHO REALÇADO</button>
 <button id="menu-brightness" onclick="selectProduct('brightness');closeEconomyMenu()">TEMPERATURA DE BRILHO · GOES-19</button>
-<button id="menu-temperature_gfs" onclick="selectProduct('temperature_gfs');closeEconomyMenu()">TEMPERATURE GLOBAL · ECMWF IFS HRES</button>
+<button id="menu-temperature_gfs" onclick="selectProduct('temperature_gfs');closeEconomyMenu()">TEMPERATURE GLOBAL · ECMWF / NOAA GFS 0,25°</button>
 <button id="menu-stsc" onclick="toggleSTSC();closeEconomyMenu()">ATIVAR / DESATIVAR TSC</button>
 <hr style="border:0;border-top:1px solid #e7edf5;margin:10px 0"/>
 <button class="secondary" onclick="toggleEconomy()">SAIR DO MODO ECONOMIA</button>
@@ -3728,41 +3729,289 @@ function cptecDeactivate(){
 // ============================================
 let ecmwfTemperatureOverlay=null;
 let ecmwfTemperatureBusy=false;
-const ECMWF_TEMP_BOUNDS=[[-90,-180],[90,180]];
+const ECMWF_TEMP_BOUNDS=[[-85.0511287798,-180],[85.0511287798,180]];
 let ecmwfTemperatureRequestToken=0;
-async function loadGlobalGFSTemperature(){
- if(ecmwfTemperatureBusy)return;
+function gfsTempModelInfo(){
+ const v=(document.getElementById('gfsTempModel')||{}).value||'ecmwf';
+ return v==='gfs'
+  ?{id:'gfs',label:'NOAA GFS 0,25°',endpoint:'/api/gfs-temperature',short:'NOAA GFS'}
+  :{id:'ecmwf',label:'ECMWF IFS HRES 0,25°',endpoint:'/api/ecmwf-temperature',short:'ECMWF HRES'};
+}
+
+// ---- ECMWF Open Data direto no navegador (sem server.js) ----
+// Decodificador CCSDS/AEC (libaec) + GRIB2 mínimo para 2t ECMWF Open Data (template 5.42, 5.0)
+function aecDecode(u8,nOut,bps,blockSize,rsi,flags){
+ const signed=!!(flags&1),pp=!!(flags&8),restricted=!!(flags&16),padRsi=!!(flags&32);
+ if(signed)throw new Error("AEC com sinal não suportado");
+ if(bps>32||bps<1)throw new Error("AEC bps inválido: "+bps);
+ const idLen=bps>16?5:bps>8?4:restricted?(bps<=2?1:2):3;
+ const total=u8.length*8;let pos=0;
+ const P2=[];for(let i=0;i<=32;i++)P2[i]=Math.pow(2,i);
+ function bits(n){
+  if(n===0)return 0;
+  if(pos+n>total)throw new Error("AEC: fim inesperado dos dados");
+  let v=0,need=n;
+  while(need>0){
+   const avail=8-(pos&7),take=need<avail?need:avail;
+   v=v*P2[take]+((u8[pos>>3]>>(avail-take))&((1<<take)-1));
+   pos+=take;need-=take;
+  }
+  return v;
+ }
+ function fs(){
+  let n=0;
+  for(;;){
+   if(pos>=total)throw new Error("AEC: fim inesperado (FS)");
+   const b=(u8[pos>>3]>>(7-(pos&7)))&1;pos++;
+   if(b)return n;
+   n++;
+  }
+ }
+ const out=new Float64Array(nOut);
+ const xmin=0,xmax=P2[bps]-1;
+ let o=0;
+ while(o<nOut){
+  const rsiSamples=Math.min(rsi*blockSize,nOut-o);
+  const nBlocks=Math.ceil(rsiSamples/blockSize);
+  const d=new Float64Array(nBlocks*blockSize);
+  let blk=0,ref=pp,refSample=0;
+  while(blk<nBlocks){
+   const base=blk*blockSize;
+   const id=bits(idLen);
+   if(id===0){
+    const second=bits(1);
+    if(!second){ // blocos zero
+     if(ref){refSample=bits(bps);d[base]=refSample;}
+     const f=fs();let zb=f+1;
+     if(zb===5){zb=Math.min(rsi-blk,64-(blk%64));}else if(zb>5){zb--;}
+     if(zb>nBlocks-blk)zb=nBlocks-blk;
+     ref=false;blk+=zb; // d já está zerado
+     continue;
+    }
+    // second extension
+    let start=0;
+    if(ref){refSample=bits(bps);d[base]=refSample;start=1;}
+    const nPairs=blockSize/2;
+    let idx=0;
+    for(let p=0;p<nPairs;p++){
+     const m=fs();
+     let g=Math.floor((Math.sqrt(8*m+1)-1)/2);
+     while(g*(g+1)/2>m)g--;
+     while((g+1)*(g+2)/2<=m)g++;
+     const b=m-g*(g+1)/2,a=g-b;
+     if(idx>=start)d[base+idx]=a;idx++;
+     if(idx>=start)d[base+idx]=b;idx++;
+    }
+    ref=false;blk++;continue;
+   }
+   let start=0;
+   if(ref){refSample=bits(bps);d[base]=refSample;start=1;}
+   if(id===P2[idLen]-1){ // não comprimido
+    for(let i=start;i<blockSize;i++)d[base+i]=bits(bps);
+   }else{
+    const k=id-1,cnt=blockSize-start;
+    for(let i=0;i<cnt;i++)d[base+start+i]=fs();
+    if(k>0)for(let i=0;i<cnt;i++)d[base+start+i]=d[base+start+i]*P2[k]+bits(k);
+   }
+   ref=false;blk++;
+  }
+  // pós-processamento (predição unitária)
+  if(pp){
+   let prev=d[0];out[o]=prev;
+   for(let i=1;i<rsiSamples;i++){
+    const D=d[i];
+    const theta=Math.min(prev-xmin,xmax-prev);
+    let x;
+    if(D<=2*theta){x=(D%2===1)?prev-(D+1)/2:prev+D/2;}
+    else{x=(prev-xmin<=xmax-prev)?prev+(D-theta):prev-(D-theta);}
+    out[o+i]=x;prev=x;
+   }
+  }else{for(let i=0;i<rsiSamples;i++)out[o+i]=d[i];}
+  o+=rsiSamples;
+  if(padRsi)pos=(pos+7)&~7;
+ }
+ return out;
+}
+function gribU(v,o,n){let r=0;for(let i=0;i<n;i++)r=r*256+v.getUint8(o+i);return r;}
+function gribS(v,o,n){const raw=gribU(v,o,n),sign=Math.pow(2,n*8-1);return raw>=sign?-(raw-sign):raw;}
+function parseGrib2Field(buf){
+ const v=new DataView(buf),u8=new Uint8Array(buf);
+ if(u8.length<24||String.fromCharCode(u8[0],u8[1],u8[2],u8[3])!=="GRIB")throw new Error("Resposta não é GRIB2");
+ if(u8[7]!==2)throw new Error("GRIB edição "+u8[7]+" não suportada");
+ let p=16,s3=null,s5=null,s6=null,s7=null;
+ while(p+5<=u8.length){
+  if(String.fromCharCode(u8[p],u8[p+1],u8[p+2],u8[p+3])==="7777")break;
+  const len=gribU(v,p,4),num=u8[p+4];
+  if(len<5||p+len>u8.length)break;
+  if(num===3)s3=p;else if(num===5)s5=p;else if(num===6)s6=p;else if(num===7)s7=p+len;
+  if(num===7)s7={start:p+5,end:p+len};
+  p+=len;
+ }
+ if(s3===null||s5===null||!s7)throw new Error("GRIB2 incompleto (seções 3/5/7)");
+ if(s6!==null&&u8[s6+5]!==255)throw new Error("GRIB2 com bitmap não suportado");
+ if(gribU(v,s3+12,2)!==0)throw new Error("Grade GRIB2 não é lat/lon regular (template "+gribU(v,s3+12,2)+")");
+ const ni=gribU(v,s3+30,4),nj=gribU(v,s3+34,4);
+ const lat1=gribS(v,s3+46,4)/1e6,lon1=gribS(v,s3+50,4)/1e6,di=gribU(v,s3+63,4)/1e6,dj=gribU(v,s3+67,4)/1e6;
+ const scan=u8[s3+71];
+ if(scan!==0)throw new Error("Modo de varredura GRIB2 não suportado: "+scan);
+ const nPoints=gribU(v,s5+5,4),tpl=gribU(v,s5+9,2);
+ if(nPoints!==ni*nj)throw new Error("GRIB2: pontos≠ni*nj");
+ const R=v.getFloat32(s5+11,false),E=gribS(v,s5+15,2),D=gribS(v,s5+17,2),bps=u8[s5+19];
+ const data=u8.subarray(s7.start,s7.end);
+ let X;
+ if(tpl===42){
+  X=aecDecode(data,nPoints,bps,u8[s5+22],gribU(v,s5+23,2),u8[s5+21]);
+ }else if(tpl===0){
+  X=new Float64Array(nPoints);let pos=0;
+  for(let i=0;i<nPoints;i++){let val=0,need=bps;while(need>0){const avail=8-(pos&7),take=Math.min(avail,need);val=val*Math.pow(2,take)+((data[pos>>3]>>(avail-take))&((1<<take)-1));pos+=take;need-=take;}X[i]=val;}
+ }else throw new Error("Empacotamento GRIB2 template 5."+tpl+" não suportado");
+ const scale=Math.pow(2,E),dec=Math.pow(10,-D);
+ const vals=new Float32Array(nPoints);
+ for(let i=0;i<nPoints;i++)vals[i]=(R+X[i]*scale)*dec;
+ return {ni,nj,lat1,lon1,di,dj,values:vals};
+}
+
+
+const TEMP_MERC_LAT=85.0511287798;
+const TEMP_GFS_SERVER="https://cloudgod-gif-foto.onrender.com";
+function tempColor(c){
+ const S=[[-40,[84,39,143]],[-25,[44,127,184]],[-10,[65,182,196]],[0,[161,218,180]],[10,[255,255,178]],[20,[254,153,41]],[30,[204,76,2]],[40,[127,0,0]]];
+ if(c<=S[0][0])return S[0][1];if(c>=S[7][0])return S[7][1];
+ for(let i=0;i<7;i++){const a=S[i][0],b=S[i+1][0];if(c>=a&&c<=b){const t=(c-a)/(b-a);return S[i][1].map((v,k)=>Math.round(v+(S[i+1][1][k]-v)*t));}}
+ return [255,255,255];
+}
+function tempMercatorLat(y,H){const n=Math.PI*(1-2*(y+.5)/H);return Math.atan(Math.sinh(n))*180/Math.PI;}
+function tempGridToMercatorBlob(f){
+ const W=1440,H=1440,cv=document.createElement("canvas");cv.width=W;cv.height=H;
+ const ctx=cv.getContext("2d"),img=ctx.createImageData(W,H),px=img.data,ni=f.ni,nj=f.nj,V=f.values;
+ const val=(r,c)=>V[r*ni+(((c%ni)+ni)%ni)]-273.15;
+ for(let y=0;y<H;y++){
+  const lat=tempMercatorLat(y,H),rf=(f.lat1-lat)/f.dj;
+  let r0=Math.floor(rf);const tr=rf-r0;r0=Math.max(0,Math.min(nj-1,r0));const r1=Math.min(nj-1,r0+1);
+  for(let x=0;x<W;x++){
+   const lon=-180+(x+.5)/W*360,cf=(lon-f.lon1)/f.di,c0=Math.floor(cf),tc=cf-c0;
+   const a=val(r0,c0)*(1-tc)+val(r0,c0+1)*tc,b=val(r1,c0)*(1-tc)+val(r1,c0+1)*tc,t=a*(1-tr)+b*tr;
+   const o=(y*W+x)*4;
+   if(!Number.isFinite(t)){px[o+3]=0;continue;}
+   const col=tempColor(t);px[o]=col[0];px[o+1]=col[1];px[o+2]=col[2];px[o+3]=205;
+  }
+ }
+ ctx.putImageData(img,0,0);
+ return new Promise((res,rej)=>cv.toBlob(b=>b?res(b):rej(new Error("Falha ao gerar imagem")),"image/png"));
+}
+function tempEquirectBlobToMercator(blob){
+ return new Promise((resolve,reject)=>{
+  const url=URL.createObjectURL(blob),im=new Image();
+  im.onload=()=>{
+   try{
+    const sw=im.naturalWidth,sh=im.naturalHeight,sc=document.createElement("canvas");sc.width=sw;sc.height=sh;
+    const sctx=sc.getContext("2d");sctx.drawImage(im,0,0);const src=sctx.getImageData(0,0,sw,sh).data;
+    const W=1440,H=1440,cv=document.createElement("canvas");cv.width=W;cv.height=H;
+    const ctx=cv.getContext("2d"),out=ctx.createImageData(W,H),px=out.data;
+    for(let y=0;y<H;y++){
+     const lat=tempMercatorLat(y,H),sy=Math.max(0,Math.min(sh-1,Math.round((90-lat)/180*(sh-1))));
+     for(let x=0;x<W;x++){
+      const sx=Math.max(0,Math.min(sw-1,Math.round((x+.5)/W*(sw-1)))),so=(sy*sw+sx)*4,o=(y*W+x)*4;
+      px[o]=src[so];px[o+1]=src[so+1];px[o+2]=src[so+2];px[o+3]=src[so+3];
+     }
+    }
+    ctx.putImageData(out,0,0);URL.revokeObjectURL(url);
+    cv.toBlob(b=>b?resolve(b):reject(new Error("Falha ao gerar imagem")),"image/png");
+   }catch(e){URL.revokeObjectURL(url);reject(e);}
+  };
+  im.onerror=()=>{URL.revokeObjectURL(url);reject(new Error("PNG do servidor inválido"));};
+  im.src=url;
+ });
+}
+async function tempFetchTimeout(url,opts,ms){
+ const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),ms||20000);
+ try{return await fetch(url,Object.assign({},opts||{},{signal:ctl.signal,cache:"no-store"}));}finally{clearTimeout(t);}
+}
+function ecmwfRunCandidates(){
+ const now=new Date(Date.now()-7*3600*1000),runs=[];
+ let t=Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate(),Math.floor(now.getUTCHours()/6)*6);
+ for(let i=0;i<6;i++,t-=6*3600*1000){
+  const d=new Date(t),ymd=d.toISOString().slice(0,10).replace(/-/g,""),hh=String(d.getUTCHours()).padStart(2,"0");
+  runs.push({ymd,hh,time:t,stream:(hh==="00"||hh==="12")?"oper":"scda"});
+ }
+ return runs;
+}
+function ecmwfSources(r){
+ const tail=r.ymd+"/"+r.hh+"z/ifs/0p25/"+r.stream+"/",name=r.ymd+r.hh+"0000-0h-"+r.stream+"-fc";
+ return [
+  {id:"data.ecmwf.int",base:"https://data.ecmwf.int/forecasts/"+tail,name},
+  {id:"AWS",base:"https://ecmwf-forecasts.s3.eu-central-1.amazonaws.com/"+tail,name},
+  {id:"Google",base:"https://storage.googleapis.com/ecmwf-open-data/"+tail,name},
+  {id:"Azure",base:"https://ai4edataeuwest.blob.core.windows.net/ecmwf/"+tail,name}
+ ];
+}
+function ecmwfSanity(f){
+ const V=f.values,ni=f.ni,nj=f.nj;let mn=1e9,mx=-1e9,sum=0,cnt=0,dsum=0,dcnt=0;
+ for(let r=0;r<nj;r+=3){for(let c=0;c<ni;c++){const v=V[r*ni+c];if(!Number.isFinite(v))throw new Error("valor inválido");if(v<mn)mn=v;if(v>mx)mx=v;sum+=v;cnt++;if(c>0){dsum+=Math.abs(v-V[r*ni+c-1]);dcnt++;}}}
+ const mean=sum/cnt-273.15,roughness=dsum/dcnt;
+ if(mn<160||mx>345||mean<-30||mean>35||roughness>3)throw new Error("decodificação inconsistente (mín "+(mn-273.15).toFixed(0)+" °C, máx "+(mx-273.15).toFixed(0)+" °C, rugosidade "+roughness.toFixed(1)+")");
+}
+async function ecmwfClientFetch(){
+ const errors=[];
+ for(const run of ecmwfRunCandidates()){
+  for(const src of ecmwfSources(run)){
+   try{
+    const idx=await tempFetchTimeout(src.base+src.name+".index",{},12000);
+    if(!idx.ok)throw new Error("índice HTTP "+idx.status);
+    let entry=null;
+    for(const line of (await idx.text()).split(/\r?\n/)){
+     if(!line.trim())continue;let j;try{j=JSON.parse(line);}catch(_){continue;}
+     if(j.param==="2t"&&(!j.levtype||j.levtype==="sfc")){entry=j;break;}
+    }
+    if(!entry)throw new Error("2t não encontrado no índice");
+    const off=Number(entry._offset),len=Number(entry._length);
+    const g=await tempFetchTimeout(src.base+src.name+".grib2",{headers:{Range:"bytes="+off+"-"+(off+len-1)}},30000);
+    if(g.status!==206)throw new Error("GRIB HTTP "+g.status);
+    const buf=await g.arrayBuffer();
+    const field=parseGrib2Field(buf);
+    ecmwfSanity(field);
+    const blob=await tempGridToMercatorBlob(field);
+    return {blob,run:run.ymd+" "+run.hh+"Z",step:"0h",valid:new Date(run.time).toISOString().slice(0,16).replace("T"," ")+"Z",source:src.id};
+   }catch(e){errors.push(run.ymd+run.hh+"z "+src.id+": "+(e&&e.message||e));}
+  }
+  if(errors.length>=8)break;
+ }
+ throw new Error("não consegui ler o ECMWF Open Data direto do navegador. "+errors.slice(0,3).join(" | ")+(errors.some(e=>/Failed to fetch|aborted|NetworkError/i.test(e))?" (provável bloqueio de CORS/rede no navegador)":""));
+}
+async function gfsServerFetch(){
+ const r=await tempFetchTimeout(TEMP_GFS_SERVER+"/api/gfs-temperature?cacheBust="+Date.now(),{},60000);
+ if(!r.ok){const d=await r.text().catch(()=> "");throw new Error(d||"NOAA GFS HTTP "+r.status);}
+ const raw=await r.blob(),blob=await tempEquirectBlobToMercator(raw);
+ return {blob,run:r.headers.get("X-Temp-Run")||"rodada indisponível",step:r.headers.get("X-Temp-Step")||"",valid:r.headers.get("X-Temp-Valid")||"",source:"NOAA GFS"};
+}
+async function loadGlobalGFSTemperature(force){
+ if(ecmwfTemperatureBusy&&!force)return;
  ecmwfTemperatureBusy=true;
  const token=++ecmwfTemperatureRequestToken;
+ const model=gfsTempModelInfo();
  const status=document.getElementById('gfsTemperatureStatus');
  const button=document.getElementById('gfsTemperatureRefresh');
- if(status)status.textContent='Buscando ECMWF IFS HRES 0,25° · temperatura a 2 m…';
- if(button){button.disabled=true;button.textContent='CARREGANDO ECMWF HRES…';}
+ if(status)status.textContent='Buscando '+model.label+' · temperatura a 2 m…';
+ if(button){button.disabled=true;button.textContent='CARREGANDO '+model.short+'…';}
  try{
-  const response=await fetch('/api/ecmwf-temperature?cacheBust='+Date.now(),{cache:'no-store'});
-  if(!response.ok){const detail=await response.text().catch(()=> '');throw new Error(detail||'ECMWF HTTP '+response.status);}
-  const blob=await response.blob();
+  const result=model.id==='gfs'?await gfsServerFetch():await ecmwfClientFetch();
   if(token!==ecmwfTemperatureRequestToken)return;
-  const url=URL.createObjectURL(blob);
+  const url=URL.createObjectURL(result.blob);
   const newOverlay=L.imageOverlay(url,ECMWF_TEMP_BOUNDS,{opacity:.79,interactive:false});
   newOverlay.once('load',()=>{
    if(token!==ecmwfTemperatureRequestToken){if(map.hasLayer(newOverlay))map.removeLayer(newOverlay);URL.revokeObjectURL(url);return;}
    if(ecmwfTemperatureOverlay&&map.hasLayer(ecmwfTemperatureOverlay))map.removeLayer(ecmwfTemperatureOverlay);
    ecmwfTemperatureOverlay=newOverlay;
    URL.revokeObjectURL(url);
-   const run=response.headers.get('X-ECMWF-Run')||'run indisponível';
-   const step=response.headers.get('X-ECMWF-Step')||'0h';
-   const valid=response.headers.get('X-ECMWF-Valid')||'';
-   const grid=response.headers.get('X-ECMWF-Grid')||'0,25°';
-   if(status)status.textContent=`ECMWF IFS HRES · ${grid} · 2 m · ${run} · ${step}${valid?' · válido '+valid:''} · °C`;
-   document.getElementById('subtitle').textContent='ECMWF IFS HRES 0,25° · TEMPERATURA GLOBAL A 2 M · °C';
-   document.querySelector('.loop h3').textContent='ECMWF IFS HRES · PREVISÃO GLOBAL DE TEMPERATURA';
-   document.getElementById('message').textContent='Temperatura global de 2 m decodificada do campo GRIB2 original ECMWF IFS HRES.';
+   if(status)status.textContent=model.label+' · 2 m · '+result.run+(result.step?' · '+result.step:'')+(result.valid?' · válido '+result.valid:'')+' · fonte '+result.source+' · °C';
+   document.getElementById('subtitle').textContent=model.label+' · TEMPERATURA GLOBAL A 2 M · °C';
+   document.querySelector('.loop h3').textContent=model.short+' · PREVISÃO GLOBAL DE TEMPERATURA';
+   document.getElementById('message').textContent='Temperatura global de 2 m decodificada do campo GRIB2 original ('+model.short+').';
   });
-  newOverlay.once('error',()=>{URL.revokeObjectURL(url);if(status)status.textContent='Falha ao desenhar raster ECMWF no mapa.';});
+  newOverlay.once('error',()=>{URL.revokeObjectURL(url);if(status)status.textContent='Falha ao desenhar raster '+model.short+' no mapa.';});
   newOverlay.addTo(map);
  }catch(error){
-  if(token===ecmwfTemperatureRequestToken&&status)status.textContent='Falha ECMWF HRES: '+error.message;
+  if(token===ecmwfTemperatureRequestToken&&status)status.textContent='Falha '+model.short+': '+error.message;
  }finally{
   if(token===ecmwfTemperatureRequestToken){
    ecmwfTemperatureBusy=false;
@@ -3793,9 +4042,9 @@ function selectProduct(product){
  cptecDeactivate();
   if(product==="temperature_gfs"){
   frames=[];currentFrame=0;
-  document.getElementById("subtitle").textContent="ECMWF IFS HRES 0,25° · TEMPERATURA GLOBAL A 2 M · °C";
-  document.querySelector(".loop h3").textContent="ECMWF IFS HRES · TEMPERATURA GLOBAL DO AR A 2 M";
-  document.getElementById("message").textContent="Consultando temperatura global do ar a 2 metros no ECMWF IFS HRES…";
+  document.getElementById("subtitle").textContent=gfsTempModelInfo().label+" · TEMPERATURA GLOBAL A 2 M · °C";
+  document.querySelector(".loop h3").textContent=gfsTempModelInfo().short+" · TEMPERATURA GLOBAL DO AR A 2 M";
+  document.getElementById("message").textContent="Consultando temperatura global do ar a 2 metros ("+gfsTempModelInfo().short+")…";
   map.fitBounds(ECMWF_TEMP_BOUNDS,{padding:[8,8],maxZoom:3});
   loadGlobalGFSTemperature();
   return;
