@@ -1729,7 +1729,56 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </div>
 <div class="info" id="tornadoRiskDetails" style="margin-top:9px">Campo contínuo interpolado a partir de pontos do modelo. Não representa ocorrência confirmada.</div>
 <button class="secondary" onclick="refreshTornadoRisk()" style="width:100%;margin-top:8px">ATUALIZAR ANÁLISE</button>
-</section></div><div class="cg-tab-content" data-tab-content="previsoes"><section class="panel cg-search-item" data-search-item="1" id="stormForecastPanel">
+</section></div><div class="cg-tab-content" data-tab-content="previsoes"><section class="panel cg-search-item" data-search-item="1" id="sctPanel">
+<style id="sct-subaru-style">
+#sctPanel .sct-mapwrap{position:relative;margin-top:10px;text-align:center;background:#06111e;border:1px solid #1a4059;border-radius:10px;overflow:hidden}
+#sctPanel canvas{display:block;margin:0 auto;width:100%;max-width:440px;height:auto;cursor:crosshair}
+#sctPanel .sct-legend{display:flex;flex-direction:column;gap:5px;margin-top:10px;font-size:12px;line-height:1.35}
+#sctPanel .sct-legend span{display:flex;align-items:center;gap:8px}
+#sctPanel .sct-legend em{font-style:normal;font-size:16px}
+#sctPanel .sct-timers{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+#sctPanel .sct-timers div{background:#0c1b30;border:1px solid #284566;border-radius:10px;padding:9px 10px;color:#e8f2ff}
+#sctPanel .sct-timers small{display:block;font-size:9px;letter-spacing:.4px;color:#91a5ba;margin-bottom:4px;line-height:1.3}
+#sctPanel .sct-timers b{font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+#sctPanel label.sct-lb{display:block;font-size:10px;font-weight:700;margin:12px 0 4px}
+#sctPanel select{width:100%;padding:8px;border-radius:8px;background:#0c1b30;color:#e8f2ff;border:1px solid #284566;font-size:12px}
+#sctPanel .sct-auto{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:11px;font-weight:700}
+#sctPanel .sct-cellinfo{margin-top:8px;font-size:11px;line-height:1.5;min-height:16px}
+@media(max-width:420px){#sctPanel .sct-timers{grid-template-columns:1fr}}
+</style>
+<h3>SCT · CHANCE SIGNIFICATIVO DE TORNADO</h3>
+<div class="info">SCT é um produto próprio do Subaru ZX, para a América do Sul inteira. O sistema gera o mapa sozinho (verifica, roda, confirma e cria) a partir de umidade, umidade relativa, CAPE/CINH, SRH e cisalhamento do vento do modelo GFS. Produto experimental só para avisar: não é alerta oficial nem confirmação de tornado.</div>
+<div class="sct-mapwrap"><canvas id="sctCanvas" width="576" height="828" aria-label="Mapa do SCT Subaru ZX"></canvas></div>
+<div class="sct-cellinfo" id="sctCellInfo">Toque no mapa para ver os valores do ponto.</div>
+<div class="sct-legend">
+<span><em>🟩</em>Chuva fraca/moderada</span>
+<span><em>🟨</em>Tempestade fraca/moderada</span>
+<span><em>🟧</em>Tempestade forte/severa</span>
+<span><em>🟥</em>Supercélula e nuvens severas</span>
+<span><em>🟪</em>Tornado</span>
+</div>
+<div class="sct-timers">
+<div><small>VALIDADE DO SCT DO SUBARU</small><b id="sctValidity">—</b></div>
+<div><small>GERAR NOVA PREVISÃO DE SCT</small><b id="sctNext">—</b></div>
+</div>
+<div class="sct-auto">RENOVAR PREVISÃO AUTOMÁTICA · ATIVA</div>
+<label class="sct-lb" for="sctRes">RESOLUÇÃO ESPACIAL</label>
+<select id="sctRes">
+<option value="4">Baixa · grade de 4° (~440 km) · rápida</option>
+<option value="3" selected>Média · grade de 3° (~330 km)</option>
+<option value="2">Alta · grade de 2° (~220 km) · mais lenta</option>
+</select>
+<label class="sct-lb" for="sctDay">PERÍODO DO MAPA</label>
+<select id="sctDay">
+<option value="all">Toda a validade (maior categoria)</option>
+<option value="0">0–24 h</option><option value="1">24–48 h</option><option value="2">48–72 h</option>
+<option value="3">72–96 h</option><option value="4">96–120 h</option><option value="5">120–126 h</option>
+</select>
+<button class="primary" id="sctGenerate" type="button" style="width:100%;margin-top:12px">GERAR NOVA PREVISÃO DE SCT</button>
+<div class="stsc-status" id="sctStatus">Aguardando a primeira previsão.</div>
+<div class="info" style="margin-top:9px">Critérios do mapa (heurísticos, não validados operacionalmente): 🟩 precipitação ≥ 0,3 mm/h · 🟨 CAPE ≥ 500 J/kg, CINH ≤ 150 e ponto de orvalho ≥ 13 °C · 🟧 CAPE ≥ 1500 e cisalhamento 0–6 km ≥ 15 m/s · 🟥 CAPE ≥ 2000, cisalhamento ≥ 18 m/s e SRH 0–3 km ≥ 150 m²/s² · 🟪 CAPE ≥ 1500, CINH ≤ 75, cisalhamento ≥ 18 m/s, SRH 0–3 km ≥ 250 m²/s², cisalhamento 0–1 km ≥ 10 m/s e base da nuvem ≤ 1200 m. A SRH é estimada pelos ventos de 10 m, 925, 850 e 700 hPa (movimento de tempestade de Bunkers, hemisfério sul). O campo é um fluido interpolado entre pontos do GFS espaçados pela resolução espacial escolhida: a suavização é gráfica e não mostra detalhes menores que o espaçamento da grade.</div>
+</section>
+<section class="panel cg-search-item" data-search-item="1" id="stormForecastPanel">
 <h3>PREVISÃO DE TEMPESTADES</h3>
 <div class="info">Campo de potencial convectivo previsto pelo GFS, combinando CAPE, precipitação convectiva e códigos de tempo significativo. Não representa rastreamento de células observadas.</div>
 <button class="primary" id="stormForecastToggle" onclick="toggleForecastProduct('storms')" style="width:100%;margin-top:10px">ATIVAR PREVISÃO DE TEMPESTADES</button>
@@ -5527,7 +5576,7 @@ const MN_GFS = {
  "850_700_thick":{label:"Espessura 850-700 hPa",min:0,step:3,max:240},
  "1000_850_thick":{label:"Espessura 1000-850 hPa",min:0,step:3,max:240}
 };
-const mnState={hour:null,token:0,timer:null,retry:0,ecmwfRun:0,gfsRun:0};
+const mnState={hour:null,token:0,timer:null,retry:0,ecmwfRun:0,ecmwfRunOk:false,gfsRun:0,playing:false,playId:0,frames:{},keep:{}};
 const mnEl=id=>document.getElementById(id);
 const mnPad=(n,l)=>String(n).padStart(l||2,"0");
 function mnModelValue(){return mnEl("mnModel")?.value||"ecmwf";}
@@ -5577,7 +5626,7 @@ function mnUpdateLabel(valid){
 function mnShow(){
  mnStopPlay();
  const model=mnModelValue(), frame=mnEl("mnFrame"), box=mnEl("mnImgBox"), bar=mnEl("mnTimeBar");
- mnState.ecmwfRun=0;mnState.gfsRun=0;
+ mnState.ecmwfRun=0;mnState.ecmwfRunOk=false;mnState.gfsRun=0;mnState.frames={};mnState.keep={};
  if(model==="monan"){
   if(box)box.style.display="none";if(bar)bar.style.display="none";
   if(frame){frame.style.display="block";if(frame.src!==MN_MONAN_URL)frame.src=MN_MONAN_URL;}
@@ -5590,46 +5639,106 @@ function mnShow(){
  mnConfigSlider();
  mnLoad();
 }
-function mnLoad(){
- const model=mnModelValue(), img=mnEl("mnImg"), token=++mnState.token;
- if(!img)return;
- mnSetMsg("Carregando mapa…");
- if(model==="gfs"){
+function mnFetchJson(url,ms){
+ const ctl=new AbortController(), t=setTimeout(()=>ctl.abort(),ms||15000);
+ return fetch(url,{headers:{Accept:"application/json"},signal:ctl.signal}).then(r=>{
+  if(!r.ok){const e=new Error("HTTP "+r.status);e.status=r.status;throw e;}
+  return r.json();
+ }).catch(e=>{if(e&&e.name==="AbortError")throw new Error("tempo esgotado");throw e;}).finally(()=>clearTimeout(t));
+}
+function mnPreload(src,key,ms){
+ return new Promise((res,rej)=>{
+  const im=new Image();
+  const t=setTimeout(()=>{im.onload=im.onerror=null;im.src="";rej(new Error("imagem demorou demais"));},ms||25000);
+  im.onload=()=>{clearTimeout(t);mnState.keep[key]=im;res(src);};
+  im.onerror=()=>{clearTimeout(t);rej(new Error("a imagem não carregou"));};
+  im.src=src;
+ });
+}
+// Um quadro ECMWF = resolve o link no Open Charts + pré-carrega a imagem. Fica em cache (promessa) por rodada/hora.
+function mnEcmwfFrame(id,run,hour){
+ const base=mnEcmwfBase(run), valid=new Date(base.getTime()+hour*3600000);
+ const key=id+"|"+mnCompact(base)+"|"+hour;
+ if(mnState.frames[key])return mnState.frames[key];
+ const url=MN_ECMWF_API+encodeURIComponent(id)+"/?base_time="+encodeURIComponent(mnIso(base))+"&valid_time="+encodeURIComponent(mnIso(valid))+"&projection="+MN_ECMWF_PROJ;
+ const attempt=n=>mnFetchJson(url).then(j=>{
+  const raw=j&&j.data&&j.data.link&&j.data.link.href;
+  if(!raw)throw new Error("resposta sem imagem");
+  const href=new URL(raw,url).href;
+  return mnPreload(href,key).then(()=>({href,base,valid}));
+ }).catch(e=>{
+  if(n<1&&(!e.status||e.status===429||e.status>=500))return new Promise(r=>setTimeout(r,900)).then(()=>attempt(n+1));
+  throw e;
+ });
+ const p=attempt(0);
+ mnState.frames[key]=p;
+ p.catch(()=>{delete mnState.frames[key];});
+ return p;
+}
+function mnNextHour(h,dir){
+ const slider=mnEl("mnSlider");if(!slider)return h;
+ const min=+slider.min,max=+slider.max,st=+slider.step;
+ let n=h+dir*st;
+ if(n>max)n=min;if(n<min)n=max;
+ return n;
+}
+function mnPrefetchEcmwf(id,hour){
+ let h=hour;
+ for(let i=0;i<3;i++){h=mnNextHour(h,1);mnEcmwfFrame(id,mnState.ecmwfRun,h).catch(()=>{});}
+}
+// Retorna "ok" | "fail" | "stale" (outra carga assumiu o lugar desta)
+async function mnLoadEcmwf(img,token,hour){
+ const id=mnVarValue();
+ if(!mnState.playing)mnSetMsg("Carregando mapa…");
+ const runs=mnState.ecmwfRunOk?[mnState.ecmwfRun]:[0,1,2];
+ let lastErr=null;
+ for(const run of runs){
+  try{
+   const f=await mnEcmwfFrame(id,run,hour);
+   if(token!==mnState.token)return "stale";
+   mnState.ecmwfRun=run;mnState.ecmwfRunOk=true;
+   img.onload=null;img.onerror=null;
+   mnUpdateLabel(f.valid);
+   img.src=f.href;
+   mnSetMsg("");
+   mnStatus("ECMWF · "+(MN_ECMWF[id]?.label||id)+" · rodada "+mnFmtDate(f.base)+" · +"+hour+" h · América do Sul · © ECMWF (CC BY 4.0).");
+   mnPrefetchEcmwf(id,hour);
+   return "ok";
+  }catch(e){
+   if(token!==mnState.token)return "stale";
+   lastErr=e;
+  }
+ }
+ const base=mnEcmwfBase(mnState.ecmwfRun);
+ mnUpdateLabel(new Date(base.getTime()+hour*3600000));
+ if(!mnState.playing)mnSetMsg("Não foi possível obter o mapa do ECMWF para este horário.");
+ mnStatus("ECMWF Open Charts: "+((lastErr&&lastErr.message)||"falha de conexão")+" (+"+hour+" h). Use o botão para abrir o mapa original.");
+ return "fail";
+}
+function mnLoadGfs(img,token){
+ return new Promise(resolve=>{
   const param=mnVarValue(), cycle=mnGfsCycle(mnState.gfsRun);
   const valid=new Date(cycle.getTime()+mnState.hour*3600000);
   mnUpdateLabel(valid);
-  img.onload=()=>{if(token!==mnState.token)return;mnSetMsg("");mnStatus("NOAA GFS · "+(MN_GFS[param]?.label||param)+" · rodada "+mnFmtDate(cycle)+" · +"+mnState.hour+" h · América do Sul · fonte NOAA/NCEP.");};
+  img.onload=()=>{if(token!==mnState.token)return resolve("stale");mnSetMsg("");mnStatus("NOAA GFS · "+(MN_GFS[param]?.label||param)+" · rodada "+mnFmtDate(cycle)+" · +"+mnState.hour+" h · América do Sul · fonte NOAA/NCEP.");resolve("ok");};
   img.onerror=()=>{
-   if(token!==mnState.token)return;
-   if(mnState.gfsRun<2){mnState.gfsRun++;mnLoad();return;}
+   if(token!==mnState.token)return resolve("stale");
+   if(mnState.gfsRun<2){mnState.gfsRun++;mnLoad().then(resolve);return;}
    mnSetMsg("Este mapa não está disponível no servidor da NOAA para este horário.");
    mnStatus("NOAA/NCEP não retornou o mapa "+param+" +"+mnState.hour+" h. Tente outro horário ou produto.");
+   resolve("fail");
   };
   img.src=mnGfsUrl(cycle,param,mnState.hour);
-  return;
+ });
+}
+function mnLoad(){
+ const model=mnModelValue(), img=mnEl("mnImg"), token=++mnState.token;
+ if(!img)return Promise.resolve("fail");
+ if(model==="gfs"){
+  if(!mnState.playing)mnSetMsg("Carregando mapa…");
+  return mnLoadGfs(img,token);
  }
- // ECMWF Open Charts
- const id=mnVarValue(), base=mnEcmwfBase(mnState.ecmwfRun);
- const valid=new Date(base.getTime()+mnState.hour*3600000);
- mnUpdateLabel(valid);
- const url=MN_ECMWF_API+encodeURIComponent(id)+"/?base_time="+encodeURIComponent(mnIso(base))+"&valid_time="+encodeURIComponent(mnIso(valid))+"&projection="+MN_ECMWF_PROJ;
- const fail=(why)=>{
-  if(token!==mnState.token)return;
-  if(mnState.ecmwfRun<2){mnState.ecmwfRun++;mnLoad();return;}
-  mnSetMsg("Não foi possível obter o mapa do ECMWF agora.");
-  mnStatus("ECMWF Open Charts: "+why+" Use o botão para abrir o mapa original.");
- };
- fetch(url,{headers:{Accept:"application/json"}}).then(r=>{
-  if(!r.ok)throw new Error("HTTP "+r.status);
-  return r.json();
- }).then(j=>{
-  if(token!==mnState.token)return;
-  const href=j&&j.data&&j.data.link&&j.data.link.href;
-  if(!href)throw new Error("resposta sem imagem");
-  img.onload=()=>{if(token!==mnState.token)return;mnSetMsg("");mnStatus("ECMWF · "+(MN_ECMWF[id]?.label||id)+" · rodada "+mnFmtDate(base)+" · +"+mnState.hour+" h · América do Sul · © ECMWF (CC BY 4.0).");};
-  img.onerror=()=>fail("a imagem não carregou.");
-  img.src=href;
- }).catch(e=>fail((e&&e.message?e.message:"falha de conexão")+"."));
+ return mnLoadEcmwf(img,token,mnState.hour);
 }
 function mnSliderInput(){
  const slider=mnEl("mnSlider");if(!slider)return;
@@ -5640,19 +5749,39 @@ function mnSliderInput(){
 }
 function mnStep(dir){
  const slider=mnEl("mnSlider");if(!slider)return;
- const min=+slider.min,max=+slider.max,st=+slider.step;
- let h=mnState.hour+dir*st;
- if(h>max)h=min;if(h<min)h=max;
- mnState.hour=h;slider.value=h;mnLoad();
+ mnStopPlay();
+ mnState.hour=mnNextHour(mnState.hour,dir);
+ slider.value=mnState.hour;
+ mnLoad();
 }
 function mnStopPlay(){
+ mnState.playing=false;mnState.playId++;
  if(mnState.timer){clearInterval(mnState.timer);mnState.timer=null;}
  const b=mnEl("mnPlayBtn");if(b)b.textContent="▶";
 }
+// Loop encadeado: só avança quando o quadro anterior terminou de carregar (mín. 0,5 s por quadro).
+async function mnPlayLoop(){
+ const myId=++mnState.playId, slider=mnEl("mnSlider");
+ let fails=0;
+ while(mnState.playing&&myId===mnState.playId){
+  const t0=Date.now();
+  mnState.hour=mnNextHour(mnState.hour,1);
+  if(slider)slider.value=mnState.hour;
+  const r=await mnLoad();
+  if(!mnState.playing||myId!==mnState.playId)return;
+  if(r==="fail"){
+   fails++;
+   if(fails>=6){mnStopPlay();mnStatus("Animação pausada: vários quadros seguidos não carregaram. Verifique a conexão e tente de novo.");return;}
+  }else if(r==="ok")fails=0;
+  const wait=Math.max(0,(r==="fail"?250:500)-(Date.now()-t0));
+  await new Promise(res=>setTimeout(res,wait));
+ }
+}
 function mnTogglePlay(){
- if(mnState.timer){mnStopPlay();return;}
+ if(mnState.playing){mnStopPlay();return;}
  const b=mnEl("mnPlayBtn");if(b)b.textContent="❚❚";
- mnState.timer=setInterval(()=>mnStep(1),1400);
+ mnState.playing=true;
+ mnPlayLoop();
 }
 function changeMNModel(){
  mnState.hour=null;
@@ -8325,5 +8454,338 @@ function cgCptecRequestLocation(){
 })();
 </script>
 
+<script id="sct-subaru-script">
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const VALID_S=5*86400+6*3600+34*60+46;      // validade: 5D 6H 34M 46S
+const REFRESH_S=1*86400+3*60+10;            // nova previsão: 1D 3M 10S
+const WINDOW_H=126;                          // 5D 6H de previsão
+const STORE='subaruZX_sct_v1';
+const API='https://api.open-meteo.com/v1/gfs';
+const HOURLY=['cape','convective_inhibition','temperature_2m','dew_point_2m','relative_humidity_2m','precipitation',
+ 'wind_speed_10m','wind_direction_10m','wind_speed_925hPa','wind_direction_925hPa','wind_speed_850hPa','wind_direction_850hPa',
+ 'wind_speed_700hPa','wind_direction_700hPa','wind_speed_500hPa','wind_direction_500hPa'].join(',');
+const CATS=[
+ {n:'Sem sinal',c:null},
+ {n:'🟩 Chuva fraca/moderada',c:'#2fbf5b'},
+ {n:'🟨 Tempestade fraca/moderada',c:'#f2d531'},
+ {n:'🟧 Tempestade forte/severa',c:'#f28b24'},
+ {n:'🟥 Supercélula e nuvens severas',c:'#e02f2f'},
+ {n:'🟪 Tornado',c:'#8e44c9'}
+];
+const LAT_N=13,LAT_S=-56,LON_W=-82,LON_E=-34,PX=12,BATCH=40;
+const POLY=[[-77.3,8.6],[-77.9,7.2],[-77.4,4.0],[-78.7,1.7],[-80.1,-0.5],[-80.9,-2.2],[-80.2,-3.0],[-81.3,-4.7],[-79.9,-6.5],[-78.6,-8.3],
+[-77.2,-11.0],[-76.2,-13.5],[-74.5,-15.3],[-72.0,-17.2],[-70.4,-18.4],[-70.2,-20.5],[-70.3,-23.5],[-71.5,-27.0],[-71.6,-30.5],[-71.7,-33.0],
+[-72.5,-36.0],[-73.3,-37.5],[-73.6,-40.0],[-73.9,-43.0],[-74.5,-46.5],[-75.5,-49.5],[-75.2,-52.5],[-72.0,-53.8],[-70.5,-55.0],[-68.5,-55.5],
+[-66.0,-55.0],[-65.2,-54.7],[-68.0,-52.5],[-68.3,-52.3],[-69.0,-51.6],[-67.7,-49.5],[-65.9,-47.8],[-67.5,-45.9],[-65.1,-43.3],[-63.6,-42.5],
+[-64.8,-41.0],[-62.2,-39.0],[-57.5,-38.0],[-56.8,-36.4],[-56.2,-34.9],[-54.9,-34.9],[-53.4,-33.7],[-52.1,-32.1],[-49.7,-29.3],[-48.5,-27.6],
+[-46.3,-24.0],[-42.0,-22.9],[-40.3,-20.3],[-39.2,-17.7],[-38.5,-13.0],[-35.7,-9.7],[-34.9,-8.0],[-35.2,-5.8],[-38.5,-3.7],[-44.3,-2.5],
+[-48.5,-1.0],[-50.0,0.5],[-51.6,4.2],[-52.3,4.9],[-55.2,5.9],[-58.2,6.8],[-61.0,8.6],[-61.9,10.7],[-64.0,10.5],[-66.9,10.6],
+[-70.0,11.7],[-71.3,12.4],[-72.0,12.0],[-74.2,11.3],[-74.9,11.0],[-75.6,10.4],[-76.7,8.7]];
+const state={gen:null,step:3,cells:[],busy:false,nextTry:0,auto:true};
+
+function inPoly(lo,la){
+ let ins=false;
+ for(let i=0,j=POLY.length-1;i<POLY.length;j=i++){
+  const xi=POLY[i][0],yi=POLY[i][1],xj=POLY[j][0],yj=POLY[j][1];
+  if(((yi>la)!==(yj>la))&&(lo<(xj-xi)*(la-yi)/(yj-yi)+xi))ins=!ins;
+ }
+ return ins;
+}
+function buildGrid(step){
+ const pts=[],nI=Math.ceil((LAT_N-LAT_S)/step),nJ=Math.ceil((LON_E-LON_W)/step),h=step/2;
+ for(let i=0;i<nI;i++){
+  const la=LAT_S+step*(i+.5);
+  for(let j=0;j<nJ;j++){
+   const lo=LON_W+step*(j+.5);
+   if(inPoly(lo,la)||inPoly(lo-h,la-h)||inPoly(lo+h,la-h)||inPoly(lo-h,la+h)||inPoly(lo+h,la+h))
+    pts.push({la:+la.toFixed(2),lo:+lo.toFixed(2)});
+  }
+ }
+ return pts;
+}
+function vec(spKmh,dirDeg){
+ const s=spKmh/3.6,d=dirDeg*Math.PI/180;
+ return {u:-s*Math.sin(d),v:-s*Math.cos(d)};
+}
+// SRH 0–3 km (m²/s²) estimada. pts ascendentes em altura (km): 10 m, 925, 850, 700 hPa e 500 hPa (só para o vento médio/cisalhamento).
+// Hemisfério sul: movimento de tempestade do lado esquerdo do cisalhamento (Bunkers); o sinal é invertido para SRH ciclônica ser positiva.
+function srhSH(pts){
+ let su=0,sv=0,sz=0;
+ for(let i=0;i<pts.length-1;i++){
+  const dz=pts[i+1].z-pts[i].z;
+  su+=dz*(pts[i].u+pts[i+1].u)/2;sv+=dz*(pts[i].v+pts[i+1].v)/2;sz+=dz;
+ }
+ const mu=su/sz,mv=sv/sz,last=pts[pts.length-1],first=pts[0];
+ const shu=last.u-first.u,shv=last.v-first.v,m=Math.hypot(shu,shv)||1;
+ const cx=mu+7.5*(-shv/m),cy=mv+7.5*(shu/m);
+ let sum=0;
+ for(let i=0;i<pts.length-1&&pts[i+1].z<=3.0001;i++){
+  const a=pts[i],b=pts[i+1];
+  sum+=(b.u-cx)*(a.v-cy)-(a.u-cx)*(b.v-cy);
+ }
+ return Math.max(0,-sum);
+}
+function evalCell(d){
+ const h=d&&d.hourly;if(!h||!Array.isArray(h.time))return null;
+ const t0=Math.floor(Date.now()/3600000)*3600000;
+ const s=h.time.findIndex(t=>Date.parse(t+'Z')>=t0);if(s<0)return null;
+ const g=(k,i)=>{const a=h[k];if(!a)return NaN;const v=a[i];return(v===null||v===undefined)?NaN:Number(v);};
+ const days=[0,0,0,0,0,0];let mx=0,capeMx=0,shMx=0,srhMx=0,used=0;
+ const end=Math.min(h.time.length,s+WINDOW_H);
+ for(let i=s;i<end;i++){
+  const k=i-s,b=Math.min(5,Math.floor(k/24));
+  const cape=g('cape',i),cin=Math.abs(g('convective_inhibition',i)),T=g('temperature_2m',i),Td=g('dew_point_2m',i),pr=g('precipitation',i);
+  const w=[['wind_speed_10m','wind_direction_10m',0.01],['wind_speed_925hPa','wind_direction_925hPa',0.8],['wind_speed_850hPa','wind_direction_850hPa',1.5],
+   ['wind_speed_700hPa','wind_direction_700hPa',3.0],['wind_speed_500hPa','wind_direction_500hPa',5.6]].map(x=>{
+    const sp=g(x[0],i),dr=g(x[1],i);
+    return(Number.isFinite(sp)&&Number.isFinite(dr))?Object.assign(vec(sp,dr),{z:x[2]}):null;
+   });
+  const windOk=w.every(Boolean);
+  const sh06=windOk?Math.hypot(w[4].u-w[0].u,w[4].v-w[0].v):NaN;
+  const sh01=windOk?Math.hypot(w[1].u-w[0].u,w[1].v-w[0].v):NaN;
+  const srh=windOk?srhSH(w):NaN;
+  const lcl=(Number.isFinite(T)&&Number.isFinite(Td))?Math.max(0,125*(T-Td)):NaN;
+  let c=0;
+  if(Number.isFinite(pr)&&pr>=0.3)c=1;
+  if(Number.isFinite(cape)&&Number.isFinite(cin)&&Number.isFinite(Td)&&cape>=500&&cin<=150&&Td>=13){
+   c=2;
+   if(Number.isFinite(sh06)&&cape>=1500&&sh06>=15)c=3;
+   if(c===3&&Number.isFinite(srh)&&cape>=2000&&sh06>=18&&srh>=150)c=4;
+   if(c===4&&cape>=1500&&cin<=75&&srh>=250&&sh01>=10&&Number.isFinite(lcl)&&lcl<=1200)c=5;
+  }
+  if(Number.isFinite(cape)||Number.isFinite(pr))used++;
+  if(Number.isFinite(cape))capeMx=Math.max(capeMx,cape);
+  if(Number.isFinite(sh06))shMx=Math.max(shMx,sh06);
+  if(Number.isFinite(srh))srhMx=Math.max(srhMx,srh);
+  if(c>days[b])days[b]=c;
+  if(c>mx)mx=c;
+ }
+ if(used<24)return null;
+ return {c:mx,d:days,cape:Math.round(capeMx),sh:+shMx.toFixed(1),srh:Math.round(srhMx)};
+}
+
+// ---------- rede ----------
+function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+async function getJson(url,tries){
+ let lastErr;
+ for(let n=0;n<(tries||3);n++){
+  const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),40000);
+  try{
+   const r=await fetch(url,{signal:ctl.signal,cache:'no-store'});
+   if(!r.ok){const e=new Error('Open-Meteo HTTP '+r.status);e.status=r.status;throw e;}
+   return await r.json();
+  }catch(e){
+   lastErr=e.name==='AbortError'?new Error('tempo esgotado'):e;
+   if(lastErr.status&&lastErr.status!==429&&lastErr.status<500)break;
+   await sleep(2500*(n+1));
+  }finally{clearTimeout(t);}
+ }
+ throw lastErr;
+}
+function urlFor(pts,days){
+ return API+'?latitude='+pts.map(p=>p.la).join(',')+'&longitude='+pts.map(p=>p.lo).join(',')+'&hourly='+HOURLY+'&forecast_days='+days+'&timezone=GMT&wind_speed_unit=kmh';
+}
+
+// ---------- desenho do mosaico ----------
+function pathPoly(ctx){
+ ctx.beginPath();
+ POLY.forEach((p,i)=>{const x=(p[0]-LON_W)*PX,y=(LAT_N-p[1])*PX;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
+ ctx.closePath();
+}
+function fmtUtc(ms){
+ const d=new Date(ms),p=n=>String(n).padStart(2,'0');
+ return p(d.getUTCDate())+'/'+p(d.getUTCMonth()+1)+' '+p(d.getUTCHours())+':'+p(d.getUTCMinutes())+'Z';
+}
+function selDay(){const v=$('sctDay').value;return v==='all'?'all':parseInt(v,10);}
+function catOf(cell,day){return day==='all'?cell.c:cell.d[day];}
+// Contornos no estilo SPC: cada nível (>= k) vira uma região contínua e aninhada, com preenchimento sólido e borda definida (sem bolinhas).
+const FL_RES=4;      // pixels por grau no campo interno
+const LV_THR=0.30;   // fração mínima de vizinhança no nível para entrar na região
+const EDGE_RGB=[null,[24,104,52],[150,128,8],[150,78,10],[120,16,16],[74,26,110]];
+function levelFields(cells,step,day){
+ const W=Math.round((LON_E-LON_W)*FL_RES),H=Math.round((LAT_N-LAT_S)*FL_RES);
+ const den=new Float32Array(W*H),num=[null];
+ for(let k=1;k<=5;k++)num.push(new Float32Array(W*H));
+ const sig=step*0.75,inv=1/(2*sig*sig),R=sig*2.6;
+ cells.forEach(c=>{
+  const v=catOf(c,day);
+  const x0=Math.max(0,Math.floor((c.lo-R-LON_W)*FL_RES)),x1=Math.min(W-1,Math.ceil((c.lo+R-LON_W)*FL_RES));
+  const y0=Math.max(0,Math.floor((LAT_N-(c.la+R))*FL_RES)),y1=Math.min(H-1,Math.ceil((LAT_N-(c.la-R))*FL_RES));
+  for(let y=y0;y<=y1;y++){
+   const dy=(LAT_N-(y+.5)/FL_RES)-c.la;
+   for(let x=x0;x<=x1;x++){
+    const dx=(LON_W+(x+.5)/FL_RES)-c.lo,w=Math.exp(-(dx*dx+dy*dy)*inv),k=y*W+x;
+    den[k]+=w;
+    for(let L=1;L<=v;L++)num[L][k]+=w;
+   }
+  }
+ });
+ const fr=[null];
+ for(let L=1;L<=5;L++){
+  const f=new Float32Array(W*H),n=num[L];
+  for(let i=0;i<f.length;i++)f[i]=den[i]>0.05?n[i]/den[i]:0;
+  fr.push(f);
+ }
+ return {W,H,fr};
+}
+function bil(f,W,H,x,y){
+ const fx=x-0.5,fy=y-0.5,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0;
+ const xa=Math.max(0,Math.min(W-1,x0)),xb=Math.max(0,Math.min(W-1,x0+1)),ya=Math.max(0,Math.min(H-1,y0)),yb=Math.max(0,Math.min(H-1,y0+1));
+ return (f[ya*W+xa]*(1-tx)+f[ya*W+xb]*tx)*(1-ty)+(f[yb*W+xa]*(1-tx)+f[yb*W+xb]*tx)*ty;
+}
+// Mapa de categorias na resolução do canvas (limiar aplicado depois da interpolação = contornos lisos)
+function catMap(cells,step,day,CW,CH){
+ const fl=levelFields(cells,step,day),cat=new Uint8Array(CW*CH),sx=fl.W/CW,sy=fl.H/CH;
+ for(let y=0;y<CH;y++){
+  const fy=(y+.5)*sy;
+  for(let x=0;x<CW;x++){
+   const fx=(x+.5)*sx;
+   for(let L=5;L>=1;L--){if(bil(fl.fr[L],fl.W,fl.H,fx,fy)>=LV_THR){cat[y*CW+x]=L;break;}}
+  }
+ }
+ return cat;
+}
+function paintCats(cat,CW,CH){
+ const off=document.createElement('canvas');off.width=CW;off.height=CH;
+ const octx=off.getContext('2d'),img=octx.createImageData(CW,CH),d=img.data;
+ const FILL=[null,[47,191,91],[242,213,49],[242,139,36],[224,47,47],[142,68,201]];
+ for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){
+  const i=y*CW+x,c=cat[i];if(!c)continue;
+  const l=x>0?cat[i-1]:0,r=x<CW-1?cat[i+1]:0,u=y>0?cat[i-CW]:0,dn=y<CH-1?cat[i+CW]:0;
+  const edge=c>l||c>r||c>u||c>dn;
+  const col=edge?EDGE_RGB[c]:FILL[c],k=i*4;
+  d[k]=col[0];d[k+1]=col[1];d[k+2]=col[2];d[k+3]=edge?235:215;
+ }
+ octx.putImageData(img,0,0);
+ return off;
+}
+function draw(){
+ const cv=$('sctCanvas');if(!cv)return;
+ const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,day=selDay();
+ ctx.clearRect(0,0,W,H);
+ ctx.fillStyle='#06111e';ctx.fillRect(0,0,W,H);
+ ctx.strokeStyle='rgba(255,255,255,.08)';ctx.fillStyle='rgba(200,220,240,.55)';ctx.font='10px Arial';ctx.lineWidth=1;
+ for(let lo=-80;lo<=-40;lo+=10){const x=(lo-LON_W)*PX;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();ctx.fillText(Math.abs(lo)+'°W',x+3,H-4);}
+ for(let la=10;la>=-50;la-=10){const y=(LAT_N-la)*PX;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();ctx.fillText(Math.abs(la)+'°'+(la<0?'S':'N'),4,y-3);}
+ pathPoly(ctx);ctx.fillStyle='#0e2740';ctx.fill();
+ if(state.cells.length){
+  const off=paintCats(catMap(state.cells,state.step,day,W,H),W,H);
+  ctx.save();pathPoly(ctx);ctx.clip();
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(off,0,0);
+  ctx.restore();
+ }
+ pathPoly(ctx);ctx.strokeStyle='#5f9bc9';ctx.lineWidth=1.4;ctx.stroke();
+ ctx.fillStyle='rgba(6,17,30,.78)';ctx.fillRect(0,0,W,46);
+ ctx.fillStyle='#fff';ctx.font='bold 15px Arial';ctx.fillText('SCT · SUBARU ZX',10,19);
+ ctx.font='10px Arial';ctx.fillStyle='#b9d3ea';
+ ctx.fillText(state.gen?('Chance significativo de tornado · gerado '+fmtUtc(state.gen)+' · '+(day==='all'?'toda a validade':(day*24)+'–'+Math.min(WINDOW_H,(day+1)*24)+' h')+' · grade de '+state.step+'°'):'Chance significativo de tornado · aguardando previsão',10,36);
+}
+function cellAt(ev){
+ const cv=$('sctCanvas'),r=cv.getBoundingClientRect();
+ const x=(ev.clientX-r.left)*cv.width/r.width,y=(ev.clientY-r.top)*cv.height/r.height;
+ const lo=LON_W+x/PX,la=LAT_N-y/PX,h=state.step/2;
+ return state.cells.find(c=>Math.abs(c.lo-lo)<=h&&Math.abs(c.la-la)<=h)||null;
+}
+function showCell(ev){
+ const el=$('sctCellInfo'),c=cellAt(ev);
+ if(!c){el.textContent=state.cells.length?'Fora da área com dados.':'Toque no mapa para ver os valores do ponto.';return;}
+ const day=selDay(),k=catOf(c,day);
+ el.textContent=Math.abs(c.la).toFixed(1)+'°'+(c.la<0?'S':'N')+' '+Math.abs(c.lo).toFixed(1)+'°W · '+CATS[k].n+(day==='all'?'':' neste período')+
+  ' · máximos na validade: CAPE '+c.cape+' J/kg · cisalhamento 0–6 km '+c.sh+' m/s · SRH 0–3 km ~'+c.srh+' m²/s²';
+}
+
+// ---------- contagens ----------
+function fmtDur(s){
+ s=Math.max(0,Math.floor(s));
+ const d=Math.floor(s/86400);s-=d*86400;const h=Math.floor(s/3600);s-=h*3600;const m=Math.floor(s/60);s-=m*60;
+ return d+'D '+h+'H '+m+'M '+s+'S';
+}
+function setStatus(t){const e=$('sctStatus');if(e)e.textContent=t;}
+function tick(){
+ const v=$('sctValidity'),n=$('sctNext');if(!v||!n)return;
+ if(!state.gen){v.textContent='—';n.textContent=state.auto?'GERANDO…':'—';}
+ else{
+  const el=(Date.now()-state.gen)/1000,left=VALID_S-el,next=REFRESH_S-el;
+  v.textContent=left>0?fmtDur(left):'EXPIRADO';
+  n.textContent=next>0?fmtDur(next):(state.busy?'GERANDO…':(state.auto?'RENOVANDO…':'PRONTO PARA GERAR'));
+ }
+ const due=!state.gen||(Date.now()-state.gen)/1000>=REFRESH_S;
+ if(state.auto&&due&&!state.busy&&Date.now()>=state.nextTry)generate();
+}
+
+// ---------- persistência ----------
+function save(){
+ try{localStorage.setItem(STORE,JSON.stringify({gen:state.gen,step:state.step,auto:state.auto,
+  cells:state.cells.map(c=>[c.la,c.lo,c.c].concat(c.d,[c.cape,c.sh,c.srh]))}));}catch(e){}
+}
+function load(){
+ try{
+  const j=JSON.parse(localStorage.getItem(STORE)||'null');if(!j)return;
+    if(Array.isArray(j.cells)&&j.cells.length&&Number.isFinite(j.gen)){
+   state.gen=j.gen;state.step=j.step||3;
+   state.cells=j.cells.map(a=>({la:a[0],lo:a[1],c:a[2],d:a.slice(3,9),cape:a[9],sh:a[10],srh:a[11]}));
+  }
+  if(j.step&&$('sctRes'))$('sctRes').value=String(j.step);
+ }catch(e){}
+}
+
+// ---------- geração: verificar → rodar → confirmar → criar ----------
+async function generate(){
+ if(state.busy)return;
+ state.busy=true;$('sctGenerate').disabled=true;
+ const step=parseFloat($('sctRes').value)||3;
+ try{
+  setStatus('1/4 · Verificando a fonte GFS…');
+  const probe=await getJson(urlFor([{la:-15,lo:-50}],1),2);
+  const p0=Array.isArray(probe)?probe[0]:probe;
+  if(!p0||!p0.hourly||!Array.isArray(p0.hourly.cape)||!Array.isArray(p0.hourly.wind_speed_850hPa))throw new Error('a fonte não entregou CAPE e ventos em níveis de pressão');
+  const grid=buildGrid(step),out=[];
+  let failedBatches=0;
+  for(let i=0;i<grid.length;i+=BATCH){
+   const chunk=grid.slice(i,i+BATCH);
+   setStatus('2/4 · Rodando o modelo… '+Math.min(i+BATCH,grid.length)+'/'+grid.length+' pontos');
+   try{
+    const res=await getJson(urlFor(chunk,7),3);
+    (Array.isArray(res)?res:[res]).forEach((d,k)=>{
+     const e=evalCell(d);
+     if(e&&chunk[k])out.push(Object.assign({la:chunk[k].la,lo:chunk[k].lo},e));
+    });
+   }catch(e){failedBatches++;if(failedBatches>2)throw e;}
+   await sleep(500);
+  }
+  setStatus('3/4 · Confirmando os dados…');
+  if(out.length<grid.length*0.8)throw new Error('só '+out.length+' de '+grid.length+' pontos vieram completos');
+  setStatus('4/4 · Criando o mapa…');
+  state.cells=out;state.gen=Date.now();state.step=step;state.nextTry=0;
+  save();draw();
+  const top=out.reduce((m,c)=>Math.max(m,c.c),0);
+  setStatus('Previsão gerada em '+fmtUtc(state.gen)+' · '+out.length+' pontos a cada '+step+'° · maior categoria: '+CATS[top].n+'. Fonte: NOAA GFS via Open-Meteo.');
+ }catch(e){
+  state.nextTry=Date.now()+10*60000;
+  setStatus('Falha ao gerar o SCT: '+(e&&e.message?e.message:'erro de conexão')+'.'+(state.cells.length?' O mapa anterior foi mantido.':'')+' Nova tentativa automática em 10 min.');
+ }finally{
+  state.busy=false;$('sctGenerate').disabled=false;tick();
+ }
+}
+
+function init(){
+ if(!$('sctPanel'))return;
+ load();
+  $('sctGenerate').addEventListener('click',()=>{state.nextTry=0;generate();});
+ $('sctDay').addEventListener('change',draw);
+ $('sctRes').addEventListener('change',()=>{save();setStatus('Resolução '+$('sctRes').value+'° escolhida. Toque em GERAR NOVA PREVISÃO DE SCT para aplicar.');});
+ $('sctCanvas').addEventListener('click',showCell);
+ draw();
+ if(state.gen)setStatus('Previsão de '+fmtUtc(state.gen)+' carregada · '+state.cells.length+' pontos a cada '+state.step+'°.');
+ tick();setInterval(tick,1000);
+}
+window.__sctTest={srhSH,evalCell,buildGrid,inPoly,fmtDur,levelFields,catMap};
+if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
+})();
+
+</script>
 </body>
 </html>
