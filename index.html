@@ -145,6 +145,7 @@ input[type=range]{width:100%;accent-color:var(--blue)}
 .lightning-dot{width:10px;height:10px;border-radius:50%;display:inline-block;border:1px solid #0002}
 .lightning-static-point{filter:drop-shadow(0 1px 2px #26384b88)}
 .leaflet-radar-raster{transition:opacity .16s linear}
+body.loop-fast #map .leaflet-radar-raster,body.loop-fast .leaflet-radar-raster{transition:none!important}
 .lightning-status{font-size:10px;line-height:1.5;color:#647b95;margin-top:8px}
 
 /* TSC / STSC - ocorrências de tempo severo convectivo */
@@ -1429,6 +1430,7 @@ button{letter-spacing:.2px}
 <option selected="" value="800">Normal</option>
 <option value="250">Rápida</option>
 <option value="143">Muito rápida · 7x</option>
+<option value="50">Turbo · 20x</option>
 </select>
 <label for="loopFrameCount">QUANTIDADE DE FRAMES NO LOOP</label>
 <select id="loopFrameCount">
@@ -2257,9 +2259,11 @@ let currentProduct="maxcappi";
 let frames=[];
 let currentFrame=0;
 let loopTimer=null;
+let loopActive=false; // true enquanto o loop está tocando (loopTimer fica nulo durante o carregamento de cada quadro)
 let loopFastRendering=false;
 let loopPreloadToken=0;
 let loopRunToken=0;
+let loopPrefetchToken=0;
 let radarLayers=[];
 let refreshing=false;
 let frameRenderToken=0;
@@ -3344,12 +3348,11 @@ function setRenderQuality(name){
   button.classList.toggle("selected",button.dataset.quality===currentRenderQuality);
  });
  const speed=document.getElementById("speed");
- if(speed)speed.value=String(profile.speed);
  const message=document.getElementById("message");
  if(message)message.textContent="Perfil de pixels ativo: "+profile.description+". Reprocessando o quadro atual…";
  // O quadro atual é recarregado para que a troca de qualidade afete a reflectividade imediatamente.
  if(typeof frames!=="undefined"&&frames.length&&typeof showFrame==="function")showFrame(currentFrame);
- if(loopTimer)startLoop();
+ if(loopActive)startLoop();
 }
 function enterCloudgod(){
  const mode=document.getElementById("startupMapMode")?.value||"street";
@@ -4174,40 +4177,67 @@ async function fetchSelectedFrames(signal){
  if(counter)counter.textContent="0/"+requested;
  if(number)number.textContent="0 / "+requested;
  if(message)message.textContent="Iniciando busca de quadros...";
- const maxBatches=Math.min(240,Math.max(4,Math.ceil(requested/15)+12));
- let nextBatch=0;
- const concurrency=Math.min(TURBO_ENGINE?8:4,maxBatches);
  const batchErrors=[];
+ const base=selectedHistoryBaseHour();
+ // Cada consulta devolve até 15 quadros. Antes o código recuava só 1 hora por lote e, como os quadros são
+ // de ~10 em 10 min, os lotes se sobrepunham e nunca chegavam a 190. Agora o recuo se adapta ao intervalo real.
+ let strideH=1,emptyStreak=0,intervalMin=0;
+ const frameMs=t=>{
+  const str=String(t||"").trim();
+  let ms=Date.parse(str.replace(" ","T")+(/[zZ]|[+-]\d\d:?\d\d$/.test(str)?"":"Z"));
+  if(Number.isFinite(ms))return ms;
+  const m=str.match(/(\d{4})(\d{2})(\d{2})\D*(\d{2})(\d{2})/);
+  return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]):NaN;
+ };
+ function learnStride(){
+  const times=[...new Set([...collected.values()].map(f=>frameMs(f.time)).filter(Number.isFinite))].sort((x,y)=>x-y);
+  if(times.length<3)return;
+  const diffs=[];for(let i=1;i<times.length;i++)diffs.push((times[i]-times[i-1])/60000);
+  diffs.sort((x,y)=>x-y);
+  const med=diffs[Math.floor(diffs.length/2)];
+  if(!(med>0))return;
+  intervalMin=Math.min(120,Math.max(1,med));
+  strideH=Math.max(1,Math.floor((times.length-1)*intervalMin/60));
+ }
+ async function fetchBatch(batch){
+  if(signal?.aborted)throw new DOMException("Busca cancelada","AbortError");
+  const baseDate=new Date(Date.UTC(Number(base.slice(0,4)),Number(base.slice(4,6))-1,Number(base.slice(6,8)),Number(base.slice(8,10))-batch*strideH));
+  const dataHour=baseDate.getUTCFullYear()+String(baseDate.getUTCMonth()+1).padStart(2,"0")+String(baseDate.getUTCDate()).padStart(2,"0")+String(baseDate.getUTCHours()).padStart(2,"0");
+  let added=0;
+  try{
+   const response=await fetch(buildURL(dataHour,15),{signal,cache:"no-store"});
+   if(!response.ok)throw new Error("HTTP "+response.status);
+   const json=await response.json();
+   if(json?.error||json?.status===false)throw new Error(json.message||"API retornou erro");
+   let batchFrames=[];
+   if(currentProduct==="infrared")batchFrames=parseSatelliteResponse(json);
+   else{const parsed=parseRadarResponse(json,dataHour);updateRadarStations(parsed.stations);batchFrames=parsed.frames;}
+   batchFrames.forEach(frame=>{
+    const imageKeys=(frame.images||[]).map(image=>image.url).filter(Boolean).sort().join("|");
+    const key=String(frame.time||"")+"|"+imageKeys;
+    if(imageKeys&&!collected.has(key)&&collected.size<requested){collected.set(key,{...frame,_order:collected.size});added++;}
+   });
+  }catch(error){
+   if(signal?.aborted)throw error;
+   batchErrors.push("lote "+(batch+1)+": "+error.message);
+   console.warn("Falha isolada ao consultar histórico REDEMET",batch,error);
+  }
+  emptyStreak=added?0:emptyStreak+1;
+  updateProgress();
+ }
+ // Lote 0 primeiro: dele se descobre o intervalo entre quadros e o tamanho do recuo.
+ await fetchBatch(0);
+ learnStride();
+ const perBatch=intervalMin?Math.max(1,Math.round(strideH*60/intervalMin)):4;
+ const maxBatches=Math.min(240,Math.ceil(requested/perBatch)+10);
+ let nextBatch=1;
+ const concurrency=Math.min(TURBO_ENGINE?8:4,maxBatches);
  async function worker(){
-  while(nextBatch<maxBatches&&collected.size<requested){
-   if(signal?.aborted)throw new DOMException("Busca cancelada","AbortError");
-   const batch=nextBatch++;
-   const base=selectedHistoryBaseHour();
-    const baseDate=new Date(Date.UTC(Number(base.slice(0,4)),Number(base.slice(4,6))-1,Number(base.slice(6,8)),Number(base.slice(8,10))-batch));
-    const dataHour=baseDate.getUTCFullYear()+String(baseDate.getUTCMonth()+1).padStart(2,"0")+String(baseDate.getUTCDate()).padStart(2,"0")+String(baseDate.getUTCHours()).padStart(2,"0");
-   try{
-    const response=await fetch(buildURL(dataHour,15),{signal,cache:"no-store"});
-    if(!response.ok)throw new Error("HTTP "+response.status);
-    const json=await response.json();
-    if(json?.error||json?.status===false)throw new Error(json.message||"API retornou erro");
-    let batchFrames=[];
-    if(currentProduct==="infrared")batchFrames=parseSatelliteResponse(json);
-    else{const parsed=parseRadarResponse(json,dataHour);updateRadarStations(parsed.stations);batchFrames=parsed.frames;}
-    batchFrames.forEach(frame=>{
-     const imageKeys=(frame.images||[]).map(image=>image.url).filter(Boolean).sort().join("|");
-     const key=String(frame.time||"")+"|"+imageKeys;
-     if(imageKeys&&!collected.has(key)&&collected.size<requested)collected.set(key,{...frame,_order:collected.size});
-    });
-   }catch(error){
-    if(signal?.aborted)throw error;
-    batchErrors.push("lote "+(batch+1)+": "+error.message);
-    console.warn("Falha isolada ao consultar histórico REDEMET",batch,error);
-   }
-   updateProgress();
+  // Para ao ter o pedido completo ou quando a REDEMET parou de entregar quadros novos (fim do histórico).
+  while(nextBatch<maxBatches&&collected.size<requested&&emptyStreak<10){
+   await fetchBatch(nextBatch++);
   }
  }
- // Quatro consultas simultâneas aceleram a coleta sem sobrecarregar
- // a REDEMET com dezenas de requisições paralelas.
  await Promise.all(Array.from({length:concurrency},()=>worker()));
  const result=[...collected.values()]
   .sort((a,b)=>String(a.time).localeCompare(String(b.time)))
@@ -4418,6 +4448,7 @@ function renderStorm200Palette(){
 }
 // Processamento visual dos pixels do raster antes de montar a camada Leaflet.
 const radarRasterCache=new Map();
+let radarCacheLimit=90; // sobe sozinho quando o loop é grande, para os quadros não serem reprocessados a cada volta
 const RASTER_QUALITY={
  smooth:{mode:"original"},
  ultra:{mode:"smooth",strength:0.42},
@@ -4474,7 +4505,7 @@ function prepareRadarRaster(sourceUrl){
   img.src=sourceUrl;
  });
  radarRasterCache.set(cacheKey,task);
- if(radarRasterCache.size>90){const first=radarRasterCache.keys().next().value;radarRasterCache.delete(first);}
+ while(radarRasterCache.size>radarCacheLimit){const first=radarRasterCache.keys().next().value;radarRasterCache.delete(first);}
  return task;
 }
 
@@ -4531,7 +4562,7 @@ async function showFrame(index){
   timer=setTimeout(()=>{
    const element=layer.getElement();
    finish(Boolean(element&&element.complete&&element.naturalWidth>0));
-  },15000);
+  },loopActive?(loopFastRendering?1500:5000):15000);
  }));
  nextLayers.forEach(layer=>layer.addTo(radarGroup));
  let loadResults=await Promise.all(loadPromises);
@@ -4559,7 +4590,7 @@ async function showFrame(index){
    timer=setTimeout(()=>{
     const element=layer.getElement();
     finish(Boolean(element&&element.complete&&element.naturalWidth>0));
-   },12000);
+   },loopActive?(loopFastRendering?1500:5000):12000);
    layer.setUrl(frames[currentFrame].images[i].url);
   }));
   const fallbackResults=await Promise.all(fallbackPromises);
@@ -4579,7 +4610,11 @@ async function showFrame(index){
   // Crossfade: o quadro anterior permanece visível por baixo até o novo
   // terminar a transição. Isso evita o flash de mapa vazio entre os frames.
   successfulLayers.forEach(layer=>layer.setOpacity(opacity));
-  await new Promise(resolve=>setTimeout(resolve,190));
+  {
+   const sp=Number(document.getElementById("speed")?.value)||800;
+   const fadeWait=(loopFastRendering||loopTimer)?(sp<=250?0:Math.min(190,Math.round(sp*0.2))):190;
+   if(fadeWait>0)await new Promise(resolve=>setTimeout(resolve,fadeWait));
+  }
   if(renderToken!==frameRenderToken){
    nextLayers.forEach(layer=>radarGroup.removeLayer(layer));
    return;
@@ -4668,14 +4703,17 @@ function pauseLoop(){
  // Invalida qualquer ciclo ou pré-carregamento iniciado anteriormente.
  loopRunToken++;
  loopPreloadToken++;
+ loopPrefetchToken++;
+ loopActive=false;
  loopFastRendering=false;
+ document.body.classList.remove("loop-fast");
  if(loopTimer){clearTimeout(loopTimer);loopTimer=null;}
 }
-async function preloadRadarLoopFrames(indexes, startPosition, token){
+async function preloadRadarLoopFrames(indexes, startPosition, token, limit){
  // Prepara todo o conjunto selecionado antes/durante o loop. Assim, a troca
  // não precisa esperar a transferência e o processamento de cada imagem.
  const jobs=[];
- for(let offset=0;offset<indexes.length;offset++){
+ for(let offset=0;offset<Math.min(indexes.length,limit||indexes.length);offset++){
   const frame=frames[indexes[(startPosition+offset)%indexes.length]];
   if(frame)for(const item of (frame.images||[]))jobs.push(item.url);
  }
@@ -4699,29 +4737,64 @@ function getLoopFrameIndexes(){
 }
 async function runRadarLoop(token){
  if(token!==loopRunToken||!frames.length)return;
+ const t0=performance.now();
  const speed=Math.max(20,Number(document.getElementById("speed").value)||800);
  loopFastRendering=speed<=143;
+ document.body.classList.toggle("loop-fast",speed<=250);
  const indexes=getLoopFrameIndexes();
  if(!indexes.length)return;
- const currentPosition=indexes.indexOf(currentFrame);
- const nextPosition=(currentPosition+1+indexes.length)%indexes.length;
- const nextIndex=indexes[nextPosition];
- // Pré-carrega os próximos quadros em segundo plano para o modo muito rápido
- // não ficar limitado pela primeira transferência de cada imagem.
- const preloadToken=++loopPreloadToken;
- preloadRadarLoopFrames(indexes,nextPosition,preloadToken);
- // Aguarda a imagem ficar pronta, evitando quadros vazios ou saltos.
- await showFrame(nextIndex);
+ try{
+  const currentPosition=indexes.indexOf(currentFrame);
+  const nextPosition=(currentPosition+1+indexes.length)%indexes.length;
+  const nextIndex=indexes[nextPosition];
+  // Pré-carga curta: só os próximos quadros. O conjunto inteiro é preparado em segundo plano (startLoop).
+  const preloadToken=++loopPreloadToken;
+  preloadRadarLoopFrames(indexes,nextPosition,preloadToken,8).catch(()=>{});
+  await showFrame(nextIndex);
+ }catch(error){
+  // Um quadro com erro nunca pode matar o loop: segue para o próximo.
+  console.warn("Quadro do loop falhou, seguindo para o próximo:",error);
+ }
  if(token!==loopRunToken||!frames.length)return;
- loopTimer=setTimeout(()=>runRadarLoop(token),speed);
+ // O intervalo escolhido é o tempo entre quadros: desconta o que o carregamento já gastou.
+ const wait=Math.max(0,speed-(performance.now()-t0));
+ loopTimer=setTimeout(()=>runRadarLoop(token),wait);
 }
-function startLoop(){
+// Prepara (baixa e processa) todos os quadros do loop antes de rodar rápido.
+function prefetchLoopFrames(indexes,token,onProgress){
+ const jobs=[];
+ indexes.forEach(i=>{const f=frames[i];if(f)(f.images||[]).forEach(im=>jobs.push(im.url));});
+ radarCacheLimit=Math.min(1500,Math.max(90,jobs.length+30));
+ let cursor=0,done=0;
+ const workers=Array.from({length:12},async()=>{
+  while(cursor<jobs.length&&token===loopPrefetchToken){
+   const url=jobs[cursor++];
+   try{await prepareRadarRaster(radarExportSafeUrl(url));}catch(_){}
+   done++;onProgress(done,jobs.length);
+  }
+ });
+ return Promise.all(workers);
+}
+async function startLoop(){
  if(!frames.length){
   document.getElementById("message").textContent="Carregue imagens antes de iniciar a animação.";
   return;
  }
  pauseLoop();
+ loopActive=true;
  const token=loopRunToken;
+ const speed=Number(document.getElementById("speed").value)||800;
+ const indexes=getLoopFrameIndexes();
+ if(speed<=250&&indexes.length>1){
+  // Loop rápido: prepara os quadros em segundo plano, esperando no máximo 4 s,
+  // e começa mesmo que algum quadro ainda não esteja pronto (ele é pulado/carregado na hora).
+  const msg=document.getElementById("message");
+  const job=prefetchLoopFrames(indexes,loopPrefetchToken,(d,t)=>{
+   if(token===loopRunToken&&msg&&(d%8===0||d===t))msg.textContent="Preparando o loop rápido… "+d+"/"+t+" imagens";
+  }).catch(()=>{});
+  await Promise.race([job,new Promise(r=>setTimeout(r,4000))]);
+  if(token!==loopRunToken)return;
+ }
  runRadarLoop(token);
 }
 function stopLoop(){
@@ -4738,7 +4811,7 @@ document.getElementById("opacity").addEventListener("input",event=>{
  if(goes13Layer&&currentProduct==="brightness")goes13Layer.setOpacity(opacity);
 });
 document.getElementById("speed").addEventListener("change",()=>{
- if(loopTimer) startLoop();
+ if(loopActive) startLoop();
 });
 const loopDateInput=document.getElementById("loopDate");
 if(loopDateInput){
@@ -4760,7 +4833,7 @@ document.getElementById("loopFrameCount").addEventListener("change",()=>{
   if(!indexes.includes(currentFrame))currentFrame=indexes[0];
   showFrame(currentFrame);
  }
- if(loopTimer)startLoop();
+ if(loopActive)startLoop();
 });
 document.getElementById("autoRefresh").addEventListener("change",event=>{
  if(event.target.checked){
@@ -5468,7 +5541,7 @@ async function exportSouthAmericaGif(){
   setExportStatus("Selecione MAXCAPPI, CAPPI 7 KM ou CAPPI 5 KM para exportar a reflectividade em GIF.",false);return;
  }
  const originalCenter=map.getCenter(),originalZoom=map.getZoom(),originalFrame=currentFrame;
- const wasLoop=!!loopTimer;
+ const wasLoop=!!loopActive;
  // Os ícones 📡 continuam no mapa normal, mas não entram nos quadros exportados.
  const stationsWereVisible=map.hasLayer(radarStationGroup);
  let workerUrl=null;
