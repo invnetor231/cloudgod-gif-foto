@@ -130,6 +130,7 @@ input[type=range]{width:100%;accent-color:var(--blue)}
 
 .tornado-risk-marker{border:2px solid #fff;border-radius:50%;box-shadow:0 1px 7px #182b45aa}
 .tornado-risk-label{font: bold 9px Arial,sans-serif;color:#fff;text-shadow:0 1px 3px #000,1px 0 3px #000;text-align:center;white-space:nowrap}
+.wind-barb-icon{background:transparent!important;border:0!important;filter:drop-shadow(0 1px 1px #0003)}
 .radar-station-icon{background:transparent;border:0;text-align:center;font-size:23px;line-height:30px;filter:drop-shadow(0 1px 2px #fff)}
 /* RAIOS E RELÂMPAGOS */
 .lightning-flash-icon{background:transparent!important;border:0!important}
@@ -1731,6 +1732,41 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </div>
 <div class="info" id="tornadoRiskDetails" style="margin-top:9px">Campo contínuo interpolado a partir de pontos do modelo. Não representa ocorrência confirmada.</div>
 <button class="secondary" onclick="refreshTornadoRisk()" style="width:100%;margin-top:8px">ATUALIZAR ANÁLISE</button>
+</section>
+<section class="panel cg-search-item" data-search-item="1" id="windBarbPanel">
+<h3>WIND BARBS · BARBELAS DE VENTO</h3>
+<div class="info">Barbelas de vento do modelo NOAA GFS (via Open-Meteo), em nós, <b>somente sobre a América do Sul</b>. A haste aponta para a direção de <b>onde o vento vem</b>; cada barbela cheia = 10 kt, meia = 5 kt, bandeira = 50 kt. No Hemisfério Sul as barbelas ficam do lado esquerdo da haste (convenção OMM).</div>
+<button class="primary" id="windBarbToggle" onclick="toggleWindBarbs()" style="width:100%;margin-top:10px">ATIVAR WIND BARBS</button>
+<label for="windBarbLevel">NÍVEL</label>
+<select id="windBarbLevel" onchange="refreshWindBarbs()">
+<option value="10m">Superfície · 10 m</option>
+<option value="925hPa">925 hPa (~800 m)</option>
+<option value="850hPa" selected>850 hPa (~1,5 km)</option>
+<option value="700hPa">700 hPa (~3 km)</option>
+<option value="500hPa">500 hPa (~5,6 km)</option>
+<option value="300hPa">300 hPa (~9 km)</option>
+<option value="250hPa">250 hPa (~10,5 km)</option>
+</select>
+<label for="windBarbHour">HORÁRIO DA PREVISÃO</label>
+<input id="windBarbHour" type="range" min="0" max="0" value="0" step="1" disabled oninput="renderWindBarbs(this.value)"/>
+<div class="stsc-controls">
+<button class="secondary" onclick="shiftWindBarbHour(-3)">−3 H</button>
+<button class="secondary" onclick="shiftWindBarbHour(-1)">−1 H</button>
+<button class="secondary" onclick="shiftWindBarbHour(1)">+1 H</button>
+<button class="secondary" onclick="shiftWindBarbHour(3)">+3 H</button>
+</div>
+<div class="stsc-status" id="windBarbTime">HORÁRIO: —</div>
+<div class="stsc-status" id="windBarbStatus">Camada desligada. Ative para consultar o vento do modelo GFS na América do Sul.</div>
+<div class="stsc-legend" style="flex-wrap:wrap">
+<span><i style="background:#2f6fdd"></i>&lt; 10 kt</span>
+<span><i style="background:#1d9a6c"></i>10–20</span>
+<span><i style="background:#d9a300"></i>20–35</span>
+<span><i style="background:#e8741e"></i>35–50</span>
+<span><i style="background:#d22f2f"></i>50–80</span>
+<span><i style="background:#8e44c9"></i>&gt; 80 kt</span>
+</div>
+<div id="windBarbSamples" style="display:flex;gap:14px;align-items:center;margin-top:8px;font-size:9px;color:#647b95"></div>
+<button class="secondary" onclick="refreshWindBarbs()" style="width:100%;margin-top:8px">ATUALIZAR VENTO</button>
 </section></div><div class="cg-tab-content" data-tab-content="previsoes"><section class="panel cg-search-item" data-search-item="1" id="sctPanel">
 <style id="sct-subaru-style">
 #sctPanel .sct-mapwrap{position:relative;margin-top:10px;text-align:center;background:#06111e;border:1px solid #1a4059;border-radius:10px;overflow:hidden}
@@ -1985,7 +2021,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div class="rs-chart-grid">
 <div class="rs-chart-card">
 <div class="rs-chart-title">SKEW-T / LOG-P · T (vermelho) · Td (verde)</div>
-<canvas aria-label="Diagrama Skew-T" height="760" id="rsSkewCanvas" width="900"></canvas>
+<canvas aria-label="Diagrama Skew-T" height="1010" id="rsSkewCanvas" width="900"></canvas>
 <div class="rs-chart-empty" id="rsSkewEmpty">Aguardando dados reais da radiossondagem. Cole um arquivo Text: List para gerar o diagrama.</div>
 </div>
 <div class="rs-chart-card">
@@ -1993,6 +2029,8 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <canvas aria-label="Hodógrafo" height="520" id="rsHodoCanvas" width="520"></canvas>
 <div class="rs-chart-empty" id="rsHodoEmpty">O hodógrafo será desenhado quando houver direção e velocidade do vento nos níveis da sondagem.</div>
 </div>
+<div class="rs-chart-card"><div class="rs-chart-title">θ · θe · θes (K)</div><canvas height="520" id="rsThetaCanvas" width="520"></canvas></div>
+<div class="rs-chart-card"><div class="rs-chart-title">VENTO RELATIVO À TEMPESTADE (kt) · ALTURA AGL (km)</div><canvas height="520" id="rsSRWCanvas" width="520"></canvas></div>
 </div>
 <div class="rs-metrics" id="rsMetrics">
 <div class="rs-metric"><b>NÍVEIS LIDOS</b><span>—</span></div>
@@ -2000,6 +2038,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div class="rs-metric"><b>TEMPERATURA SUPERFÍCIE</b><span>—</span></div>
 <div class="rs-metric"><b>TOPO DO PERFIL</b><span>—</span></div>
 </div>
+<div class="rs-indices" id="rsIndices" style="margin:12px 0"></div>
 <div class="rs-status" id="rsStatus">Fonte automática: NOAA/NCEI · Integrated Global Radiosonde Archive (IGRA 2.2). Clique em “Buscar sondagem automaticamente”.</div>
 <div class="rs-table-wrap" hidden="" id="rsTableWrap">
 <table class="rs-table">
@@ -3050,6 +3089,171 @@ function toggleTornadoRisk(){
   document.getElementById("tornadoRiskStatus").textContent="Camada desligada.";
  }
 }
+
+
+// ============================================
+// WIND BARBS · barbelas de vento (NOAA GFS via Open-Meteo)
+// ============================================
+let windBarbEnabled=false;
+let windBarbBusy=false;
+let windBarbAbort=null;
+let windBarbTimer=null;
+let windBarbData=null; // {points,datasets,times,level}
+let windBarbIndex=0;
+const windBarbLayer=L.layerGroup();
+function windBarbColor(kt){
+ return kt<10?"#2f6fdd":kt<20?"#1d9a6c":kt<35?"#d9a300":kt<50?"#e8741e":kt<80?"#d22f2f":"#8e44c9";
+}
+// Gera o SVG de uma barbela. dir = direção de ONDE o vento vem (graus); south = Hemisfério Sul.
+function windBarbSvg(kt,dir,south,size){
+ size=size||44;
+ const color=windBarbColor(kt),s=south?-1:1,len=19;
+ let body="";
+ if(kt<2.5){
+  body=`<circle r="4" fill="none" stroke="#fff" stroke-width="3.4" opacity=".85"/><circle r="4" fill="none" stroke="${color}" stroke-width="1.7"/>`;
+ }else{
+  let n=Math.round(kt/5)*5;
+  const flags=Math.floor(n/50);n-=flags*50;
+  const full=Math.floor(n/10);n-=full*10;
+  const half=n>=5?1:0;
+  let y=-len,staff=`M0 0 L0 ${-len}`,lines="",polys="";
+  for(let i=0;i<flags;i++){polys+=`<polygon points="0,${y} ${s*10},${y+3.5} 0,${y+7}" />`;y+=8;}
+  if(!flags&&!full&&half)y+=4.5;
+  for(let i=0;i<full;i++){lines+=`M0 ${y} L${s*10} ${y-4} `;y+=4.5;}
+  if(half)lines+=`M0 ${y} L${s*5} ${y-2} `;
+  body=`<g stroke="#fff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round" fill="#fff" opacity=".85"><path d="${staff} ${lines}" fill="none"/>${polys}</g>`+
+   `<g stroke="${color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" fill="${color}"><path d="${staff} ${lines}" fill="none"/>${polys}</g>`+
+   `<circle r="1.8" fill="${color}" stroke="#fff" stroke-width="1"/>`;
+ }
+ return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="-22 -22 44 44"><g transform="rotate(${Number(dir)||0})">${body}</g></svg>`;
+}
+// Pontos distribuídos de forma uniforme (≈ 1 barbela a cada 70 px), SOMENTE dentro da América do Sul
+function windBarbGridPoints(){
+ const vb=map.getBounds(),sa=L.latLngBounds(SOUTH_AMERICA_BOUNDS);
+ const south=Math.max(vb.getSouth(),sa.getSouth()),north=Math.min(vb.getNorth(),sa.getNorth());
+ const west=Math.max(vb.getWest(),sa.getWest()),east=Math.min(vb.getEast(),sa.getEast());
+ if(south>=north||west>=east)return [];
+ const nw=map.latLngToContainerPoint([north,west]),se=map.latLngToContainerPoint([south,east]);
+ const w=Math.abs(se.x-nw.x),h=Math.abs(se.y-nw.y);
+ const cols=Math.max(2,Math.min(10,Math.round(w/70)));
+ const rows=Math.max(2,Math.min(8,Math.round(h/70)));
+ const pts=[];
+ for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){
+  const ll=map.containerPointToLatLng([nw.x+(c+.5)*w/cols,nw.y+(r+.5)*h/rows]);
+  pts.push({lat:ll.lat,lon:ll.lng});
+ }
+ return pts;
+}
+function windBarbLabel(t){
+ const d=new Date(t+"Z");
+ return Number.isNaN(d.getTime())?t:d.toLocaleString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})+" (hora local) · "+t.replace("T"," ")+" UTC";
+}
+function renderWindBarbs(index){
+ const data=windBarbData;if(!data)return;
+ const times=data.times;
+ const i=Math.max(0,Math.min(times.length-1,Number(index)||0));
+ windBarbIndex=i;
+ const slider=document.getElementById("windBarbHour");
+ slider.max=String(times.length-1);slider.value=String(i);slider.disabled=false;
+ document.getElementById("windBarbTime").textContent="HORÁRIO: "+windBarbLabel(times[i])+" · "+data.levelLabel;
+ windBarbLayer.clearLayers();
+ let shown=0,maxKt=0;
+ data.datasets.forEach((d,k)=>{
+  const h=d.hourly||{};
+  const sp=Number(h["wind_speed_"+data.level]?.[i]),dir=Number(h["wind_direction_"+data.level]?.[i]);
+  if(!Number.isFinite(sp)||!Number.isFinite(dir))return;
+  const p=data.points[k];
+  const icon=L.divIcon({className:"wind-barb-icon",html:windBarbSvg(sp,dir,p.lat<0),iconSize:[44,44],iconAnchor:[22,22]});
+  L.marker([p.lat,p.lon],{icon,keyboard:false,zIndexOffset:400})
+   .bindTooltip(`${sp.toFixed(0)} kt · ${(sp*1.852).toFixed(0)} km/h<br>vindo de ${dir.toFixed(0)}°`,{direction:"top",offset:[0,-8]})
+   .addTo(windBarbLayer);
+  shown++;maxKt=Math.max(maxKt,sp);
+ });
+ if(windBarbEnabled&&!map.hasLayer(windBarbLayer))windBarbLayer.addTo(map);
+ document.getElementById("windBarbStatus").textContent=shown
+  ?`${shown} barbelas · vento máximo amostrado ${maxKt.toFixed(0)} kt (${(maxKt*1.852).toFixed(0)} km/h). Fonte: NOAA GFS via Open-Meteo.`
+  :"Sem dados de vento neste horário.";
+}
+function shiftWindBarbHour(delta){if(windBarbData)renderWindBarbs(windBarbIndex+delta);}
+async function refreshWindBarbs(){
+ if(!windBarbEnabled)return;
+ const status=document.getElementById("windBarbStatus");
+ const sel=document.getElementById("windBarbLevel");
+ const level=sel.value,levelLabel=sel.options[sel.selectedIndex].text;
+ if(windBarbAbort)windBarbAbort.abort();
+ windBarbAbort=new AbortController();
+ windBarbBusy=true;
+ status.textContent="Consultando o vento do GFS...";
+ const points=windBarbGridPoints();
+ if(!points.length){
+  windBarbAbort=null;windBarbBusy=false;windBarbLayer.clearLayers();
+  status.textContent="A área visível está fora da América do Sul. Mova o mapa para a América do Sul para ver as barbelas.";
+  return;
+ }
+ const lat=points.map(p=>p.lat.toFixed(3)).join(",");
+ const lon=points.map(p=>p.lon.toFixed(3)).join(",");
+ const vars=`wind_speed_${level},wind_direction_${level}`;
+ const url=`https://api.open-meteo.com/v1/gfs?latitude=${encodeURIComponent(lat)}&longitude=${encodeURIComponent(lon)}&hourly=${vars}&forecast_days=3&timezone=GMT&wind_speed_unit=kn`;
+ try{
+  let response;
+  try{
+   response=await fetch(url,{signal:windBarbAbort.signal,cache:"no-store"});
+   if(!response.ok)throw new Error("GFS HTTP "+response.status);
+  }catch(primary){
+   if(primary.name==="AbortError")throw primary;
+   response=await fetch(url.replace("/v1/gfs?","/v1/forecast?")+"&models=gfs_seamless",{signal:windBarbAbort.signal,cache:"no-store"});
+   if(!response.ok)throw new Error("GFS indisponível ("+primary.message+"); rota alternativa HTTP "+response.status);
+  }
+  const payload=await response.json();
+  const datasets=Array.isArray(payload)?payload:[payload];
+  const times=datasets.find(d=>Array.isArray(d.hourly?.time))?.hourly.time;
+  if(!times?.length)throw new Error("O GFS não retornou série horária.");
+  const previous=windBarbData?windBarbData.times[windBarbIndex]:null;
+  windBarbData={points,datasets,times,level,levelLabel};
+  let idx=previous?times.indexOf(previous):-1;
+  if(idx<0){
+   const now=Date.now();let best=0,bd=Infinity;
+   times.forEach((t,k)=>{const diff=Math.abs(new Date(t+"Z").getTime()-now);if(diff<bd){bd=diff;best=k;}});
+   idx=best;
+  }
+  renderWindBarbs(idx);
+ }catch(error){
+  if(error.name!=="AbortError"){
+   status.textContent="Falha ao consultar o vento: "+(error.message==="Failed to fetch"?"sem conexão com o serviço meteorológico (rede ou CORS).":error.message)+" O mapa-base permanece disponível.";
+  }
+ }finally{windBarbBusy=false;}
+}
+function toggleWindBarbs(){
+ windBarbEnabled=!windBarbEnabled;
+ const button=document.getElementById("windBarbToggle");
+ if(windBarbEnabled){
+  button.textContent="DESATIVAR WIND BARBS";
+  windBarbLayer.addTo(map);
+  refreshWindBarbs();
+ }else{
+  button.textContent="ATIVAR WIND BARBS";
+  if(windBarbAbort)windBarbAbort.abort();
+  clearTimeout(windBarbTimer);
+  windBarbLayer.remove();
+  document.getElementById("windBarbStatus").textContent="Camada desligada.";
+ }
+}
+// Reposiciona a grade quando o mapa é movido ou ampliado (com atraso para não estourar a API)
+map.on("moveend",()=>{
+ if(!windBarbEnabled)return;
+ clearTimeout(windBarbTimer);
+ windBarbTimer=setTimeout(refreshWindBarbs,1200);
+});
+(function(){
+ const box=document.getElementById("windBarbSamples");
+ if(!box)return;
+ [[5,"5 kt"],[10,"10 kt"],[25,"25 kt"],[50,"50 kt"],[105,"105 kt"]].forEach(([kt,t])=>{
+  const s=document.createElement("span");
+  s.style.cssText="display:inline-flex;flex-direction:column;align-items:center";
+  s.innerHTML=windBarbSvg(kt,0,false,36).replace("<svg","<svg style=\"background:#eef3fa;border-radius:6px\"")+t;
+  box.appendChild(s);
+ });
+})();
 
 
 // ============================================
@@ -5883,13 +6087,13 @@ function openRadiosondeSource(){
 }
 function clearRadiosonde(){
  document.getElementById("rsRawText").value="";
- document.getElementById("rsTableWrap").hidden=true;
+ document.getElementById("rsTableWrap").hidden=true;{const q=document.getElementById("rsIndices");if(q)q.innerHTML="";}
  document.getElementById("rsTableBody").innerHTML="";
  document.getElementById("rsMetrics").innerHTML='<div class="rs-metric"><b>NÍVEIS LIDOS</b><span>—</span></div><div class="rs-metric"><b>PRESSÃO MÍNIMA</b><span>—</span></div><div class="rs-metric"><b>TEMPERATURA SUPERFÍCIE</b><span>—</span></div><div class="rs-metric"><b>TOPO DO PERFIL</b><span>—</span></div>';
  document.getElementById("rsSkewEmpty").textContent="Aguardando dados reais da radiossondagem. Cole um arquivo Text: List para gerar o diagrama.";
  document.getElementById("rsHodoEmpty").textContent="O hodógrafo será desenhado quando houver direção e velocidade do vento nos níveis da sondagem.";
  document.getElementById("rsStatus").textContent="Gráficos limpos. Nenhum dado de sondagem está carregado.";
- const a=document.getElementById("rsSkewCanvas").getContext("2d");a.clearRect(0,0,900,760);
+ const a=document.getElementById("rsSkewCanvas").getContext("2d");a.clearRect(0,0,900,1010);
  const b=document.getElementById("rsHodoCanvas").getContext("2d");b.clearRect(0,0,520,520);
 }
 function parseRadiosondeText(raw){
@@ -5926,8 +6130,8 @@ function plotRadiosondeText(){
  document.getElementById("rsTableWrap").hidden=false;
 }
 function drawSkewT(rows){
- const c=document.getElementById("rsSkewCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height;
- ctx.clearRect(0,0,W,H);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
+ const c=document.getElementById("rsSkewCanvas"),ctx=c.getContext("2d"),W=c.width,H=760;
+ ctx.clearRect(0,0,W,c.height);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,c.height);
  const L=85,R=35,T=35,B=65,pmin=100,pmax=1050,tmin=-90,tmax=50,skew=28;
  const x=(temp,p)=>L+((temp+skew*Math.log(1000/p)-tmin)/(tmax-tmin))*(W-L-R);
  const y=p=>T+(Math.log(pmax)-Math.log(p))/(Math.log(pmax)-Math.log(pmin))*(H-T-B);
@@ -6038,11 +6242,44 @@ function drawSkewT(rows){
  ctx.font="bold 12px Arial";ctx.textAlign="left";
  ctx.fillStyle="#e33c3c";ctx.fillText("T",W-72,52);
  ctx.fillStyle="#159b67";ctx.fillText("Td",W-72,70);
- ctx.fillStyle="#8b4cc7";ctx.fillText("Parcela / LCL",W-150,88);
- ctx.fillStyle="#cd7023";ctx.fillText("Adiabática úmida",W-185,106);
- ctx.font="11px Arial";ctx.fillStyle="#526a83";ctx.textAlign="center";
+   ctx.font="11px Arial";ctx.fillStyle="#526a83";ctx.textAlign="center";
  ctx.fillText("Temperatura (°C)",(L+W-R)/2,H-15);
  ctx.save();ctx.translate(19,(T+H-B)/2);ctx.rotate(-Math.PI/2);ctx.fillText("Pressão (hPa) · escala logarítmica",0,0);ctx.restore();
+ // Parcelas, LCL/LFC/EL, barbas, tabela e índices (mesmos cálculos do CSV)
+ let A=null;try{A=rsxAnalyze(rows);}catch(e){}
+ if(A){
+  const G=A.S.G,cols={SFC:"#8b4cc7",ML:"#1f78c8",MU:"#cd7023"};
+  ctx.save();ctx.beginPath();ctx.rect(L,T,W-L-R,H-T-B);ctx.clip();
+  ctx.font="10px Arial";ctx.textAlign="left";ctx.fillStyle="#5c6f86";
+  [200,300,400,500,600,700,800].forEach(p=>{const z=rsxAtP(G,G.Z,p);if(z!==null)ctx.fillText(Math.round(z-G.zsfc)+" m AGL",L+5,y(p)-3);});
+  ["SFC","ML","MU"].forEach(k=>{const pc=A.parcels[k];if(!pc||!pc.Tp)return;
+   ctx.beginPath();ctx.strokeStyle=cols[k];ctx.lineWidth=2.5;ctx.setLineDash(k==="SFC"?[]:[9,6]);let b=false;
+   G.P.forEach((p,i)=>{const t=pc.Tp[i];if(!Number.isFinite(t)){b=false;return;}const xx=x(t-273.15,p),yy=y(p);b?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);b=true;});ctx.stroke();});
+  ctx.setLineDash([]);ctx.strokeStyle="#111";ctx.fillStyle="#111";ctx.lineWidth=1.3;let l0=-99;
+  rows.forEach(r=>{if(!Number.isFinite(r.dir)||!Number.isFinite(r.speed)||!(r.p<=1000&&r.p>=100))return;const yy=y(r.p);if(Math.abs(yy-l0)<14)return;l0=yy;rsBarb(ctx,W-R-145,yy,r.dir,r.speed);});
+  const sf=A.parcels.SFC||A.parcels.MU||{};
+  [["LCL",sf.pLcl,"#1a7f55","#e3f5ec"],["LFC",sf.pLfc,"#c0701d","#fdecd2"],["EL",sf.pEl,"#7b3fb0","#eadcf6"]].forEach(o=>{if(!Number.isFinite(o[1]))return;const yy=y(o[1]);
+   ctx.strokeStyle=o[2];ctx.lineWidth=2;ctx.setLineDash([9,5]);ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(W-R,yy);ctx.stroke();ctx.setLineDash([]);
+   ctx.fillStyle=o[3];ctx.fillRect(W-R-62,yy-9,44,18);ctx.lineWidth=1.5;ctx.strokeRect(W-R-62,yy-9,44,18);ctx.fillStyle=o[2];ctx.font="bold 12px Arial";ctx.textAlign="center";ctx.fillText(o[0],W-R-40,yy+4);});
+  ctx.restore();
+  ctx.font="bold 12px Arial";ctx.textAlign="left";
+  [["SFC",cols.SFC],["ML",cols.ML],["MU",cols.MU]].forEach((a,i)=>{ctx.fillStyle=a[1];ctx.fillText("Parcela "+a[0],W-150,88+i*18);});
+  // Tabela de parcelas abaixo do Skew-T
+  const y0=H+14,cw=[70,100,100,100,100,100,90,90,90],hd=["","CAPE [J/kg]","CINe [J/kg]","LCL [m AGL]","LFC [m AGL]","EL [m AGL]","LI [°C]","EHI 0-1","EHI 0-3"];
+  const tn=[0,0,0,["#dff3e8","#1a7f55"],["#fdecd2","#c0701d"],["#eadcf6","#7b3fb0"]],f=(v,d)=>Number.isFinite(v)?v.toFixed(d):"--";
+  const tr=["SFC","ML","MU"].map(k=>{const p=A.parcels[k]||{};return [k,f(p.cape,2),f(p.cin,2),f(p.lcl,2),f(p.lfc,2),f(p.el,2),f(p.li,2),f(p.ehi01,2),f(p.ehi03,2)];});
+  ctx.textAlign="center";
+  [hd].concat(tr).forEach((r,ri)=>{let x0=30;r.forEach((cell,ci)=>{const w=cw[ci],t=tn[ci];
+   ctx.fillStyle=t?t[0]:(ri===0?"#e9eef4":ri%2?"#fff":"#f4f7fa");ctx.fillRect(x0,y0+ri*26,w,26);ctx.strokeStyle="#c3cedb";ctx.lineWidth=1;ctx.strokeRect(x0,y0+ri*26,w,26);
+   ctx.fillStyle=t?t[1]:"#29415d";ctx.font=(ri===0||ci===0||t)?"bold 12px Arial":"12px Arial";ctx.fillText(cell,x0+w/2,y0+ri*26+17);x0+=w;});});
+  // Índices em texto
+  const I=A.idx,u=(v,d,t)=>Number.isFinite(v)?v.toFixed(d)+" "+t:"--";
+  [["0-1 km SRH: "+u(I.srh_0_1km_rm,2,"m²/s²"),"0-1 km Shear: "+u(I.shear_0_1km_kt,2,"kts"),"0-3 km SRH: "+u(I.srh_0_3km_rm,2,"m²/s²"),"0-3 km Shear: "+u(I.shear_0_3km_kt,2,"kts"),"0-6 km Shear: "+u(I.shear_0_6km_kt,2,"kts")],
+   ["PWV: "+u(I.pwv_mm,2,"mm"),"K-index: "+u(I.k_index,2,""),"Total Totals: "+u(I.total_totals,2,""),"Nível 0 °C: "+u(I.freezing_level_m_agl,0,"m AGL")],
+   ["STP(fix): "+u(I.stp_fixed,2,""),"Γ 0-3km: "+u(I.lapse_0_3km_c_km,2,"°C/km"),"Γ 3-6km: "+u(I.lapse_3_6km_c_km,2,"°C/km"),"Γ 850-500mb: "+u(I.lapse_850_500_c_km,2,"°C/km"),"Γ 700-500mb: "+u(I.lapse_700_500_c_km,2,"°C/km")]
+  ].forEach((c,ci)=>c.forEach((t,i)=>{ctx.font="bold 13px Arial";ctx.textAlign="left";ctx.fillStyle="#111";ctx.fillText(t,40+ci*290,H+148+i*19);}));
+  rsDrawExtras(A);
+ }
 }
 function drawHodograph(rows){
  const c=document.getElementById("rsHodoCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height;
@@ -6058,6 +6295,56 @@ function drawHodograph(rows){
   const last=pts[pts.length-1];ctx.font="12px Arial";ctx.fillStyle="#29415d";ctx.textAlign="left";ctx.fillText("Topo",Math.min(W-50,last.x+8),Math.max(38,last.y-7));
  }else{ctx.font="13px Arial";ctx.fillStyle="#8293a8";ctx.textAlign="center";ctx.fillText("Sem dados de vento no texto",cx,cy);}
  ctx.font="11px Arial";ctx.fillStyle="#526a83";ctx.textAlign="center";ctx.fillText("V (kt)",cx,H-14);
+ // Camadas coloridas, alturas, RM/LM/MW (mesmos cálculos do CSV)
+ let A=null;try{A=rsxAnalyze(rows);}catch(e){}
+ if(A&&A.idx){
+  const k=RSX.KT,pt=(u,v)=>[cx+u*k*scale,cy-v*k*scale],zc=z=>z<2000?"#f2a33a":z<4000?"#1f5fd0":z<9000?"#8b4cc7":"#e33c3c",Wd=A.S.W;
+  ctx.lineWidth=3.5;ctx.lineCap="round";
+  for(let i=1;i<Wd.length&&Wd[i].z<=13000;i++){const a=pt(Wd[i-1].u,Wd[i-1].v),b=pt(Wd[i].u,Wd[i].v);ctx.beginPath();ctx.strokeStyle=zc(Wd[i].z);ctx.moveTo(a[0],a[1]);ctx.lineTo(b[0],b[1]);ctx.stroke();}
+  [["RM",A.idx.storm_motion_rm],["LM",A.idx.storm_motion_lm],["MW",A.idx.mean_wind_0_6km]].forEach(a=>{const m=a[1];if(!m)return;
+   const rad=m.dir*Math.PI/180,px=cx+(-m.spd*Math.sin(rad))*scale,py=cy-(-m.spd*Math.cos(rad))*scale;
+   ctx.beginPath();ctx.strokeStyle="#b0bac5";ctx.lineWidth=2.5;ctx.moveTo(cx,cy);ctx.lineTo(px,py);ctx.stroke();
+   ctx.font="bold 12px Arial";ctx.fillStyle="#111";ctx.textAlign="left";ctx.fillText(a[0],px+6,py+(a[0]==="RM"?16:-6));});
+  [1,3,6,9,12].forEach(km=>{const w=rsxWindAt(Wd,km*1000);if(!w)return;const q=pt(w.u,w.v);ctx.beginPath();ctx.fillStyle="#111";ctx.arc(q[0],q[1],3.5,0,7);ctx.fill();ctx.font="bold 12px Arial";ctx.textAlign="left";ctx.fillText(km,q[0]+6,q[1]-5);});
+  ctx.font="12px Arial";ctx.fillStyle="#29415d";ctx.textAlign="left";ctx.fillText("[kt]",14,H-40);
+ }
+}
+function rsBarb(ctx,x,y,d,k){
+ if(!(k>=2.5))return;const a=d*Math.PI/180,sx=Math.sin(a),sy=-Math.cos(a),px=-sy,py=sx,Ls=32,P=o=>[x+sx*o,y+sy*o];
+ ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(x+sx*Ls,y+sy*Ls);ctx.stroke();let n=Math.round(k/5)*5,pos=Ls;
+ while(n>=50){const a1=P(pos),a2=P(pos-6);ctx.beginPath();ctx.moveTo(a1[0],a1[1]);ctx.lineTo(a1[0]+px*11,a1[1]+py*11);ctx.lineTo(a2[0],a2[1]);ctx.closePath();ctx.fill();pos-=8;n-=50;}
+ while(n>=10){const a1=P(pos);ctx.beginPath();ctx.moveTo(a1[0],a1[1]);ctx.lineTo(a1[0]+px*11,a1[1]+py*11);ctx.stroke();pos-=4;n-=10;}
+ if(n>=5){if(pos===Ls)pos-=4;const a1=P(pos);ctx.beginPath();ctx.moveTo(a1[0],a1[1]);ctx.lineTo(a1[0]+px*5.5,a1[1]+py*5.5);ctx.stroke();}
+}
+function rsDrawExtras(A){
+ const c1=document.getElementById("rsThetaCanvas"),c2=document.getElementById("rsSRWCanvas"),G=A.S.G,Lm=58,Rm=20,Tm=22,Bm=40;
+ if(c1){const ctx=c1.getContext("2d"),W=c1.width,H=c1.height;ctx.clearRect(0,0,W,H);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
+  const th=[],te=[],ts=[];G.P.forEach((p,i)=>{const t=G.T[i],td=G.R[i]>0?Math.min(rsxDewFromMixr(G.R[i],p),t):null;th.push((t+273.15)*Math.pow(1000/p,RSX.k));te.push(td===null?NaN:rsxThetaE(t,td,p));ts.push(rsxThetaE(t,t,p));});
+  const all=th.concat(te.filter(Number.isFinite),ts),mn=Math.min(...all)-3,mx=Math.max(...all)+3,x=v=>Lm+(v-mn)/(mx-mn)*(W-Lm-Rm),y=p=>Tm+(Math.log(p)-Math.log(100))/(Math.log(1050)-Math.log(100))*(H-Tm-Bm);
+  ctx.font="12px Arial";ctx.fillStyle="#526a83";ctx.textAlign="right";ctx.strokeStyle="#e1e8ef";ctx.lineWidth=1;
+  [1000,850,700,500,400,300,200,100].forEach(p=>{ctx.beginPath();ctx.moveTo(Lm,y(p));ctx.lineTo(W-Rm,y(p));ctx.stroke();ctx.fillText(p,Lm-6,y(p)+4);});
+  ctx.textAlign="center";for(let k=0;k<5;k++){const v=mn+(mx-mn)*k/4;ctx.fillText(Math.round(v),x(v),H-20);}
+  [[th,"#159b67","θ"],[te,"#e33c3c","θe"],[ts,"#2563d6","θes"]].forEach((a,i)=>{ctx.beginPath();ctx.strokeStyle=a[1];ctx.lineWidth=2.5;let b=false;
+   a[0].forEach((v,j)=>{if(!Number.isFinite(v)){b=false;return;}const xx=x(v),yy=y(G.P[j]);b?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);b=true;});ctx.stroke();ctx.fillStyle=a[1];ctx.textAlign="left";ctx.fillText(a[2],Lm+8+i*44,Tm+12);});}
+ if(c2){const ctx=c2.getContext("2d"),W=c2.width,H=c2.height,bk=rsxBunkers(A.S.W);ctx.clearRect(0,0,W,H);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);if(!bk)return;
+  const pts=A.S.W.filter(w=>w.z<=16000).map(w=>({z:w.z/1000,s:Math.hypot(w.u-bk.rm.u,w.v-bk.rm.v)*RSX.KT})),mx=Math.max(50,Math.ceil(Math.max(...pts.map(p=>p.s))/10)*10);
+  const x=v=>Lm+v/mx*(W-Lm-Rm),y=z=>H-Bm-z/16*(H-Tm-Bm);ctx.font="12px Arial";ctx.fillStyle="#526a83";ctx.strokeStyle="#e1e8ef";ctx.lineWidth=1;
+  for(let z=0;z<=16;z+=2){ctx.beginPath();ctx.moveTo(Lm,y(z));ctx.lineTo(W-Rm,y(z));ctx.stroke();ctx.textAlign="right";ctx.fillText(z,Lm-6,y(z)+4);}
+  for(let v=0;v<=mx;v+=10){ctx.textAlign="center";ctx.fillText(v,x(v),H-20);}
+  const zc=z=>z<2?"#f2a33a":z<4?"#1f5fd0":z<9?"#8b4cc7":"#e33c3c";ctx.lineWidth=3.5;ctx.lineCap="round";
+  for(let i=1;i<pts.length;i++){ctx.beginPath();ctx.strokeStyle=zc(pts[i].z);ctx.moveTo(x(pts[i-1].s),y(pts[i-1].z));ctx.lineTo(x(pts[i].s),y(pts[i].z));ctx.stroke();}
+  ctx.textAlign="left";[["0-2 km","#f2a33a"],["2-4 km","#1f5fd0"],["4-9 km","#8b4cc7"],["9+ km","#e33c3c"]].forEach((a,i)=>{ctx.fillStyle=a[1];ctx.fillText(a[0],W-90,Tm+14+i*16);});}
+}
+function renderRadiosondeIndices(rows){
+ const box=document.getElementById("rsIndices");if(!box)return;
+ let A=null;try{A=rsxAnalyze(rows);}catch(e){}
+ if(!A){box.innerHTML="";return;}
+ const I=A.idx,P=A.parcels,f=(v,d)=>Number.isFinite(v)?String(Math.round(v*Math.pow(10,d))/Math.pow(10,d)):"—";
+ const u=(v,d,t)=>Number.isFinite(v)?f(v,d)+" "+t:"—",sm=o=>o?f(o.dir,0)+"° / "+f(o.spd,1)+" kt":"—";
+ const head=["Parcela","CAPE (J/kg)","CINe (J/kg)","LCL (m)","LFC (m)","EL (m)","LI (°C)","EHI 0–1","EHI 0–3"];
+ const body=["SFC","ML","MU"].map(k=>{const p=P[k];const v=p?[f(p.cape,0),f(p.cin,0),f(p.lcl,0),f(p.lfc,0),f(p.el,0),f(p.li,1),f(p.ehi01,2),f(p.ehi03,2)]:Array(8).fill("—");return "<tr><th>"+k+"</th>"+v.map(c=>"<td>"+c+"</td>").join("")+"</tr>";}).join("");
+ const ch=[["SRH 0–1 km (RM)",u(I.srh_0_1km_rm,1,"m²/s²")],["SRH 0–3 km (RM)",u(I.srh_0_3km_rm,1,"m²/s²")],["SRH 0–1 km (LM)",u(I.srh_0_1km_lm,1,"m²/s²")],["SRH 0–3 km (LM)",u(I.srh_0_3km_lm,1,"m²/s²")],["Shear 0–1 km",u(I.shear_0_1km_kt,1,"kt")],["Shear 0–3 km",u(I.shear_0_3km_kt,1,"kt")],["Shear 0–6 km",u(I.shear_0_6km_kt,1,"kt")],["Movimento RM",sm(I.storm_motion_rm)],["Movimento LM",sm(I.storm_motion_lm)],["Vento médio 0–6 km",sm(I.mean_wind_0_6km)],["PWV sfc–300 hPa",u(I.pwv_mm,1,"mm")],["Índice K",f(I.k_index,1)],["Total Totals",f(I.total_totals,1)],["Gradiente 0–3 km",u(I.lapse_0_3km_c_km,2,"°C/km")],["Gradiente 3–6 km",u(I.lapse_3_6km_c_km,2,"°C/km")],["Gradiente 850–500",u(I.lapse_850_500_c_km,2,"°C/km")],["Gradiente 700–500",u(I.lapse_700_500_c_km,2,"°C/km")],["Nível 0 °C (AGL)",u(I.freezing_level_m_agl,0,"m")],["STP (fixo)",f(I.stp_fixed,2)]];
+ box.innerHTML='<div class="rs-chart-title">PARCELAS E ÍNDICES · MESMOS VALORES DO CSV</div><div class="rs-table-wrap"><table class="rs-table"><thead><tr>'+head.map(h=>"<th>"+h+"</th>").join("")+"</tr></thead><tbody>"+body+'</tbody></table></div><div class="rs-metrics">'+ch.map(c=>'<div class="rs-metric"><b>'+c[0]+"</b><span>"+c[1]+"</span></div>").join("")+"</div>";
 }
 function renderRadiosondeTable(rows){
  const body=document.getElementById("rsTableBody");
@@ -6190,23 +6477,317 @@ async function fetchLatestRadiosonde(){
   btn.disabled=false;btn.textContent="BUSCAR SONDAGEM AUTOMATICAMENTE";
  }
 }
+// ============================================
+// RADIOSSONDAGEM · TERMODINÂMICA E CSV COMPLETO
+// Parcelas SFC / ML / MU (CAPE, CINe, LCL, LFC, EL, LI, EHI), cisalhamento, SRH (Bunkers),
+// PWV, K-index, gradientes térmicos e STP. Tudo calculado a partir dos níveis observados.
+// ============================================
+const RSX={Rd:287.04,g:9.80665,cp:1004,Lv:2.501e6,eps:0.622,k:0.2854,KT:1.943844};
+function rsxEs(tc){return 6.112*Math.exp(17.67*tc/(tc+243.5));}
+function rsxMixr(tdc,p){const e=rsxEs(tdc);return RSX.eps*e/(p-e);}
+function rsxDewFromMixr(r,p){const e=r*p/(RSX.eps+r),l=Math.log(e/6.112);return 243.5*l/(17.67-l);}
+function rsxTv(tc,r){return (tc+273.15)*(1+r/RSX.eps)/(1+r);}
+function rsxThetaE(tc,tdc,p){
+ const T=tc+273.15,Td=tdc+273.15,Tl=1/(1/(Td-56)+Math.log(T/Td)/800)+56;
+ const r=rsxMixr(tdc,p)*1000,e=rsxEs(tdc);
+ const thDL=T*Math.pow(1000/(p-e),RSX.k)*Math.pow(T/Tl,0.00028*r);
+ return thDL*Math.exp((3.376/Tl-0.00254)*r*(1+0.00081*r));
+}
+function rsxInterpLn(xs,ys,x){
+ const n=xs.length;
+ if(x>=xs[0])return ys[0];
+ if(x<=xs[n-1])return ys[n-1];
+ let i=0;while(i<n-1&&xs[i+1]>x)i++;
+ return ys[i]+(x-xs[i])/(xs[i+1]-xs[i])*(ys[i+1]-ys[i]);
+}
+// Prepara níveis: ordena, remove duplicatas, completa alturas faltantes (hipsométrica) e monta grade fina de 1 hPa.
+function rsxPrepare(rows){
+ const sorted=(rows||[]).filter(r=>Number.isFinite(r.p)&&Number.isFinite(r.temp)).slice().sort((a,b)=>b.p-a.p);
+ const L=[];sorted.forEach(r=>{if(!L.length||L[L.length-1].p-r.p>0.01)L.push(Object.assign({},r));});
+ const n=L.length;if(n<4)return null;
+ const z=L.map(r=>Number.isFinite(r.z)?r.z:null);
+ let zEst=false;
+ if(z.every(v=>v===null)){z[0]=0;zEst=true;}
+ const hyp=(p1,t1,p2,t2)=>RSX.Rd/RSX.g*((t1+t2)/2+273.15)*Math.log(p1/p2);
+ for(let i=0;i<n;i++)if(z[i]===null){let j=i-1;while(j>=0&&z[j]===null)j--;if(j>=0)z[i]=z[j]+hyp(L[j].p,L[j].temp,L[i].p,L[i].temp);}
+ for(let i=n-1;i>=0;i--)if(z[i]===null){let j=i+1;while(j<n&&z[j]===null)j++;if(j<n)z[i]=z[j]-hyp(L[i].p,L[i].temp,L[j].p,L[j].temp);}
+ for(let i=1;i<n;i++)if(z[i]<=z[i-1])z[i]=z[i-1]+0.1;
+ L.forEach((r,i)=>{r.zf=z[i];r.dewOk=Number.isFinite(r.dew)?Math.min(r.dew,r.temp):null;r.rr=r.dewOk===null?null:rsxMixr(r.dewOk,r.p);});
+ const xs=L.map(r=>Math.log(r.p)),T=L.map(r=>r.temp),Zs=L.map(r=>r.zf);
+ const rv=L.filter(r=>r.rr!==null),rx=rv.map(r=>Math.log(r.p)),ry=rv.map(r=>r.rr);
+ const p0=L[0].p,pTop=Math.max(L[n-1].p,100);
+ const P=[p0];for(let p=Math.floor(p0)-1;p>=pTop;p--)P.push(p);
+ const G={P,T:[],Z:[],R:[],Tv:[],p0,zsfc:z[0]};
+ P.forEach(p=>{
+  const x=Math.log(p);
+  const t=rsxInterpLn(xs,T,x),zz=rsxInterpLn(xs,Zs,x);
+  const r=rv.length?(x<rx[rx.length-1]?0:rsxInterpLn(rx,ry,x)):0;
+  G.T.push(t);G.Z.push(zz);G.R.push(r);G.Tv.push(rsxTv(t,r));
+ });
+ // ventos (altura AGL, componentes u/v em m/s)
+ const W=[];
+ L.forEach(r=>{
+  const spd=Number.isFinite(r.speedMS)?r.speedMS:(Number.isFinite(r.speed)?r.speed/RSX.KT:null);
+  if(spd===null||!Number.isFinite(r.dir))return;
+  const a=r.dir*Math.PI/180;
+  W.push({z:r.zf-z[0],u:-spd*Math.sin(a),v:-spd*Math.cos(a)});
+ });
+ W.sort((a,b)=>a.z-b.z);
+ const Wd=[];W.forEach(w=>{if(!Wd.length||w.z-Wd[Wd.length-1].z>1)Wd.push(w);});
+ return {L,G,W:Wd,zEst};
+}
+function rsxAtP(G,arr,p){
+ const P=G.P;if(p>P[0]||p<P[P.length-1])return null;
+ let i=0;while(i<P.length-1&&P[i+1]>p)i++;
+ if(i>=P.length-1)return arr[P.length-1];
+ const t=(Math.log(p)-Math.log(P[i]))/(Math.log(P[i+1])-Math.log(P[i]));
+ return arr[i]+t*(arr[i+1]-arr[i]);
+}
+function rsxAtZ(G,arr,zAbs){
+ const Z=G.Z;if(zAbs<Z[0]||zAbs>Z[Z.length-1])return null;
+ let i=0;while(i<Z.length-1&&Z[i+1]<zAbs)i++;
+ if(i>=Z.length-1)return arr[Z.length-1];
+ const t=(zAbs-Z[i])/(Z[i+1]-Z[i]);return arr[i]+t*(arr[i+1]-arr[i]);
+}
+function rsxLift(G,i0,T0c,Td0c){
+ Td0c=Math.min(Td0c,T0c);
+ const p0=G.P[i0],T0=T0c+273.15,Td0=Td0c+273.15,r0=rsxMixr(Td0c,p0),kap=RSX.k*(1-0.28*r0);
+ const Tl=1/(1/(Td0-56)+Math.log(T0/Td0)/800)+56,pl=p0*Math.pow(Tl/T0,1/kap);
+ const n=G.P.length,Tp=new Array(n).fill(NaN),Tvp=new Array(n).fill(NaN);
+ const f=(p,T)=>{const es=rsxEs(T-273.15),rs=RSX.eps*es/(p-es);return (RSX.Rd*T+RSX.Lv*rs)/(p*(RSX.cp+RSX.Lv*RSX.Lv*rs*RSX.eps/(RSX.Rd*T*T)));};
+ let pc=pl,Tc=Tl;
+ for(let i=i0;i<n;i++){
+  const p=G.P[i];
+  if(p>=pl){Tp[i]=T0*Math.pow(p/p0,kap);Tvp[i]=rsxTv(Tp[i]-273.15,r0);}
+  else{
+   const steps=Math.max(1,Math.ceil(pc-p)),h=(p-pc)/steps;
+   for(let s=0;s<steps;s++){
+    const k1=f(pc,Tc),k2=f(pc+h/2,Tc+h*k1/2),k3=f(pc+h/2,Tc+h*k2/2),k4=f(pc+h,Tc+h*k3);
+    Tc+=h*(k1+2*k2+2*k3+k4)/6;pc+=h;
+   }
+   pc=p;
+   const es=rsxEs(Tc-273.15),rs=RSX.eps*es/(p-es);
+   Tp[i]=Tc;Tvp[i]=rsxTv(Tc-273.15,rs);
+  }
+ }
+ return {Tp,Tvp,pl};
+}
+// CAPE, CINe, LCL, LFC, EL e LI de uma parcela (alturas em m acima da superfície)
+function rsxParcel(G,i0,T0c,Td0c){
+ const lift=rsxLift(G,i0,T0c,Td0c),n=G.P.length,pl=lift.pl;
+ const B=new Array(n).fill(NaN);
+ for(let i=i0;i<n;i++)B[i]=RSX.g*(lift.Tvp[i]-G.Tv[i])/G.Tv[i];
+ const zAgl=p=>{const z=rsxAtP(G,G.Z,p);return z===null?null:Math.max(0,z-G.zsfc);};
+ const out={Tp:lift.Tp,cape:0,cin:null,lcl:zAgl(Math.min(pl,G.P[0])),lfc:null,el:null,li:null,pLcl:pl,pLfc:null,pEl:null};
+ let iL=i0;while(iL<n&&G.P[iL]>pl)iL++;
+ let iF=-1;
+ if(iL<n){if(B[iL]>0)iF=iL;else for(let i=iL+1;i<n;i++)if(B[i]>0){iF=i;break;}}
+ const t500=rsxAtP(G,G.T,500),p500=rsxAtP(G,lift.Tp.map(v=>isNaN(v)?0:v),500);
+ if(t500!==null&&p500!==null&&p500>0)out.li=t500-(p500-273.15);
+ if(iF<0)return out;
+ // LFC
+ if(iF===iL)out.pLfc=pl;
+ else out.pLfc=G.P[iF-1]+(0-B[iF-1])/(B[iF]-B[iF-1])*(G.P[iF]-G.P[iF-1]);
+ if(!Number.isFinite(out.pLfc))out.pLfc=G.P[iF];
+ out.pLfc=Math.min(out.pLfc,G.P[Math.max(i0,0)]);
+ // EL = último nível com flutuabilidade positiva
+ let iE=iF;for(let i=iF;i<n;i++)if(B[i]>0)iE=i;
+ out.pEl=(iE+1<n&&B[iE+1]<0)?G.P[iE]+(0-B[iE])/(B[iE+1]-B[iE])*(G.P[iE+1]-G.P[iE]):G.P[iE];
+ out.lfc=zAgl(out.pLfc);out.el=zAgl(out.pEl);out.elAtTop=(iE===n-1);out.topP=G.P[n-1];
+ let cape=0,cin=0;
+ for(let i=iF;i<iE;i++){const b=(B[i]+B[i+1])/2;if(b>0)cape+=b*(G.Z[i+1]-G.Z[i]);}
+ for(let i=i0;i<iF;i++){const b=(B[i]+B[i+1])/2;if(b<0)cin+=b*(G.Z[i+1]-G.Z[i]);}
+ out.cape=cape;out.cin=cin;
+ return out;
+}
+function rsxWindAt(W,z){
+ if(W.length<2||z>W[W.length-1].z+1e-6||z<W[0].z-300)return null;
+ if(z<=W[0].z)return {u:W[0].u,v:W[0].v};
+ let i=0;while(i<W.length-1&&W[i+1].z<z)i++;
+ const t=(z-W[i].z)/(W[i+1].z-W[i].z);
+ return {u:W[i].u+t*(W[i+1].u-W[i].u),v:W[i].v+t*(W[i+1].v-W[i].v)};
+}
+function rsxMeanWind(W,z1,z2){
+ let su=0,sv=0,c=0;
+ for(let z=z1;z<=z2+1e-6;z+=100){const w=rsxWindAt(W,z);if(!w)return null;su+=w.u;sv+=w.v;c++;}
+ return c?{u:su/c,v:sv/c}:null;
+}
+function rsxBunkers(W){
+ const m=rsxMeanWind(W,0,6000),lo=rsxMeanWind(W,0,500),hi=rsxMeanWind(W,5500,6000);
+ if(!m||!lo||!hi)return null;
+ const su=hi.u-lo.u,sv=hi.v-lo.v,s=Math.hypot(su,sv);
+ if(s<1e-6)return null;
+ const du=7.5*sv/s,dv=-7.5*su/s;
+ return {mean:m,rm:{u:m.u+du,v:m.v+dv},lm:{u:m.u-du,v:m.v-dv}};
+}
+function rsxSrh(W,c,z1,z2){
+ let s=0,prev=null;
+ for(let z=z1;z<=z2+1e-6;z+=100){
+  const w=rsxWindAt(W,z);if(!w)return null;
+  if(prev)s+=(w.u-c.u)*(prev.v-c.v)-(prev.u-c.u)*(w.v-c.v);
+  prev=w;
+ }
+ return s;
+}
+function rsxShear(W,z1,z2){
+ const a=rsxWindAt(W,z1),b=rsxWindAt(W,z2);
+ return a&&b?Math.hypot(b.u-a.u,b.v-a.v)*RSX.KT:null;
+}
+function rsxDirSpd(c){
+ return {dir:(Math.atan2(-c.u,-c.v)*180/Math.PI+360)%360,spd:Math.hypot(c.u,c.v)*RSX.KT};
+}
+// Parcelas e índices completos
+function rsxAnalyze(rows){
+ const S=rsxPrepare(rows);if(!S)return null;
+ const {L,G,W}=S,n=G.P.length;
+ const parcels={};
+ // SFC
+ if(L[0].dewOk!==null)parcels.SFC=rsxParcel(G,0,L[0].temp,L[0].dewOk);
+ // ML: média de θ e r na camada de 100 hPa mais baixa
+ if(L[0].dewOk!==null){
+  let sth=0,sr=0,c=0;
+  for(let i=0;i<n&&G.P[i]>=G.P[0]-100;i++){sth+=(G.T[i]+273.15)*Math.pow(1000/G.P[i],RSX.k);sr+=G.R[i];c++;}
+  if(c>2){
+   const th=sth/c,r=sr/c,t=th*Math.pow(G.P[0]/1000,RSX.k)-273.15;
+   if(r>0)parcels.ML=rsxParcel(G,0,t,rsxDewFromMixr(r,G.P[0]));
+  }
+ }
+ // MU: maior θe nos 300 hPa mais baixos
+ {
+  let best=-1,bv=-Infinity;
+  for(let i=0;i<n&&G.P[i]>=G.P[0]-300;i++){
+   if(!(G.R[i]>0))continue;
+   const td=Math.min(rsxDewFromMixr(G.R[i],G.P[i]),G.T[i]);
+   const te=rsxThetaE(G.T[i],td,G.P[i]);
+   if(te>bv){bv=te;best=i;}
+  }
+  if(best>=0)parcels.MU=rsxParcel(G,best,G.T[best],Math.min(rsxDewFromMixr(G.R[best],G.P[best]),G.T[best]));
+ }
+ // vento: Bunkers, SRH, cisalhamento
+ const bk=rsxBunkers(W);
+ const idx={};
+ idx.sfc_pressure_hpa=G.P[0];idx.sfc_height_msl_m=G.zsfc;
+ if(bk){
+  idx.srh_0_1km_rm=rsxSrh(W,bk.rm,0,1000);idx.srh_0_3km_rm=rsxSrh(W,bk.rm,0,3000);
+  idx.srh_0_1km_lm=rsxSrh(W,bk.lm,0,1000);idx.srh_0_3km_lm=rsxSrh(W,bk.lm,0,3000);
+  idx.storm_motion_rm=rsxDirSpd(bk.rm);idx.storm_motion_lm=rsxDirSpd(bk.lm);idx.mean_wind_0_6km=rsxDirSpd(bk.mean);
+ }
+ idx.shear_0_1km_kt=rsxShear(W,0,1000);idx.shear_0_3km_kt=rsxShear(W,0,3000);idx.shear_0_6km_kt=rsxShear(W,0,6000);
+ // PWV (superfície–300 hPa)
+ {
+  let pw=0;
+  for(let i=0;i<n-1&&G.P[i+1]>=300;i++){const q0=G.R[i]/(1+G.R[i]),q1=G.R[i+1]/(1+G.R[i+1]);pw+=(q0+q1)/2*(G.P[i]-G.P[i+1])*100/RSX.g;}
+  idx.pwv_mm=G.P[n-1]<=300?pw:null;
+ }
+ // K-index, Total Totals
+ const lv=p=>{
+  if(G.P[0]<p||G.P[n-1]>p)return null;
+  const t=rsxAtP(G,G.T,p),r=rsxAtP(G,G.R,p);
+  return {t,td:r>0?Math.min(rsxDewFromMixr(r,p),t):null,z:rsxAtP(G,G.Z,p)};
+ };
+ const a850=lv(850),a700=lv(700),a500=lv(500);
+ if(a850&&a700&&a500&&a850.td!==null&&a700.td!==null){
+  idx.k_index=(a850.t-a500.t)+a850.td-(a700.t-a700.td);
+  idx.total_totals=a850.t+a850.td-2*a500.t;
+ }
+ const lapse=(z1,z2)=>{const t1=rsxAtZ(G,G.T,z1),t2=rsxAtZ(G,G.T,z2);return t1===null||t2===null?null:(t1-t2)/((z2-z1)/1000);};
+ idx.lapse_0_3km_c_km=lapse(G.zsfc,G.zsfc+3000);idx.lapse_3_6km_c_km=lapse(G.zsfc+3000,G.zsfc+6000);
+ if(a850&&a500)idx.lapse_850_500_c_km=(a850.t-a500.t)/((a500.z-a850.z)/1000);
+ if(a700&&a500)idx.lapse_700_500_c_km=(a700.t-a500.t)/((a500.z-a700.z)/1000);
+ // nível de congelamento
+ if(G.T[0]<=0)idx.freezing_level_m_agl=0;
+ else for(let i=1;i<n;i++)if(G.T[i]<=0){const t=G.T[i-1]/(G.T[i-1]-G.T[i]);idx.freezing_level_m_agl=G.Z[i-1]+t*(G.Z[i]-G.Z[i-1])-G.zsfc;break;}
+ // EHI por parcela (CAPE × SRH / 160000, SRH do movimento à direita)
+ Object.values(parcels).forEach(pc=>{
+  pc.ehi01=idx.srh_0_1km_rm==null?null:pc.cape*idx.srh_0_1km_rm/160000;
+  pc.ehi03=idx.srh_0_3km_rm==null?null:pc.cape*idx.srh_0_3km_rm/160000;
+ });
+ // STP (camada fixa, Thompson 2003) com a parcela de superfície
+ const sf=parcels.SFC;
+ if(sf&&sf.cin!==null&&idx.srh_0_1km_rm!=null&&idx.shear_0_6km_kt!=null&&sf.lcl!=null){
+  const capeT=sf.cape/1500,lclT=sf.lcl<1000?1:sf.lcl>2000?0:(2000-sf.lcl)/1000,srhT=idx.srh_0_1km_rm/150;
+  const s=idx.shear_0_6km_kt/RSX.KT,shT=s<12.5?0:s>30?1.5:s/20;
+  const cinT=sf.cin>-50?1:sf.cin<-200?0:(200+sf.cin)/150;
+  idx.stp_fixed=capeT*lclT*srhT*shT*cinT;
+ }
+ return {S,parcels,idx};
+}
+function rsxCsvCell(v){
+ if(v===null||v===undefined)return "";
+ if(typeof v==="number")return Number.isFinite(v)?String(Math.round(v*100)/100):"";
+ const s=String(v);return /[",\r\n]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;
+}
+function rsxBuildCsv(rows,meta){
+ const A=rsxAnalyze(rows);
+ const date=`${meta.year}-${String(meta.month).padStart(2,"0")}-${String(meta.day).padStart(2,"0")}`;
+ const out=[];const add=a=>out.push(a.map(rsxCsvCell).join(","));
+ out.push("# CLOUDGOD · RADIOSSONDAGEM");
+ add(["station_id",meta.stationId]);add(["station_wmo",meta.stationWMO]);add(["station_name",meta.stationLabel]);
+ add(["date_utc",date]);add(["hour_utc",meta.hour]);add(["source",meta.source||"NOAA IGRA 2.2"]);add(["levels",rows.length]);
+ if(A){add(["surface_pressure_hpa",A.idx.sfc_pressure_hpa]);add(["surface_height_msl_m",A.S.zEst?null:A.idx.sfc_height_msl_m]);}
+ out.push("");
+ out.push("# PARCELAS · CAPE / CINe / LCL / LFC / EL / LI / EHI");
+ add(["parcel","cape_j_kg","cin_j_kg","lcl_m_agl","lfc_m_agl","el_m_agl","li_c","ehi_0_1","ehi_0_3","lcl_hpa","lfc_hpa","el_hpa"]);
+ ["SFC","ML","MU"].forEach(k=>{
+  const p=A&&A.parcels[k];
+  if(!p){add([k,"","","","","","","","","","",""]);return;}
+  add([k,p.cape,p.cin,p.lcl,p.lfc,p.el,p.li,p.ehi01,p.ehi03,p.pLcl,p.pLfc,p.pEl]);
+ });
+ out.push("");
+ out.push("# ÍNDICES");
+ add(["variable","value","unit"]);
+ if(A){
+  const I=A.idx,rows2=[
+   ["srh_0_1km_rm",I.srh_0_1km_rm,"m2/s2"],["srh_0_3km_rm",I.srh_0_3km_rm,"m2/s2"],
+   ["srh_0_1km_lm",I.srh_0_1km_lm,"m2/s2"],["srh_0_3km_lm",I.srh_0_3km_lm,"m2/s2"],
+   ["shear_0_1km",I.shear_0_1km_kt,"kt"],["shear_0_3km",I.shear_0_3km_kt,"kt"],["shear_0_6km",I.shear_0_6km_kt,"kt"],
+   ["storm_motion_rm_dir",I.storm_motion_rm&&I.storm_motion_rm.dir,"deg"],["storm_motion_rm_speed",I.storm_motion_rm&&I.storm_motion_rm.spd,"kt"],
+   ["storm_motion_lm_dir",I.storm_motion_lm&&I.storm_motion_lm.dir,"deg"],["storm_motion_lm_speed",I.storm_motion_lm&&I.storm_motion_lm.spd,"kt"],
+   ["mean_wind_0_6km_dir",I.mean_wind_0_6km&&I.mean_wind_0_6km.dir,"deg"],["mean_wind_0_6km_speed",I.mean_wind_0_6km&&I.mean_wind_0_6km.spd,"kt"],
+   ["pwv_sfc_300hpa",I.pwv_mm,"mm"],["k_index",I.k_index,""],["total_totals",I.total_totals,"C"],
+   ["lapse_rate_0_3km",I.lapse_0_3km_c_km,"C/km"],["lapse_rate_3_6km",I.lapse_3_6km_c_km,"C/km"],
+   ["lapse_rate_850_500hpa",I.lapse_850_500_c_km,"C/km"],["lapse_rate_700_500hpa",I.lapse_700_500_c_km,"C/km"],
+   ["freezing_level_agl",I.freezing_level_m_agl,"m"],["stp_fixed",I.stp_fixed,""]
+  ];
+  rows2.forEach(add);
+ }
+ out.push("");
+ out.push("# NÍVEIS OBSERVADOS");
+ add(["station_id","station_name","date_utc","hour_utc","pressure_hpa","height_m","height_agl_m","temperature_c","dewpoint_c","dewpoint_depression_c","relative_humidity_pct","mixing_ratio_g_kg","theta_k","theta_e_k","wind_direction_deg","wind_speed_kt","wind_speed_ms","u_ms","v_ms"]);
+ const z0=A?A.S.G.zsfc:null,zf=A?new Map(A.S.L.map(r=>[r.p,r.zf])):new Map();
+ rows.forEach(r=>{
+  const dew=Number.isFinite(r.dew)?Math.min(r.dew,r.temp):null;
+  const spdMS=Number.isFinite(r.speedMS)?r.speedMS:(Number.isFinite(r.speed)?r.speed/RSX.KT:null);
+  const okW=spdMS!==null&&Number.isFinite(r.dir),a=okW?r.dir*Math.PI/180:0;
+  const z=Number.isFinite(r.z)?r.z:(zf.has(r.p)?zf.get(r.p):null);
+  add([meta.stationId,meta.stationLabel,date,meta.hour,r.p,r.z,z!==null&&z0!==null?z-z0:null,r.temp,dew,dew!==null?r.temp-dew:null,r.rh,
+   dew!==null?rsxMixr(dew,r.p)*1000:null,(r.temp+273.15)*Math.pow(1000/r.p,RSX.k),dew!==null?rsxThetaE(r.temp,dew,r.p):null,
+   r.dir,r.speed,r.speedMS,okW?-spdMS*Math.sin(a):null,okW?-spdMS*Math.cos(a):null]);
+ });
+ out.push("");
+ out.push("# NOTAS");
+ out.push("Parcelas SFC (nivel mais baixo) / ML (media dos 100 hPa mais baixos) / MU (maior theta-e nos 300 hPa mais baixos); ascensao pseudoadiabatica com temperatura virtual.");
+ out.push("CIN negativo; alturas AGL em metros acima da superficie; EHI = CAPE x SRH / 160000 usando o movimento de tempestade Bunkers (direita).");
+ out.push("SRH_LM = movimento a esquerda (relevante no Hemisferio Sul para supercelulas ciclonicas). Linha FCST nao calculada: exige T/Td de superficie previstas.");
+ if(A&&A.S.zEst)out.push("Alturas ausentes na sondagem: calculadas pela equacao hipsometrica a partir da superficie (altitude MSL da estacao desconhecida).");
+ if(A){const tr=["SFC","ML","MU"].filter(k=>A.parcels[k]&&A.parcels[k].elAtTop);if(tr.length)out.push("ATENCAO: a parcela "+tr.join("/")+" continua flutuante ate o topo dos dados ("+Math.round(A.parcels[tr[0]].topP)+" hPa); EL e CAPE estao truncados nesse nivel.");}
+ out.push("Valores vazios = dado ausente na sondagem (nada e estimado). EBWD/SCP/SHIP/DCAPE nao calculados nesta versao.");
+ return out.join("\r\n");
+}
 function downloadRadiosondeCSV(){
  if(!rsLoadedRows.length||!rsLoadedMeta){document.getElementById("rsStatus").textContent="Carregue uma sondagem antes de baixar o CSV.";return;}
- const headers=["station_id","station_name","date_utc","hour_utc","pressure_hpa","height_m","temperature_c","dewpoint_c","relative_humidity_pct","wind_direction_deg","wind_speed_kt","wind_speed_ms"];
  const date=`${rsLoadedMeta.year}-${String(rsLoadedMeta.month).padStart(2,"0")}-${String(rsLoadedMeta.day).padStart(2,"0")}`;
- const lines=[headers.join(",")];
- rsLoadedRows.forEach(r=>lines.push([
-  rsLoadedMeta.stationId,`"${String(rsLoadedMeta.stationLabel).replace(/"/g,'""')}"`,date,
-  rsLoadedMeta.hour,r.p,r.z??"",r.temp,r.dew??"",r.rh??"",r.dir??"",r.speed??"",r.speedMS??""
- ].join(",")));
- const blob=new Blob(["\uFEFF"+lines.join("\r\n")],{type:"text/csv;charset=utf-8"});
+ let csv;
+ try{csv=rsxBuildCsv(rsLoadedRows,rsLoadedMeta);}
+ catch(err){document.getElementById("rsStatus").textContent="Falha ao calcular os índices da sondagem: "+err.message;return;}
+ const blob=new Blob(["\uFEFF"+csv],{type:"text/csv;charset=utf-8"});
  const url=URL.createObjectURL(blob),a=document.createElement("a");
  a.href=url;a.download=`CLOUDGOD_radiossondagem_${rsLoadedMeta.stationWMO}_${date}_${String(rsLoadedMeta.hour).padStart(2,"0")}Z.csv`;
  document.body.appendChild(a);a.click();a.remove();URL.revokeObjectURL(url);
 }
 clearRadiosonde=function(){
  rsLoadedRows=[];rsLoadedMeta=null;
- document.getElementById("rsTableWrap").hidden=true;
+ document.getElementById("rsTableWrap").hidden=true;{const q=document.getElementById("rsIndices");if(q)q.innerHTML="";}
  document.getElementById("rsTableBody").innerHTML="";
  document.getElementById("rsMetrics").innerHTML='<div class="rs-metric"><b>NÍVEIS LIDOS</b><span>—</span></div><div class="rs-metric"><b>PRESSÃO MÍNIMA</b><span>—</span></div><div class="rs-metric"><b>TEMP. NO NÍVEL MAIS BAIXO</b><span>—</span></div><div class="rs-metric"><b>TOPO DO PERFIL</b><span>—</span></div>';
  document.getElementById("rsSkewEmpty").style.display="block";
@@ -6214,7 +6795,7 @@ clearRadiosonde=function(){
  document.getElementById("rsSkewEmpty").textContent="Aguardando dados automáticos da NOAA/IGRA.";
  document.getElementById("rsHodoEmpty").textContent="O hodógrafo será exibido após carregar uma sondagem.";
  document.getElementById("rsStatus").textContent="Gráficos limpos. Clique em buscar sondagem automaticamente.";
- document.getElementById("rsSkewCanvas").getContext("2d").clearRect(0,0,900,760);
+ document.getElementById("rsSkewCanvas").getContext("2d").clearRect(0,0,900,1010);
  document.getElementById("rsHodoCanvas").getContext("2d").clearRect(0,0,520,520);
 };
 
