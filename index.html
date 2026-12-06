@@ -3,6 +3,10 @@
 
 <html lang="pt-BR">
 <head>
+<script>
+/* DIVIDIR TELA · quando esta página roda dentro de um painel (?cgpane=A|B) ela entra em modo compacto. */
+(function(){try{var q=new URLSearchParams(location.search),p=q.get("cgpane");if(p){document.documentElement.classList.add("cg-pane");window.__cgPane=p;window.__cgPaneInit=(q.get("product")||"maxcappi")!=="maxcappi";}}catch(e){}})();
+</script>
 <meta charset="utf-8"/>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <meta content="#070b13" name="theme-color"/>
@@ -1254,6 +1258,38 @@ button{letter-spacing:.2px}
 .mn-timebar input[type=range]{flex:1;min-width:140px}
 .mn-timebar span{font-size:11px;font-weight:700;min-width:150px}
 </style>
+<style id="cg-split-css">
+/* ===== DIVIDIR TELA · tela cheia com dois mapas independentes ===== */
+#cgSplit{position:fixed;inset:0;z-index:150000;display:none;flex-direction:column;background:#05090f;color:#eaf2ff;font-family:Arial,sans-serif}
+#cgSplit.open{display:flex}
+.cg-split-bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:8px 12px;padding-top:max(8px,env(safe-area-inset-top));background:linear-gradient(100deg,#0d1b2c,#10263d);border-bottom:1px solid #2c3746}
+.cg-split-bar strong{font-size:12px;letter-spacing:.9px}
+.cg-split-hint{font-size:10px;color:#8fa9c2;flex:1;min-width:120px}
+.cg-split-bar label{display:flex;align-items:center;gap:6px;font-size:10px;font-weight:bold;color:#c4d6e8;cursor:pointer}
+.cg-split-bar button{padding:8px 11px;border-radius:9px;font-size:10px;background:#1f3550;color:#fff;border:1px solid #38587c}
+.cg-split-bar button.cg-split-close{background:linear-gradient(115deg,#e52f49,#a91f42);border-color:#ff5266}
+.cg-split-body{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:3px;background:#2c3746}
+#cgSplit.stack .cg-split-body{grid-template-columns:1fr;grid-template-rows:1fr 1fr}
+.cg-split-body iframe{width:100%;height:100%;border:0;display:block;background:#0b1018}
+body.cg-split-open{overflow:hidden}
+/* ===== painel dentro do iframe ===== */
+html.cg-pane,html.cg-pane body{height:100%!important;min-height:0!important;overflow:hidden!important;margin:0!important;background:#0b1018!important}
+html.cg-pane body>header,html.cg-pane header,html.cg-pane .cg-overview,html.cg-pane .cg-shortcuts,html.cg-pane .cg-product-gallery,
+html.cg-pane .dashboard>aside.side,html.cg-pane #startupScreen,html.cg-pane #cgLiveLauncher,html.cg-pane #cgLivePanel,
+html.cg-pane .map-head,html.cg-pane .cg-global-search{display:none!important}
+html.cg-pane main{max-width:none!important;width:100%!important;height:100%!important;margin:0!important;padding:42px 0 0!important;box-sizing:border-box!important}
+html.cg-pane .dashboard{display:block!important;height:100%!important;margin:0!important;gap:0!important}
+html.cg-pane .map-card{height:100%!important;margin:0!important;border:0!important;border-radius:0!important;display:flex!important;flex-direction:column!important;box-shadow:none!important}
+html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!important;border:0!important}
+#cgPaneBar{position:fixed;top:0;left:0;right:0;height:42px;z-index:100000;display:flex;align-items:center;gap:6px;padding:5px 8px;box-sizing:border-box;background:linear-gradient(100deg,#0d1b2c,#10263d);border-bottom:1px solid #2c3746;color:#eaf2ff;font-family:Arial,sans-serif}
+#cgPaneBar .cg-pane-badge{flex:none;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;font-size:12px;background:linear-gradient(115deg,#e52f49,#a91f42);color:#fff}
+#cgPaneBar select{flex:1 1 140px;min-width:90px;max-width:300px;height:30px;border-radius:8px;border:1px solid #38587c;background:#0b1626;color:#eaf2ff;font-size:11px;padding:0 6px}
+#cgPaneBar button{flex:none;width:32px;height:30px;padding:0;border-radius:8px;font-size:13px;background:#1f3550;color:#fff;border:1px solid #38587c}
+#cgPaneBar button:disabled{opacity:.35;cursor:default;transform:none}
+#cgPaneBar button:hover{transform:none}
+#cgPaneInfo{flex:2 1 80px;min-width:0;font-size:10px;color:#9fb4cd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+@media(max-width:560px){#cgPaneInfo{display:none}}
+</style>
 </head>
 <body>
 <div class="startup-screen" id="startupScreen">
@@ -1372,6 +1408,7 @@ button{letter-spacing:.2px}
     <div><h2>Radar meteorológico brasileiro</h2><small id="subtitle">OPENSTREETMAP · BRASIL · MAPA 2D</small></div>
     <div class="mode-buttons">
       <button class="mode-button" type="button" onclick="requestLocation()">⌖ MINHA POSIÇÃO</button>
+      <button class="mode-button" id="cgSplitBtn" type="button" onclick="cgSplitToggle()">◫ DIVIDIR TELA</button>
       <button class="primary" type="button" onclick="toggleEconomy()">MODO ECONOMIA</button>
     </div>
   </div>
@@ -5837,7 +5874,7 @@ async function exportSouthAmericaGif(){
 }
 
 // Carrega o radar sem bloquear nem recriar o mapa-base.
-refreshRadar();
+if(!window.__cgPaneInit)refreshRadar();
 
 let tornadoRiskMoveTimer=null;
 map.on("moveend",()=>{
@@ -8677,7 +8714,7 @@ function cgCptecRequestLocation(){
   salvador:{label:"CEMADEN · Salvador (BA)",bbox:[-40.6230,-15.1220,-36.0165,-10.6358]},
   santatereza:{label:"CEMADEN · Santa Tereza (ES)",bbox:[-42.9488,-22.2023,-38.1704,-17.7163]}
  };
- const MAX_FRAMES=24, POLL_MS=120000, WINDOWS_H=[3,12,48];
+ const MAX_FRAMES=24, POLL_MS=120000, WINDOWS_H=[3,12,48,168];
  let frames=[], index=0, key=null, overlay=null;
  let loopTimer=null, loopToken=0, renderToken=0, requestToken=0, pollTimer=null, pollBusy=false;
  const warm=new Set();
@@ -8710,35 +8747,121 @@ function cgCptecRequestLocation(){
  function stopPolling(){if(pollTimer)clearInterval(pollTimer);pollTimer=null;pollBusy=false;}
 
  // ---------- Catálogo STAC ----------
- async function fetchWindow(id,hours){
-  const station=RADARS[id];
-  const end=new Date(), start=new Date(end.getTime()-hours*3600*1000);
-  const iso=d=>d.toISOString().replace(/\.\d{3}Z$/,"Z");
-  const lon=(station.bbox[0]+station.bbox[2])/2, lat=(station.bbox[1]+station.bbox[3])/2, e=0.05;
-  let url=STAC_ITEMS+"?limit=300&bbox="+[lon-e,lat-e,lon+e,lat+e].join(",")+"&datetime="+iso(start)+"/"+iso(end);
-  const found=new Map();
-  for(let page=0;page<6&&url;page++){
-   const response=await fetch(url,{headers:{Accept:"application/json"},cache:"no-store"});
-   if(!response.ok)throw new Error("HTTP "+response.status);
-   const payload=await response.json();
-   (payload.features||[]).forEach(f=>{
-    const p=f.properties||{}, thumb=f.assets&&f.assets.thumbnail;
-    if(p.owner==="cemaden"&&p.radar===id&&thumb&&thumb.href){
-     found.set(p.datetime,{time:p.datetime,url:thumb.href,bbox:f.bbox||station.bbox});
-    }
-   });
+ const COLLECTION="br-weather-radar-cappi-1";
+ const STAC_ROOT="https://data.inpe.br/bdc/stac/v1";
+ const STAC_SEARCH=STAC_ROOT+"/search";
+ // Último recurso: se o navegador bloquear o catálogo do INPE (CORS/rede), tenta proxies públicos só de leitura.
+ const CORS_PROXIES=[
+  u=>"https://corsproxy.io/?url="+encodeURIComponent(u),
+  u=>"https://api.allorigins.win/raw?url="+encodeURIComponent(u)
+ ];
+ const norm=s=>String(s==null?"":s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g,"").replace(/[^a-z0-9]/g,"");
+
+ async function timedFetch(url,init,ms){
+  const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),ms||20000);
+  try{return await fetch(url,Object.assign({signal:ctl.signal},init||{}));}
+  finally{clearTimeout(timer);}
+ }
+ // GET/POST com plano B: erro de parâmetro (4xx) volta para quem chamou; rede/CORS/5xx tenta os proxies.
+ async function fetchJSON(url,init){
+  let err;
+  try{
+   const r=await timedFetch(url,init);
+   if(r.ok)return await r.json();
+   err=new Error("HTTP "+r.status);err.status=r.status;
+  }catch(e){err=e;}
+  if(err.status>=400&&err.status<500)throw err;
+  if(!init||!init.method||init.method==="GET"){
+   for(const mk of CORS_PROXIES){
+    try{
+     const r=await timedFetch(mk(url),null,25000);
+     if(r.ok){const j=await r.json();if(j&&typeof j==="object")return j;}
+    }catch(_){/* tenta o próximo */}
+   }
+  }
+  throw err;
+ }
+ // Lê os itens STAC aceitando pequenas variações de formato (nome do radar, asset da miniatura, data).
+ function collect(features,id,station,found){
+  (features||[]).forEach(f=>{
+   const p=f.properties||{}, fid=norm(f.id);
+   const radarOk=p.radar?norm(p.radar)===norm(id):fid.indexOf("cemaden"+norm(id))===0;
+   const ownerOk=p.owner?norm(p.owner)==="cemaden":fid.indexOf("cemaden")===0;
+   if(!radarOk||!ownerOk)return;
+   const assets=f.assets||{};
+   let thumb=assets.thumbnail;
+   if(!thumb)thumb=Object.values(assets).find(x=>x&&((x.roles||[]).indexOf("thumbnail")>=0||/\.png(\?|$)/i.test(x.href||"")));
+   if(!thumb||!thumb.href)return;
+   let time=p.datetime||p.start_datetime;
+   if(!time){
+    const m=/(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(String(f.id||""));
+    if(m)time=m[1]+"-"+m[2]+"-"+m[3]+"T"+m[4]+":"+m[5]+":00Z";
+   }
+   if(!time)return;
+   found.set(time,{time:time,url:String(thumb.href).replace(/^http:\/\//i,"https://"),bbox:f.bbox||station.bbox});
+  });
+ }
+ async function walk(url,id,station,found){
+  const first=new URL(url);
+  for(let page=0;page<8&&url;page++){
+   const payload=await fetchJSON(url);
+   collect(payload.features,id,station,found);
    if(found.size>=MAX_FRAMES*2)break;
    const next=(payload.links||[]).find(l=>l.rel==="next");
-   url=next?next.href:null;
+   if(!next||!next.href)break;
+   let nu;
+   try{nu=new URL(next.href,url);}catch(_){break;}
+   // Garante que os filtros da primeira consulta continuem valendo nas páginas seguintes.
+   first.searchParams.forEach((v,k)=>{if(!nu.searchParams.has(k))nu.searchParams.set(k,v);});
+   if(nu.href===url)break;
+   url=nu.href;
   }
+ }
+ async function postSearch(id,station,box,range,found){
+  const base={collections:[COLLECTION],bbox:box,datetime:range,limit:100,query:{radar:{eq:id}}};
+  const variants=[Object.assign({sortby:[{field:"properties.datetime",direction:"desc"}]},base),base];
+  let last;
+  for(const body of variants){
+   try{
+    const payload=await fetchJSON(STAC_SEARCH,{method:"POST",headers:{"Content-Type":"application/json",Accept:"application/geo+json, application/json"},body:JSON.stringify(body)});
+    collect(payload.features,id,station,found);
+    return;
+   }catch(e){last=e;if(!(e.status>=400&&e.status<500))throw e;}
+  }
+  throw last;
+ }
+ async function fetchWindow(id,hours){
+  const station=RADARS[id];
+  const end=new Date(Date.now()+15*60000), start=new Date(end.getTime()-hours*3600*1000);
+  const iso=d=>d.toISOString().replace(/\.\d{3}Z$/,"Z");
+  const range=iso(start)+"/"+iso(end);
+  const lon=(station.bbox[0]+station.bbox[2])/2, lat=(station.bbox[1]+station.bbox[3])/2, e=0.05;
+  const box=[lon-e,lat-e,lon+e,lat+e].map(n=>Number(n.toFixed(4)));
+  const bb=box.join(",");
+  const found=new Map();
+  // Várias formas de perguntar ao catálogo; a primeira que devolver quadros do radar vence.
+  const attempts=[
+   ()=>walk(STAC_ITEMS+"?limit=100&bbox="+bb+"&datetime="+range,id,station,found),
+   ()=>walk(STAC_ITEMS+"?limit=50&bbox="+bb+"&datetime="+range,id,station,found),
+   ()=>walk(STAC_SEARCH+"?collections="+COLLECTION+"&limit=100&bbox="+bb+"&datetime="+range,id,station,found),
+   ()=>postSearch(id,station,box,range,found)
+  ];
+  let succeeded=false,lastErr=null;
+  for(const run of attempts){
+   try{await run();succeeded=true;}catch(err){lastErr=err;console.warn("[CEMADEN] consulta falhou:",err&&err.message||err);}
+   if(found.size)break;
+  }
+  if(!succeeded&&lastErr)throw lastErr;
   return [...found.values()].sort((a,b)=>a.time<b.time?-1:1).slice(-MAX_FRAMES);
  }
  async function fetchFrames(id){
-  let list=[];
+  let list=[],firstErr=null,anyOk=false;
   for(const hours of WINDOWS_H){
-   list=await fetchWindow(id,hours);
+   try{list=await fetchWindow(id,hours);anyOk=true;}
+   catch(err){firstErr=firstErr||err;continue;}
    if(list.length>=2)break;
   }
+  if(!anyOk&&firstErr)throw firstErr;
   return list;
  }
 
@@ -8832,13 +8955,13 @@ function cgCptecRequestLocation(){
   catch(error){
    if(req!==requestToken)return;
    if(label)label.textContent="— / —";
-   setStatus("Não foi possível consultar o catálogo INPE/BDC ("+(error.message||error)+"). Verifique a conexão; se o servidor do INPE bloquear CORS nesta hospedagem, será necessário um proxy.");
+   setStatus("Não foi possível consultar o catálogo INPE/BDC ("+(error.message||error)+"). Toque em ATUALIZAR para tentar de novo; se persistir, o servidor do INPE pode estar fora do ar ou bloqueando esta hospedagem.");
    return;
   }
   if(req!==requestToken)return;
   if(!list.length){
    if(label)label.textContent="— / —";
-   setStatus("Nenhum quadro recente deste radar no catálogo (últimas 48 h). O radar pode estar fora de operação.");
+   setStatus("Nenhum quadro deste radar no catálogo nos últimos 7 dias. O radar pode estar fora de operação.");
    return;
   }
   frames=list;index=frames.length-1;
@@ -8846,7 +8969,9 @@ function cgCptecRequestLocation(){
   const ok=await renderFrame();
   if(req!==requestToken)return;
   if(!ok){setStatus("Quadros encontrados, mas a imagem não carregou. Tente atualizar.");return;}
-  setStatus("AO VIVO · "+frames.length+" quadros · CAPPI 3 km · consulta a cada 2 min · use INICIAR LOOP para animar.");
+  const ageH=(Date.now()-new Date(frames[frames.length-1].time).getTime())/3600000;
+  if(ageH>3)setStatus("ATENÇÃO · o último quadro deste radar é de "+pretty(frames[frames.length-1].time)+" (há "+Math.round(ageH)+" h). O radar está sem dados recentes no catálogo INPE/BDC.");
+  else setStatus("AO VIVO · "+frames.length+" quadros · CAPPI 3 km · consulta a cada 2 min · use INICIAR LOOP para animar.");
   pollTimer=setInterval(poll,POLL_MS);
  }
  async function poll(){
@@ -9550,6 +9675,214 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    return result;
   };
  }
+})();
+</script>
+<div id="cgSplit" role="dialog" aria-modal="true" aria-label="Dividir tela">
+ <div class="cg-split-bar">
+  <strong>◫ DIVIDIR TELA</strong>
+  <span class="cg-split-hint">Escolha um produto diferente em cada lado.</span>
+  <label><input id="cgSplitSync" type="checkbox" checked/> SINCRONIZAR MAPAS</label>
+  <button id="cgSplitOrient" type="button" onclick="cgSplitOrient()">⇄ LADO A LADO</button>
+  <button class="cg-split-close" type="button" onclick="cgSplitToggle(false)">✕ FECHAR</button>
+ </div>
+ <div class="cg-split-body"></div>
+</div>
+<script id="cg-split-script">
+(function(){
+"use strict";
+var q=new URLSearchParams(location.search);
+var PANE=q.get("cgpane");
+function $(id){return document.getElementById(id);}
+
+/* ================= TELA PRINCIPAL ================= */
+function initParent(){
+ var root=$("cgSplit");if(!root)return;
+ var body=root.querySelector(".cg-split-body");
+ var isOpen=false,frames=[null,null],orient=null,syncOn=true;
+
+ function applyOrient(){
+  var stack=orient===null?window.innerWidth<900:orient==="stack";
+  root.classList.toggle("stack",stack);
+  var b=$("cgSplitOrient");if(b)b.textContent=stack?"⇅ EMPILHADO":"⇄ LADO A LADO";
+ }
+ function mainProduct(){try{return currentProduct||"maxcappi";}catch(_){return "maxcappi";}}
+ function paneUrl(which,product){
+  var base=location.href.split("#")[0].split("?")[0];
+  var c={lat:-14.2,lng:-51.9},z=4;
+  try{c=map.getCenter();z=map.getZoom();}catch(_){}
+  return base+"?cgpane="+which+"&product="+encodeURIComponent(product)+"&lat="+c.lat.toFixed(5)+"&lng="+c.lng.toFixed(5)+"&z="+z;
+ }
+ function build(){
+  body.innerHTML="";
+  var a=mainProduct(),b=(a==="infrared")?"maxcappi":"infrared";
+  [["A",a],["B",b]].forEach(function(item,i){
+   var f=document.createElement("iframe");
+   f.title="Tela "+item[0];f.setAttribute("allow","geolocation");
+   f.src=paneUrl(item[0],item[1]);
+   body.appendChild(f);frames[i]=f;
+  });
+ }
+ window.cgSplitToggle=function(force){
+  var want=(typeof force==="boolean")?force:!isOpen;
+  if(want===isOpen)return;
+  if(want){
+   if(!/^(https?|file):$/.test(location.protocol)){alert("Para dividir a tela, abra o index.html pelo endereço do site (http/https) ou direto do arquivo.");return;}
+   try{pauseLoop();}catch(_){}
+   try{if(window.cemadenDeactivate&&mainProduct().indexOf("cemaden_")===0){/* mantém o produto, só pausa o loop abaixo */}}catch(_){}
+   applyOrient();build();
+   root.classList.add("open");document.body.classList.add("cg-split-open");
+   isOpen=true;
+  }else{
+   root.classList.remove("open");document.body.classList.remove("cg-split-open");
+   body.innerHTML="";frames=[null,null];isOpen=false;
+   setTimeout(function(){try{map.invalidateSize();}catch(_){}} ,60);
+  }
+ };
+ window.cgSplitOrient=function(){
+  var stack=root.classList.contains("stack");
+  orient=stack?"side":"stack";applyOrient();
+ };
+ var chk=$("cgSplitSync");
+ if(chk)chk.addEventListener("change",function(){
+  syncOn=chk.checked;
+  frames.forEach(function(f){if(f&&f.contentWindow)f.contentWindow.postMessage({cgsplit:"sync",on:syncOn},"*");});
+ });
+ window.addEventListener("message",function(e){
+  var d=e.data;
+  if(!d||d.cgsplit!=="move"||!isOpen||!syncOn)return;
+  var idx=-1;frames.forEach(function(f,i){if(f&&f.contentWindow===e.source)idx=i;});
+  if(idx<0)return;
+  var other=frames[1-idx];
+  if(other&&other.contentWindow)other.contentWindow.postMessage({cgsplit:"view",lat:d.lat,lng:d.lng,z:d.z},"*");
+ });
+ window.addEventListener("keydown",function(e){if(e.key==="Escape"&&isOpen)window.cgSplitToggle(false);});
+ window.addEventListener("resize",function(){if(isOpen)applyOrient();});
+}
+
+/* ================= PAINEL (dentro do iframe) ================= */
+function initPane(){
+ var lat=parseFloat(q.get("lat")),lng=parseFloat(q.get("lng")),zoom=parseFloat(q.get("z"));
+ var start=q.get("product")||"maxcappi";
+ var cur=start,syncOn=true,remoteApplying=false,ready=false,raf=0;
+
+ // Dentro do painel não faz sentido pedir localização nem abrir o login ao vivo.
+ window.requestLocation=function(){};
+ window.cgInitLiveGate=function(){};
+ window.cgToggleLivePanel=function(){};
+
+ function kind(){
+  if(cur.indexOf("cemaden_")===0)return "cemaden";
+  if(cur.indexOf("cptec_")===0)return "cptec";
+  if(cur==="cbers2b_wfi"||cur==="brightness"||cur==="temperature_gfs")return "static";
+  return "redemet";
+ }
+ function txt(id){var el=$(id);return el?(el.textContent||"").trim():"";}
+ function safe(fn){try{return fn();}catch(err){console.warn("[painel]",err);}}
+
+ function buildBar(){
+  var bar=document.createElement("div");bar.id="cgPaneBar";
+  bar.innerHTML='<b class="cg-pane-badge">'+PANE+'</b><select id="cgPaneProduct" aria-label="Produto desta tela"></select>'+
+   '<button type="button" data-a="prev" title="Quadro anterior">‹</button>'+
+   '<button type="button" data-a="play" title="Iniciar ou parar a animação">▶</button>'+
+   '<button type="button" data-a="next" title="Próximo quadro">›</button>'+
+   '<button type="button" data-a="reload" title="Atualizar produto">↻</button>'+
+   '<span id="cgPaneInfo"></span>';
+  document.body.insertBefore(bar,document.body.firstChild);
+
+  var sel=$("cgPaneProduct"),groups={},order=[];
+  function add(group,value,label){
+   if(!groups[group]){groups[group]=[];order.push(group);}
+   if(groups[group].some(function(o){return o.value===value;}))return;
+   groups[group].push({value:value,label:label});
+  }
+  document.querySelectorAll(".product[data-product]").forEach(function(el){
+   var det=el.closest("details.pg"),nameEl=det&&det.querySelector(".pg-name");
+   var strong=el.querySelector("strong");
+   add(nameEl?nameEl.textContent.trim():"NOWCASTING",el.dataset.product,strong?strong.textContent.trim():el.dataset.product);
+  });
+  var cem=$("cemadenPicker");
+  if(cem)Array.prototype.forEach.call(cem.options,function(o){if(o.value)add("RADARES CEMADEN",o.value,"CEMADEN · "+o.textContent.trim());});
+  order.forEach(function(g){
+   var og=document.createElement("optgroup");og.label=g;
+   groups[g].forEach(function(o){var op=document.createElement("option");op.value=o.value;op.textContent=o.label;og.appendChild(op);});
+   sel.appendChild(og);
+  });
+  sel.value=cur;
+  sel.addEventListener("change",function(){cur=sel.value;safe(function(){selectProduct(cur);});refreshBar();});
+
+  bar.addEventListener("click",function(e){
+   var btn=e.target.closest("button[data-a]");if(!btn)return;
+   var a=btn.dataset.a,k=kind();
+   if(a==="reload"){safe(function(){selectProduct(cur);});return;}
+   if(a==="prev"||a==="next"){
+    var d=a==="prev"?-1:1;
+    if(k==="cemaden")safe(function(){cemadenStep(d);});
+    else if(k==="cptec")safe(function(){cptecStep(d);});
+    else if(k==="redemet")safe(function(){d<0?previousFrame():nextFrame();});
+    return;
+   }
+   if(a==="play"){
+    if(k==="cemaden")safe(function(){cemadenToggleLoop();});
+    else if(k==="cptec")safe(function(){cptecToggleLoop();});
+    else if(k==="redemet")safe(function(){if(loopActive)pauseLoop();else startLoop();});
+    setTimeout(refreshBar,80);
+   }
+  });
+  setInterval(refreshBar,700);refreshBar();
+ }
+ function refreshBar(){
+  var k=kind(),bar=$("cgPaneBar");if(!bar)return;
+  var info="",playing=false;
+  if(k==="cemaden"){info=txt("cemadenRadarStationLabel")+" · "+txt("cemadenRadarFrameLabel");playing=txt("cemadenRadarPlay")==="PARAR LOOP";}
+  else if(k==="cptec"){info=txt("cptecRadarStationLabel")+" · "+txt("cptecRadarFrameLabel");playing=txt("cptecRadarPlay")==="PARAR LOOP";}
+  else if(k==="redemet"){info=txt("frameDate")+" · "+txt("frameNumber");try{playing=!!loopActive;}catch(_){}}
+  else{info=txt("subtitle");}
+  var span=$("cgPaneInfo");if(span)span.textContent=info;
+  bar.querySelectorAll("button[data-a]").forEach(function(b){
+   var a=b.dataset.a;
+   if(a==="play"){b.textContent=playing?"Ⅱ":"▶";b.disabled=(k==="static");}
+   else if(a==="prev"||a==="next"){b.disabled=(k==="static");}
+  });
+ }
+ function hookSync(){
+  function post(){
+   raf=0;
+   if(!ready||!syncOn)return;
+   var c=map.getCenter();
+   try{parent.postMessage({cgsplit:"move",lat:c.lat,lng:c.lng,z:map.getZoom()},"*");}catch(_){}
+  }
+  function sched(){if(remoteApplying||raf)return;raf=requestAnimationFrame(post);}
+  map.on("move",sched);map.on("zoomend",sched);map.on("moveend",sched);
+  window.addEventListener("message",function(e){
+   var d=e.data;if(!d||!d.cgsplit)return;
+   if(d.cgsplit==="view"){
+    if(!syncOn)return;
+    remoteApplying=true;
+    try{map.setView([d.lat,d.lng],d.z,{animate:false});}catch(_){}
+    remoteApplying=false;
+   }else if(d.cgsplit==="sync"){
+    syncOn=!!d.on;
+    if(syncOn&&PANE==="A")sched();
+   }
+  });
+ }
+ function boot(){
+  safe(function(){enterCloudgod();});
+  var s=$("startupScreen");if(s)s.hidden=true;
+  buildBar();
+  safe(function(){if(isFinite(lat)&&isFinite(lng)&&isFinite(zoom))map.setView([lat,lng],zoom,{animate:false});});
+  hookSync();
+  setTimeout(function(){
+   safe(function(){map.invalidateSize();});
+   if(start!=="maxcappi")safe(function(){selectProduct(start);});
+   refreshBar();
+  },500);
+  setTimeout(function(){ready=true;},2800);
+ }
+ if(document.readyState==="complete")boot();else window.addEventListener("load",boot);
+}
+
+if(PANE)initPane();else initParent();
 })();
 </script>
 </body>
