@@ -1453,8 +1453,12 @@ button{letter-spacing:.2px}
 </section><section class="panel cg-search-item" data-search-item="1">
 <div class="panel-title">
 <h3>PRODUTOS METEOROLÓGICOS</h3>
-<span>REDEMET · CPTEC/INPE</span>
+<span>REDEMET · CPTEC · CEMADEN</span>
 </div>
+<div class="pg-list" id="productGroups">
+<details class="pg has-active" data-group="redemet" open>
+<summary><span class="pg-ico">⌁</span><span class="pg-name">RADARES REDEMET</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
 <div class="product active" data-product="maxcappi" onclick="selectProduct('maxcappi')">
 <div><strong>MAXCAPPI</strong><small>Reflectividade máxima</small></div><div class="dot"></div>
 </div>
@@ -1464,48 +1468,84 @@ button{letter-spacing:.2px}
 <div class="product" data-product="05km" onclick="selectProduct('05km')">
 <div><strong>CAPPI 5 KM</strong><small>5.500 metros</small></div><div class="dot"></div>
 </div>
+</div>
+</details>
+<details class="pg" data-group="cptec">
+<summary><span class="pg-ico">◉</span><span class="pg-name">RADARES CPTEC/INPE</span><span class="pg-count">2</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
+<div class="product" data-product="cptec_macae" onclick="selectProduct('cptec_macae')">
+<div><strong>CAPPI 3 KM · INEA MACAÉ</strong><small>Radar regional · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_ararangua" onclick="selectProduct('cptec_ararangua')">
+<div><strong>CAPPI 3 KM · SDCSC ARARANGUÁ</strong><small>Radar regional · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
+</div>
+<div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cptecRadarProduct">
+<h4>CAMADA RADAR · CPTEC/INPE</h4>
+<p>Reflectividade CAPPI 3 km sobre o mapa ativo. A imagem é exibida na resolução original entregue pelo CPTEC; o TURBO acelera a renderização, sem fabricar pixels meteorológicos. A camada acompanha o mapa-base OpenStreetMap ou Esri.</p>
+<div class="cptec-radar-meta">
+<span id="cptecRadarStationLabel">INEA · Macaé</span>
+<strong id="cptecRadarFrameLabel">— / —</strong>
+</div>
+<input class="cptec-radar-timeline" id="cptecRadarTimeline" max="0" min="0" oninput="cptecGoToFrame(Number(this.value))" step="1" type="range" value="0"/>
+<div class="cptec-radar-controls">
+<button class="secondary" onclick="cptecStep(-1)" type="button">ANTERIOR</button>
+<button class="primary" id="cptecRadarPlay" onclick="cptecToggleLoop()" type="button">INICIAR LOOP</button>
+<button class="secondary" onclick="cptecStep(1)" type="button">PRÓXIMO</button>
+<button class="secondary" onclick="cptecRefresh()" type="button">ATUALIZAR</button>
+</div>
+<div aria-live="polite" class="cptec-radar-legend" id="cptecRadarLegend">
+<div class="cptec-radar-legend-title">LEGENDA DE REFLECTIVIDADE · dBZ</div>
+<div class="cptec-radar-legend-content" id="cptecRadarLegendContent">A legenda oficial será carregada junto com o radar.</div>
+</div>
+<div class="cptec-radar-status" id="cptecRadarStatus">Selecione um dos produtos CAPPI 3 km.</div>
+</div>
+</div>
+</details>
+<details class="pg" data-group="cemaden">
+<summary><span class="pg-ico">◈</span><span class="pg-name">RADARES CEMADEN</span><span class="pg-count">5</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
+<div class="cem-picker">
+<label for="cemadenPicker">SELECIONE O RADAR</label>
+<select id="cemadenPicker" aria-label="Selecionar radar CEMADEN" onchange="if(this.value)selectProduct(this.value)">
+<option value="">Escolha um radar CEMADEN…</option>
+<optgroup label="Nordeste">
+<option value="cemaden_natal">Natal · RN</option>
+<option value="cemaden_petrolina">Petrolina · PE</option>
+<option value="cemaden_salvador">Salvador · BA</option>
+</optgroup>
+<optgroup label="Sudeste">
+<option value="cemaden_santatereza">Santa Tereza · ES</option>
+<option value="cemaden_saofrancisco">São Francisco · MG</option>
+</optgroup>
+</select>
+<small class="cem-hint" id="cemadenPickerHint">CAPPI 3 km · INPE/BDC · 5 radares disponíveis</small>
+</div>
+<div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cemadenRadarProduct">
+<h4>CAMADA RADAR · CEMADEN</h4>
+<p>Reflectividade CAPPI 3 km dos radares do CEMADEN, lida do catálogo STAC do INPE/BDC (coleção br-weather-radar-cappi-1, licença CC BY 4.0). A imagem é a miniatura georreferenciada publicada pelo INPE; sem eco, ela fica transparente. As cores são as do INPE e não há legenda dBZ na miniatura.</p>
+<div class="cptec-radar-meta">
+<span id="cemadenRadarStationLabel">CEMADEN</span>
+<strong id="cemadenRadarFrameLabel">— / —</strong>
+</div>
+<input class="cptec-radar-timeline" id="cemadenRadarTimeline" max="0" min="0" oninput="cemadenGoToFrame(Number(this.value))" step="1" type="range" value="0"/>
+<div class="cptec-radar-controls">
+<button class="secondary" onclick="cemadenStep(-1)" type="button">ANTERIOR</button>
+<button class="primary" id="cemadenRadarPlay" onclick="cemadenToggleLoop()" type="button">INICIAR LOOP</button>
+<button class="secondary" onclick="cemadenStep(1)" type="button">PRÓXIMO</button>
+<button class="secondary" onclick="cemadenRefresh()" type="button">ATUALIZAR</button>
+</div>
+<div class="cptec-radar-status" id="cemadenRadarStatus">Selecione um radar CEMADEN.</div>
+</div>
+</div>
+</details>
+<details class="pg" data-group="satelite">
+<summary><span class="pg-ico">◎</span><span class="pg-name">SATÉLITE</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
 <div class="product" data-product="infrared" onclick="selectProduct('infrared')">
 <div><strong>INFRAVERMELHO REALÇADO</strong><small>Satélite · imagem infravermelha da América do Sul</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="brightness" onclick="selectProduct('brightness')">
 <div><strong>TEMPERATURA DE BRILHO (BT)</strong><small>GOES-19 ABI C13 · referência Color Enhanced · 10,3 µm</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="temperature_gfs" onclick="selectProduct('temperature_gfs')">
-<div><strong>TEMPERATURE GLOBAL · ECMWF 0,25° / NOAA GFS 0,25°</strong><small>Temperatura do ar a 2 m · previsão global · °C · fontes oficiais</small></div><div class="dot"></div>
-</div><div class="product" data-product="cptec_macae" onclick="selectProduct('cptec_macae')">
-<div><strong>CAPPI 3 KM · INEA MACAÉ</strong><small>Radar regional · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
-</div><div class="product" data-product="cptec_ararangua" onclick="selectProduct('cptec_ararangua')">
-<div><strong>CAPPI 3 KM · SDCSC ARARANGUÁ</strong><small>Radar regional · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cemaden_saofrancisco" onclick="selectProduct('cemaden_saofrancisco')">
-<div><strong>CAPPI 3 KM · CEMADEN SÃO FRANCISCO</strong><small>Radar CEMADEN · INPE/BDC · Minas Gerais</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cemaden_natal" onclick="selectProduct('cemaden_natal')">
-<div><strong>CAPPI 3 KM · CEMADEN NATAL</strong><small>Radar CEMADEN · INPE/BDC · Rio Grande do Norte</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cemaden_petrolina" onclick="selectProduct('cemaden_petrolina')">
-<div><strong>CAPPI 3 KM · CEMADEN PETROLINA</strong><small>Radar CEMADEN · INPE/BDC · Pernambuco</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cemaden_salvador" onclick="selectProduct('cemaden_salvador')">
-<div><strong>CAPPI 3 KM · CEMADEN SALVADOR</strong><small>Radar CEMADEN · INPE/BDC · Bahia</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cemaden_santatereza" onclick="selectProduct('cemaden_santatereza')">
-<div><strong>CAPPI 3 KM · CEMADEN SANTA TEREZA</strong><small>Radar CEMADEN · INPE/BDC · Espírito Santo</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cbers2b_wfi" onclick="selectProduct('cbers2b_wfi')">
-<div><strong>CBERS-4 WFI · NÍVEL 2 DN</strong><small>Imagem óptica 64 m · vermelho e infravermelho próximo · INPE/BDC</small></div><div class="dot"></div>
-</div>
-<div class="cbers-wfi-panel" id="cbersWfiPanel" hidden>
-<h4>LARGURA ESPECTRAL DAS BANDAS (FWHM)</h4>
-<table class="cbers-wfi-table">
-<tr><td><strong>Banda 3 · vermelho</strong></td><td>centro 0,66 µm</td><td>largura 0,06 µm</td></tr>
-<tr><td><strong>Banda 4 · infravermelho próximo</strong></td><td>centro 0,83 µm</td><td>largura 0,12 µm</td></tr>
-</table>
-<div class="bt-note">Nível 2 DN: correção radiométrica e geométrica com efemérides e atitude do satélite. Cenas de de 2026 até hoje. Licença CC BY 4.0.</div>
-<h4 style="margin-top:12px">CENAS NA ÁREA DO MAPA</h4>
-<div id="cbersWfiList"></div>
-<button type="button" class="secondary" style="width:100%;margin-top:4px" onclick="cbersWfiRefresh()">ATUALIZAR CENAS DA ÁREA</button>
-<div class="stsc-status" id="cbersWfiStatus">Selecione o produto para consultar as cenas.</div>
 </div>
 <div aria-label="Tabela de cores de referência da temperatura de brilho" class="bt-legend" id="btColorLegend">
 <h4>LEGENDA BT · COLOR ENHANCED</h4>
@@ -1525,6 +1565,29 @@ button{letter-spacing:.2px}
 </table>
 <div class="bt-note">Escala ilustrativa de referência para o realce Color Enhanced. Os intervalos e cores precisam corresponder à tabela de cores aplicada ao raster BT; a legenda, sozinha, não calibra nem altera os pixels.</div>
 </div>
+<div class="product" data-product="cbers2b_wfi" onclick="selectProduct('cbers2b_wfi')">
+<div><strong>CBERS-4 WFI · NÍVEL 2 DN</strong><small>Imagem óptica 64 m · vermelho e infravermelho próximo · INPE/BDC</small></div><div class="dot"></div>
+</div>
+<div class="cbers-wfi-panel" id="cbersWfiPanel" hidden>
+<h4>LARGURA ESPECTRAL DAS BANDAS (FWHM)</h4>
+<table class="cbers-wfi-table">
+<tr><td><strong>Banda 3 · vermelho</strong></td><td>centro 0,66 µm</td><td>largura 0,06 µm</td></tr>
+<tr><td><strong>Banda 4 · infravermelho próximo</strong></td><td>centro 0,83 µm</td><td>largura 0,12 µm</td></tr>
+</table>
+<div class="bt-note">Nível 2 DN: correção radiométrica e geométrica com efemérides e atitude do satélite. Cenas de de 2026 até hoje. Licença CC BY 4.0.</div>
+<h4 style="margin-top:12px">CENAS NA ÁREA DO MAPA</h4>
+<div id="cbersWfiList"></div>
+<button type="button" class="secondary" style="width:100%;margin-top:4px" onclick="cbersWfiRefresh()">ATUALIZAR CENAS DA ÁREA</button>
+<div class="stsc-status" id="cbersWfiStatus">Selecione o produto para consultar as cenas.</div>
+</div>
+</div>
+</details>
+<details class="pg" data-group="modelos">
+<summary><span class="pg-ico">▦</span><span class="pg-name">MODELOS GLOBAIS</span><span class="pg-count">1</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
+<div class="product" data-product="temperature_gfs" onclick="selectProduct('temperature_gfs')">
+<div><strong>TEMPERATURE GLOBAL · ECMWF 0,25° / NOAA GFS 0,25°</strong><small>Temperatura do ar a 2 m · previsão global · °C · fontes oficiais</small></div><div class="dot"></div>
+</div>
 <div id="gfsTemperaturePanel" class="bt-legend" style="display:none;margin:10px 0 12px">
  <h4>TEMPERATURA GLOBAL · 2 M · 0,25°</h4>
  <select id="gfsTempModel" onchange="loadGlobalGFSTemperature(true)" style="width:100%;margin:6px 0;padding:8px;border-radius:8px;background:#0c1b30;color:#e8f2ff;border:1px solid #284566;font-size:12px"><option value="ecmwf">ECMWF IFS HRES · 0,25° (direto no navegador)</option><option value="gfs">NOAA GFS · 0,25° (GRIB2 oficial)</option></select>
@@ -1532,6 +1595,9 @@ button{letter-spacing:.2px}
  <div id="gfsTemperatureStatus" style="font-size:10px;line-height:1.5;color:#9db2c9">Camada desligada. Ative para consultar o modelo escolhido.</div>
  <button type="button" class="primary instability-refresh" id="gfsTemperatureRefresh" onclick="loadGlobalGFSTemperature()">ATUALIZAR TEMPERATURA GLOBAL</button>
  <small style="display:block;margin-top:6px;color:#91a5ba">Temperatura do ar a 2 m · ECMWF IFS HRES ou NOAA GFS, ambos 0,25° globais · raster de previsão decodificado do GRIB2 original. Sem Open-Meteo. Não é observação de superfície.</small>
+</div>
+</div>
+</details>
 </div>
 <div class="info" style="margin:10px 0 12px">Exibindo imagens de todos os radares disponíveis. O ícone 📡 indica a localização de cada estação de radar.</div>
 <label>OPACIDADE DA IMAGEM</label>
@@ -1573,42 +1639,7 @@ button{letter-spacing:.2px}
 </div>
 <button class="primary" onclick="refreshRadar()" style="width:100%;margin-top:12px">ATUALIZAR REFLECTIVIDADE</button>
 <div id="message">Preparando radar...</div>
-<div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cptecRadarProduct">
-<h4>CAMADA RADAR · CPTEC/INPE</h4>
-<p>Reflectividade CAPPI 3 km sobre o mapa ativo. A imagem é exibida na resolução original entregue pelo CPTEC; o TURBO acelera a renderização, sem fabricar pixels meteorológicos. A camada acompanha o mapa-base OpenStreetMap ou Esri.</p>
-<div class="cptec-radar-meta">
-<span id="cptecRadarStationLabel">INEA · Macaé</span>
-<strong id="cptecRadarFrameLabel">— / —</strong>
-</div>
-<input class="cptec-radar-timeline" id="cptecRadarTimeline" max="0" min="0" oninput="cptecGoToFrame(Number(this.value))" step="1" type="range" value="0"/>
-<div class="cptec-radar-controls">
-<button class="secondary" onclick="cptecStep(-1)" type="button">ANTERIOR</button>
-<button class="primary" id="cptecRadarPlay" onclick="cptecToggleLoop()" type="button">INICIAR LOOP</button>
-<button class="secondary" onclick="cptecStep(1)" type="button">PRÓXIMO</button>
-<button class="secondary" onclick="cptecRefresh()" type="button">ATUALIZAR</button>
-</div>
-<div aria-live="polite" class="cptec-radar-legend" id="cptecRadarLegend">
-<div class="cptec-radar-legend-title">LEGENDA DE REFLECTIVIDADE · dBZ</div>
-<div class="cptec-radar-legend-content" id="cptecRadarLegendContent">A legenda oficial será carregada junto com o radar.</div>
-</div>
-<div class="cptec-radar-status" id="cptecRadarStatus">Selecione um dos produtos CAPPI 3 km.</div>
-</div>
-<div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cemadenRadarProduct">
-<h4>CAMADA RADAR · CEMADEN</h4>
-<p>Reflectividade CAPPI 3 km dos radares do CEMADEN, lida do catálogo STAC do INPE/BDC (coleção br-weather-radar-cappi-1, licença CC BY 4.0). A imagem é a miniatura georreferenciada publicada pelo INPE; sem eco, ela fica transparente. As cores são as do INPE e não há legenda dBZ na miniatura.</p>
-<div class="cptec-radar-meta">
-<span id="cemadenRadarStationLabel">CEMADEN</span>
-<strong id="cemadenRadarFrameLabel">— / —</strong>
-</div>
-<input class="cptec-radar-timeline" id="cemadenRadarTimeline" max="0" min="0" oninput="cemadenGoToFrame(Number(this.value))" step="1" type="range" value="0"/>
-<div class="cptec-radar-controls">
-<button class="secondary" onclick="cemadenStep(-1)" type="button">ANTERIOR</button>
-<button class="primary" id="cemadenRadarPlay" onclick="cemadenToggleLoop()" type="button">INICIAR LOOP</button>
-<button class="secondary" onclick="cemadenStep(1)" type="button">PRÓXIMO</button>
-<button class="secondary" onclick="cemadenRefresh()" type="button">ATUALIZAR</button>
-</div>
-<div class="cptec-radar-status" id="cemadenRadarStatus">Selecione um radar CEMADEN.</div>
-</div></section><section class="panel cg-search-item" data-search-item="1">
+</section><section class="panel cg-search-item" data-search-item="1">
 <h3>LEGENDA CLOUDGOD STORM · REFLECTIVIDADE</h3>
 <div class="storm-gradient"></div>
 <div class="storm-scale"><span>Fraca</span><span>Moderada</span><span>Forte</span><span>Severa</span><span>Extrema</span></div>
@@ -9440,6 +9471,86 @@ window.__sctTest={srhSH,evalCell,buildGrid,inPoly,fmtDur,levelFields,catMap};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 
+</script>
+
+<style id="cg-product-groups-style">
+/* PRODUTOS · grupos recolhíveis + seletor CEMADEN */
+.pg-list{display:flex;flex-direction:column;gap:9px;margin-bottom:12px}
+.pg{border:1px solid #2a3544;border-radius:12px;background:#0d131c;overflow:hidden;transition:border-color .18s}
+.pg>summary{display:flex;align-items:center;gap:10px;padding:11px 12px;cursor:pointer;list-style:none;user-select:none;-webkit-user-select:none;font-size:10px;font-weight:bold;letter-spacing:.8px;color:#d3dbe6;transition:background .18s}
+.pg>summary::-webkit-details-marker{display:none}
+.pg>summary:hover{background:#141c27}
+.pg[open]>summary{background:#111923;border-bottom:1px solid #242d3a}
+.pg-ico{width:24px;height:24px;flex:none;display:grid;place-items:center;border-radius:8px;background:#1a2431;color:#dce5f1;font-size:12px}
+.pg-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pg-count{flex:none;font-size:9px;padding:2px 8px;border-radius:20px;background:#1a2431;color:#98a6b7}
+.pg-chev{flex:none;width:7px;height:7px;margin:0 3px 3px 2px;border-right:2px solid #8d9bad;border-bottom:2px solid #8d9bad;transform:rotate(-45deg);transition:transform .2s}
+.pg[open]>summary .pg-chev{transform:rotate(45deg);margin-bottom:5px}
+.pg.has-active{border-color:#52c8ff55}
+.pg.has-active .pg-ico{background:#52c8ff22;color:#52c8ff}
+.pg.has-active .pg-count{background:#52c8ff22;color:#8fdcff}
+.pg-body{padding:10px}
+.pg-body>.product{margin-bottom:7px}
+.pg-body>.product:last-of-type{margin-bottom:0}
+.pg-body>.bt-legend,.pg-body>.cbers-wfi-panel,.pg-body>#gfsTemperaturePanel{margin-top:10px}
+.pg-body>.cptec-radar-card{margin:10px 0 0}
+.cem-picker label{margin:0 0 7px}
+.cem-picker select{cursor:pointer;color-scheme:dark;font-size:12px!important;font-weight:bold;padding:12px 10px!important}
+.cem-picker select.is-active{border-color:#8da2bd!important;box-shadow:inset 3px 0 #52c8ff}
+.cem-picker select option,.cem-picker select optgroup{background:#111923;color:#eaf0f7}
+.cem-hint{display:block;margin-top:8px;font-size:9px;line-height:1.5;color:#98a6b7}
+.cem-hint.on{color:#8fdcff}
+</style>
+<script id="cg-product-groups-script">
+(function(){
+ const root=document.getElementById("productGroups");
+ if(!root)return;
+ const groups=[...root.querySelectorAll("details.pg")];
+ const picker=document.getElementById("cemadenPicker");
+ const hint=document.getElementById("cemadenPickerHint");
+ const HINT_DEFAULT="CAPPI 3 km · INPE/BDC · 5 radares disponíveis";
+ const CEM_NAMES={
+  cemaden_natal:"Natal · Rio Grande do Norte",
+  cemaden_petrolina:"Petrolina · Pernambuco",
+  cemaden_salvador:"Salvador · Bahia",
+  cemaden_santatereza:"Santa Tereza · Espírito Santo",
+  cemaden_saofrancisco:"São Francisco · Minas Gerais"
+ };
+
+ // Só um grupo aberto por vez (painel curto, principalmente no celular).
+ groups.forEach(d=>d.addEventListener("toggle",()=>{
+  if(!d.open)return;
+  groups.forEach(o=>{if(o!==d&&o.open)o.open=false;});
+ }));
+
+ function sync(product){
+  const p=String(product||"");
+  const isCem=p.indexOf("cemaden_")===0;
+  groups.forEach(d=>{
+   const has=isCem?d.dataset.group==="cemaden":!!d.querySelector('.product[data-product="'+p+'"]');
+   d.classList.toggle("has-active",has);
+   if(has&&!d.open)d.open=true;
+  });
+  if(picker){
+   picker.value=isCem&&CEM_NAMES[p]?p:"";
+   picker.classList.toggle("is-active",isCem);
+  }
+  if(hint){
+   hint.textContent=isCem&&CEM_NAMES[p]?"● "+CEM_NAMES[p]+" · CAPPI 3 km":HINT_DEFAULT;
+   hint.classList.toggle("on",isCem);
+  }
+ }
+
+ // Encadeia por cima das interceptações já existentes (CEMADEN, CPTEC, CBERS...).
+ const previous=window.selectProduct;
+ if(typeof previous==="function"){
+  window.selectProduct=function(product){
+   const result=previous.apply(this,arguments);
+   try{sync(product);}catch(_){}
+   return result;
+  };
+ }
+})();
 </script>
 </body>
 </html>
