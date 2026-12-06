@@ -1290,6 +1290,15 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 #cgPaneInfo{flex:2 1 80px;min-width:0;font-size:10px;color:#9fb4cd;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media(max-width:560px){#cgPaneInfo{display:none}}
 </style>
+<style id="cg-daymarks-css">
+/* ===== Marcação dos dias acima da barra do loop ===== */
+.cg-daymarks{position:relative;height:26px;margin:12px 8px 2px;pointer-events:none;user-select:none}
+.cg-daymarks[data-empty="1"]{display:none}
+.cg-daymarks .cg-day{position:absolute;top:0;bottom:0;box-sizing:border-box;border-left:1px solid #5b7da3;border-bottom:3px solid #3b83c9;padding:0 0 3px 4px;font:700 10px/1.3 Arial,sans-serif;letter-spacing:.4px;color:#8fa9c2;white-space:nowrap;overflow:hidden}
+.cg-daymarks .cg-day:nth-child(even){border-bottom-color:#27507d}
+.cg-daymarks .cg-day.on{color:#fff;border-bottom-color:#e52f49}
+.cg-daymarks + input[type=range]{margin-top:0!important}
+</style>
 </head>
 <body>
 <div class="startup-screen" id="startupScreen">
@@ -1453,6 +1462,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <button class="secondary" onclick="nextFrame()">PRÓXIMO ▶</button>
 <button class="danger" onclick="stopLoop()">■ PARAR</button>
 </div>
+<div class="cg-daymarks" data-for="timeline" aria-hidden="true"></div>
 <input class="timeline" id="timeline" max="0" min="0" type="range" value="0"/>
 <div class="timeinfo">
 <span id="frameDate">Aguardando imagens</span>
@@ -1523,6 +1533,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <span id="cptecRadarStationLabel">INEA · Macaé</span>
 <strong id="cptecRadarFrameLabel">— / —</strong>
 </div>
+<div class="cg-daymarks" data-for="cptecRadarTimeline" aria-hidden="true"></div>
 <input class="cptec-radar-timeline" id="cptecRadarTimeline" max="0" min="0" oninput="cptecGoToFrame(Number(this.value))" step="1" type="range" value="0"/>
 <div class="cptec-radar-controls">
 <button class="secondary" onclick="cptecStep(-1)" type="button">ANTERIOR</button>
@@ -1564,6 +1575,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <span id="cemadenRadarStationLabel">CEMADEN</span>
 <strong id="cemadenRadarFrameLabel">— / —</strong>
 </div>
+<div class="cg-daymarks" data-for="cemadenRadarTimeline" aria-hidden="true"></div>
 <input class="cptec-radar-timeline" id="cemadenRadarTimeline" max="0" min="0" oninput="cemadenGoToFrame(Number(this.value))" step="1" type="range" value="0"/>
 <div class="cptec-radar-controls">
 <button class="secondary" onclick="cemadenStep(-1)" type="button">ANTERIOR</button>
@@ -9033,6 +9045,7 @@ function cgCptecRequestLocation(){
  window.cemadenToggleLoop=toggleLoop;
  window.cemadenRefresh=function(){if(key)load(key);};
  window.cemadenDeactivate=deactivate;
+ window.cemadenFrameTimes=function(){return frames.map(f=>f.time);};
 
  // Intercepta selectProduct sem alterar a função original.
  const original=window.selectProduct;
@@ -9883,6 +9896,66 @@ function initPane(){
 }
 
 if(PANE)initPane();else initParent();
+})();
+</script>
+<script id="cg-daymarks-script">
+(function(){
+"use strict";
+function toMs(t){
+ var str=String(t==null?"":t).trim(),m;
+ if((m=/^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})$/.exec(str)))return Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]);
+ var ms=Date.parse(str.replace(" ","T")+(/[zZ]|[+-]\d\d:?\d\d$/.test(str)?"":"Z"));
+ if(isFinite(ms))return ms;
+ m=str.match(/(\d{4})\D?(\d{2})\D?(\d{2})\D*(\d{2})\D?(\d{2})/);
+ return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]):NaN;
+}
+function pad(n){return String(n).padStart(2,"0");}
+/* Agrupa quadros consecutivos do mesmo dia (UTC): [{start,end,label,title}] */
+function segments(times){
+ var out=[],last=null;
+ times.forEach(function(t,i){
+  var ms=toMs(t);if(!isFinite(ms))return;
+  var d=new Date(ms),key=Math.floor(ms/86400000);
+  if(!last||last.key!==key){
+   last={key:key,start:i,end:i,label:pad(d.getUTCDate())+"D",title:pad(d.getUTCDate())+"/"+pad(d.getUTCMonth()+1)+"/"+d.getUTCFullYear()+" (UTC)"};
+   out.push(last);
+  }else last.end=i;
+ });
+ return out;
+}
+window.cgDaySegments=segments;
+var SOURCES=[
+ {id:"timeline",times:function(){try{return getLoopFrameIndexes().map(function(i){return frames[i].time;});}catch(_){return [];}}},
+ {id:"cptecRadarTimeline",times:function(){try{return cptecRadarFrames.slice();}catch(_){return [];}}},
+ {id:"cemadenRadarTimeline",times:function(){try{return window.cemadenFrameTimes?window.cemadenFrameTimes():[];}catch(_){return [];}}}
+];
+var sigs={};
+function draw(src){
+ var box=document.querySelector('.cg-daymarks[data-for="'+src.id+'"]'),slider=document.getElementById(src.id);
+ if(!box||!slider)return;
+ var times=src.times(),n=times.length;
+ var sig=n+"|"+(n?times[0]+"|"+times[n-1]:"");
+ if(sigs[src.id]!==sig){
+  sigs[src.id]=sig;
+  var segs=segments(times);
+  box.innerHTML="";
+  box.setAttribute("data-empty",segs.length?"0":"1");
+  segs.forEach(function(sg,k){
+   var next=segs[k+1];
+   var pos=function(i){return n>1?i/(n-1)*100:0;};
+   var left=k===0?0:pos(sg.start),right=next?pos(next.start):100;
+   var el=document.createElement("div");
+   el.className="cg-day";el.title=sg.title;el.textContent=sg.label;
+   el._s=sg.start;el._e=sg.end;
+   el.style.left=left+"%";el.style.width=Math.max(right-left,n>1?0.5:100)+"%";
+   box.appendChild(el);
+  });
+ }
+ var v=Number(slider.value)||0;
+ Array.prototype.forEach.call(box.children,function(el){el.classList.toggle("on",v>=el._s&&v<=el._e);});
+}
+function tick(){SOURCES.forEach(function(s){try{draw(s);}catch(_){}});}
+setInterval(tick,400);tick();
 })();
 </script>
 </body>
