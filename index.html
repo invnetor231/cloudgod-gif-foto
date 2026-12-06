@@ -1632,7 +1632,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </details>
 <details class="pg" data-group="modelos">
-<summary><span class="pg-ico">▦</span><span class="pg-name">MODELOS GLOBAIS</span><span class="pg-count">1</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">▦</span><span class="pg-name">MODELOS GLOBAIS</span><span class="pg-count">2</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
 <div class="product" data-product="temperature_gfs" onclick="selectProduct('temperature_gfs')">
 <div><strong>TEMPERATURE GLOBAL · ECMWF 0,25° / NOAA GFS 0,25°</strong><small>Temperatura do ar a 2 m · previsão global · °C · fontes oficiais</small></div><div class="dot"></div>
@@ -1644,6 +1644,21 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
  <div id="gfsTemperatureStatus" style="font-size:10px;line-height:1.5;color:#9db2c9">Camada desligada. Ative para consultar o modelo escolhido.</div>
  <button type="button" class="primary instability-refresh" id="gfsTemperatureRefresh" onclick="loadGlobalGFSTemperature()">ATUALIZAR TEMPERATURA GLOBAL</button>
  <small style="display:block;margin-top:6px;color:#91a5ba">Temperatura do ar a 2 m · ECMWF IFS HRES ou NOAA GFS, ambos 0,25° globais · raster de previsão decodificado do GRIB2 original. Sem Open-Meteo. Não é observação de superfície.</small>
+</div>
+<div class="product" data-product="cape_gfs" onclick="selectProduct('cape_gfs')">
+<div><strong>ÍNDICE CAPE · NOAA GFS</strong><small>Energia potencial convectiva disponível · América do Sul · J/kg</small></div><div class="dot"></div>
+</div>
+<div id="capeGfsPanel" class="bt-legend" style="display:none;margin:10px 0 12px">
+ <h4>ÍNDICE CAPE · NOAA GFS</h4>
+ <label for="capeGfsRes" style="display:block;font-size:10px;font-weight:700;margin:8px 0 2px">RESOLUÇÃO ESPACIAL</label>
+ <select id="capeGfsRes" onchange="loadCapeGFS(false)" style="width:100%;margin:2px 0 8px;padding:8px;border-radius:8px;background:#0c1b30;color:#e8f2ff;border:1px solid #284566;font-size:12px"><option value="1p00">Baixa · GFS 1,00° (~110 km) · rápida</option><option value="0p50" selected>Média · GFS 0,50° (~55 km)</option><option value="0p25">Alta · GFS 0,25° (~28 km) · mais pesada</option></select>
+ <label for="capeGfsHour" style="display:block;font-size:10px;font-weight:700;margin:8px 0 2px">HORÁRIO DA PREVISÃO (UTC)</label>
+ <select id="capeGfsHour" onchange="renderCapeGFS()" style="width:100%;margin:2px 0 8px;padding:8px;border-radius:8px;background:#0c1b30;color:#e8f2ff;border:1px solid #284566;font-size:12px"><option value="">Aguardando dados do GFS…</option></select>
+ <div style="display:flex;gap:5px;align-items:center;font-size:10px;color:#d9e8f6;margin:8px 0 2px"><span>0</span><span style="flex:1;min-width:120px;height:9px;border-radius:5px;background:linear-gradient(90deg,rgba(100,170,235,.35),#42c4c4,#46c86e,#f5e146,#f5a028,#eb6423,#dc2d2d,#aa1432,#be28a0,#783cbe)"></span><span>5000+ J/kg</span></div>
+ <div style="display:flex;justify-content:space-between;font-size:9px;color:#9db2c9;margin:0 0 8px"><span>0</span><span>500</span><span>1000</span><span>2000</span><span>3000</span><span>4000</span><span>5000</span></div>
+ <div id="capeGfsStatus" style="font-size:10px;line-height:1.5;color:#9db2c9">Camada desligada. Ative para consultar o NOAA GFS.</div>
+ <button type="button" class="primary instability-refresh" id="capeGfsRefresh" onclick="loadCapeGFS(true)">ATUALIZAR ÍNDICE CAPE</button>
+ <small style="display:block;margin-top:6px;color:#91a5ba">CAPE de superfície (J/kg) lido direto do GRIB2 oficial do NOAA GFS (AWS, Google, Azure ou NOMADS), sem intermediários, para a América do Sul. A RESOLUÇÃO ESPACIAL é a grade nativa do GFS (1,00°, 0,50° ou 0,25°); a suavização do mapa é só interpolação gráfica. Toque no mapa para ver o valor do ponto. Não é observação nem alerta oficial.</small>
 </div>
 </div>
 </details>
@@ -1864,9 +1879,9 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 #sctPanel .sct-cellinfo{margin-top:8px;font-size:11px;line-height:1.5;min-height:16px}
 @media(max-width:420px){#sctPanel .sct-timers{grid-template-columns:1fr}}
 </style>
-<h3>SCT · CHANCE SIGNIFICATIVO DE TORNADO</h3>
-<div class="info">SCT é um produto próprio do Subaru ZX, para a América do Sul inteira. O sistema gera o mapa sozinho (verifica, roda, confirma e cria) a partir de umidade, umidade relativa, CAPE/CINH, SRH e cisalhamento do vento do modelo GFS. Produto experimental só para avisar: não é alerta oficial nem confirmação de tornado.</div>
-<div class="sct-mapwrap"><canvas id="sctCanvas" width="576" height="828" aria-label="Mapa do SCT Subaru ZX"></canvas></div>
+<h3>STP · CHANCE SIGNIFICATIVO DE TORNADO</h3>
+<div class="info">STP é um produto próprio do Subaru ZX, para a América do Sul inteira. O sistema gera o mapa sozinho (verifica, roda, confirma e cria) a partir de umidade, umidade relativa, CAPE/CINH, SRH e cisalhamento do vento do modelo GFS. Produto experimental só para avisar: não é alerta oficial nem confirmação de tornado.</div>
+<div class="sct-mapwrap"><canvas id="sctCanvas" width="576" height="828" aria-label="Mapa do STP Subaru ZX"></canvas></div>
 <div class="sct-cellinfo" id="sctCellInfo">Toque no mapa para ver os valores do ponto.</div>
 <div class="sct-legend">
 <span><em>🟩</em>Chuva fraca/moderada</span>
@@ -1876,8 +1891,8 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <span><em>🟪</em>Tornado</span>
 </div>
 <div class="sct-timers">
-<div><small>VALIDADE DO SCT DO SUBARU</small><b id="sctValidity">—</b></div>
-<div><small>GERAR NOVA PREVISÃO DE SCT</small><b id="sctNext">—</b></div>
+<div><small>VALIDADE DO STP DO SUBARU</small><b id="sctValidity">—</b></div>
+<div><small>GERAR NOVA PREVISÃO DE STP</small><b id="sctNext">—</b></div>
 </div>
 <div class="sct-auto">RENOVAR PREVISÃO AUTOMÁTICA · ATIVA</div>
 <label class="sct-lb" for="sctRes">RESOLUÇÃO ESPACIAL</label>
@@ -1892,7 +1907,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <option value="0">0–24 h</option><option value="1">24–48 h</option><option value="2">48–72 h</option>
 <option value="3">72–96 h</option><option value="4">96–120 h</option><option value="5">120–126 h</option>
 </select>
-<button class="primary" id="sctGenerate" type="button" style="width:100%;margin-top:12px">GERAR NOVA PREVISÃO DE SCT</button>
+<button class="primary" id="sctGenerate" type="button" style="width:100%;margin-top:12px">GERAR NOVA PREVISÃO DE STP</button>
 <div class="stsc-status" id="sctStatus">Aguardando a primeira previsão.</div>
 <div class="info" style="margin-top:9px">Critérios do mapa (heurísticos, não validados operacionalmente): 🟩 precipitação ≥ 0,3 mm/h · 🟨 CAPE ≥ 500 J/kg, CINH ≤ 150 e ponto de orvalho ≥ 13 °C · 🟧 CAPE ≥ 1500 e cisalhamento 0–6 km ≥ 15 m/s · 🟥 CAPE ≥ 2000, cisalhamento ≥ 18 m/s e SRH 0–3 km ≥ 150 m²/s² · 🟪 CAPE ≥ 1500, CINH ≤ 75, cisalhamento ≥ 18 m/s, SRH 0–3 km ≥ 250 m²/s², cisalhamento 0–1 km ≥ 10 m/s e base da nuvem ≤ 1200 m. A SRH é estimada pelos ventos de 10 m, 925, 850 e 700 hPa (movimento de tempestade de Bunkers, hemisfério sul). O campo é um fluido interpolado entre pontos do GFS espaçados pela resolução espacial escolhida: a suavização é gráfica e não mostra detalhes menores que o espaçamento da grade.</div>
 </section>
@@ -2331,6 +2346,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button id="menu-infrared" onclick="selectProduct('infrared');closeEconomyMenu()">SATÉLITE INFRAVERMELHO REALÇADO</button>
 <button id="menu-brightness" onclick="selectProduct('brightness');closeEconomyMenu()">TEMPERATURA DE BRILHO · GOES-19</button>
 <button id="menu-temperature_gfs" onclick="selectProduct('temperature_gfs');closeEconomyMenu()">TEMPERATURE GLOBAL · ECMWF / NOAA GFS 0,25°</button>
+<button id="menu-cape_gfs" onclick="selectProduct('cape_gfs');closeEconomyMenu()">ÍNDICE CAPE · NOAA GFS</button>
 <button id="menu-stsc" onclick="toggleSTSC();closeEconomyMenu()">ATIVAR / DESATIVAR TSC</button>
 <hr style="border:0;border-top:1px solid #e7edf5;margin:10px 0"/>
 <button class="secondary" onclick="toggleEconomy()">SAIR DO MODO ECONOMIA</button>
@@ -4176,6 +4192,45 @@ function aecDecode(u8,nOut,bps,blockSize,rsi,flags){
 }
 function gribU(v,o,n){let r=0;for(let i=0;i<n;i++)r=r*256+v.getUint8(o+i);return r;}
 function gribS(v,o,n){const raw=gribU(v,o,n),sign=Math.pow(2,n*8-1);return raw>=sign?-(raw-sign):raw;}
+// Empacotamento complexo (templates 5.2 e 5.3, com diferenciação espacial) · usado nos GRIB2 do NOAA GFS
+function gribComplexDecode(u8,v,s5,d0,nPoints,tpl){
+ const nbitsG=u8[s5+19],miss=u8[s5+22],NG=gribU(v,s5+31,4);
+ const refW=u8[s5+35],bitsW=u8[s5+36],refL=gribU(v,s5+37,4),incL=u8[s5+41],lastL=gribU(v,s5+42,4),bitsL=u8[s5+46];
+ const order=tpl===3?u8[s5+47]:0,nb=tpl===3?u8[s5+48]:0;
+ if(order>2)throw new Error("GRIB2: ordem de diferenciação "+order+" não suportada");
+ let pos=d0*8,h1=0,h2=0,minsd=0;
+ if(order>0){
+  let o=d0;
+  h1=gribS(v,o,nb);o+=nb;
+  if(order===2){h2=gribS(v,o,nb);o+=nb;}
+  minsd=gribS(v,o,nb);o+=nb;
+  pos=o*8;
+ }
+ const rd=n=>{let val=0;while(n>0){const avail=8-(pos&7),take=Math.min(avail,n);val=val*Math.pow(2,take)+((u8[pos>>3]>>(avail-take))&((1<<take)-1));pos+=take;n-=take;}return val;};
+ const align=()=>{pos=Math.ceil(pos/8)*8;};
+ if(NG<1)throw new Error("GRIB2: número de grupos inválido");
+ const gref=new Float64Array(NG),gw=new Uint8Array(NG),gl=new Float64Array(NG);
+ for(let g=0;g<NG;g++)gref[g]=rd(nbitsG);align();
+ for(let g=0;g<NG;g++)gw[g]=refW+rd(bitsW);align();
+ for(let g=0;g<NG;g++)gl[g]=refL+rd(bitsL)*incL;gl[NG-1]=lastL;align();
+ const X=new Float64Array(nPoints),allOnesRef=Math.pow(2,nbitsG)-1;
+ let n=0;
+ for(let g=0;g<NG;g++){
+  const w=gw[g],len=gl[g],ref=gref[g];
+  if(n+len>nPoints)throw new Error("GRIB2: grupos excedem o número de pontos");
+  if(w===0){
+   if(miss>0&&ref===allOnesRef)throw new Error("GRIB2: valores ausentes não suportados");
+   for(let k=0;k<len;k++)X[n++]=ref;
+  }else{
+   const mx=Math.pow(2,w)-1;
+   for(let k=0;k<len;k++){const q=rd(w);if(miss>0&&q===mx)throw new Error("GRIB2: valores ausentes não suportados");X[n++]=ref+q;}
+  }
+ }
+ if(n!==nPoints)throw new Error("GRIB2: pontos decodificados ("+n+") ≠ esperado ("+nPoints+")");
+ if(order===1){X[0]=h1;for(let i=1;i<n;i++){X[i]+=minsd;X[i]+=X[i-1];}}
+ else if(order===2){X[0]=h1;X[1]=h2;for(let i=2;i<n;i++){X[i]+=minsd;X[i]+=2*X[i-1]-X[i-2];}}
+ return X;
+}
 function parseGrib2Field(buf){
  const v=new DataView(buf),u8=new Uint8Array(buf);
  if(u8.length<24||String.fromCharCode(u8[0],u8[1],u8[2],u8[3])!=="GRIB")throw new Error("Resposta não é GRIB2");
@@ -4206,6 +4261,8 @@ function parseGrib2Field(buf){
  }else if(tpl===0){
   X=new Float64Array(nPoints);let pos=0;
   for(let i=0;i<nPoints;i++){let val=0,need=bps;while(need>0){const avail=8-(pos&7),take=Math.min(avail,need);val=val*Math.pow(2,take)+((data[pos>>3]>>(avail-take))&((1<<take)-1));pos+=take;need-=take;}X[i]=val;}
+ }else if(tpl===2||tpl===3){
+  X=gribComplexDecode(u8,v,s5,s7.start,nPoints,tpl);
  }else throw new Error("Empacotamento GRIB2 template 5."+tpl+" não suportado");
  const scale=Math.pow(2,E),dec=Math.pow(10,-D);
  const vals=new Float32Array(nPoints);
@@ -4364,24 +4421,304 @@ async function loadGlobalGFSTemperature(force){
 
 function deactivateGFSTemperature(){ecmwfTemperatureRequestToken++;ecmwfTemperatureBusy=false;if(ecmwfTemperatureOverlay&&map.hasLayer(ecmwfTemperatureOverlay))map.removeLayer(ecmwfTemperatureOverlay);}
 
+// ============================================
+// ÍNDICE CAPE · NOAA GFS (GRIB2 oficial da NOAA) · América do Sul
+// Baixa só a mensagem CAPE:surface do arquivo GFS (índice .idx + Range), direto da NOAA
+// (AWS / Google / Azure / NOMADS). Sem Open-Meteo. Resolução espacial = grade nativa do GFS.
+// ============================================
+let capeGfsOverlay=null,capeGfsBusy=false,capeGfsAbort=null,capeGfsToken=0,capeField=null,capeFieldInfo=null;
+let capeRun=null,capePreferred=null;
+const capeFields=new Map();
+const CAPE_DOM={south:-56,north:13,west:-82,east:-34};
+const CAPE_SOURCES=[
+ {id:"AWS",root:"https://noaa-gfs-bdp-pds.s3.amazonaws.com/"},
+ {id:"Google",root:"https://storage.googleapis.com/global-forecast-system/"},
+ {id:"Azure",root:"https://noaagfs.blob.core.windows.net/gfs/"},
+ {id:"NOMADS",root:"https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/"}
+];
+// [CAPE J/kg, R, G, B, opacidade]
+const CAPE_STOPS=[
+ [0,60,140,220,0],[100,100,170,235,.30],[250,66,196,196,.50],[500,70,200,110,.62],
+ [1000,245,225,70,.70],[1500,245,160,40,.74],[2000,235,100,35,.78],[2500,220,45,45,.80],
+ [3000,170,20,50,.82],[4000,190,40,160,.84],[5000,120,60,190,.86]
+];
+function capeColor(v){
+ if(!Number.isFinite(v)||v<=0)return [0,0,0,0];
+ const S=CAPE_STOPS;
+ if(v>=S[S.length-1][0]){const l=S[S.length-1];return [l[1],l[2],l[3],l[4]];}
+ for(let i=0;i<S.length-1;i++){
+  const a=S[i],b=S[i+1];
+  if(v>=a[0]&&v<=b[0]){
+   const t=(v-a[0])/(b[0]-a[0]);
+   return [a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t,a[4]+(b[4]-a[4])*t];
+  }
+ }
+ return [0,0,0,0];
+}
+function capeMerc(lat){const r=lat*Math.PI/180;return Math.log(Math.tan(Math.PI/4+r/2));}
+function capeUnMerc(y){return (2*Math.atan(Math.exp(y))-Math.PI/2)*180/Math.PI;}
+function capeRes(){const r=document.getElementById("capeGfsRes");return (r&&r.value)||"0p50";}
+function capeResLabel(r){return r==="0p25"?"0,25°":r==="1p00"?"1,00°":"0,50°";}
+function capeFH(n){return String(n).padStart(3,"0");}
+function capeUrl(src,run,res,fhh){
+ return src.root+"gfs."+run.ymd+"/"+run.hh+"/atmos/gfs.t"+run.hh+"z.pgrb2."+res+".f"+capeFH(fhh);
+}
+function capeSourcesOrdered(){
+ return CAPE_SOURCES.slice().sort((a,b)=>(a.id===capePreferred?-1:0)-(b.id===capePreferred?-1:0));
+}
+// Amostra o campo recortado (interpolação cosseno: transições suaves, sem quadrados)
+function capeSample(f,lat,lon){
+ const D=CAPE_DOM;
+ if(!f)return NaN;
+ const fi=(lat-D.south)/f.step,fj=(lon-D.west)/f.step;
+ if(fi<0||fj<0||fi>f.rows-1||fj>f.cols-1)return NaN;
+ const i0=Math.min(f.rows-2,Math.floor(fi)),j0=Math.min(f.cols-2,Math.floor(fj));
+ const e=t=>(1-Math.cos(Math.PI*t))/2;
+ const si=e(fi-i0),sj=e(fj-j0);
+ const g=(i,j)=>f.vals[i*f.cols+j];
+ const a=g(i0,j0),b=g(i0,j0+1),c=g(i0+1,j0),dd=g(i0+1,j0+1);
+ return (a*(1-sj)+b*sj)*(1-si)+(c*(1-sj)+dd*sj)*si;
+}
+function capeHourLabel(ms){
+ const d=new Date(ms),p=n=>String(n).padStart(2,"0");
+ return p(d.getUTCDate())+"/"+p(d.getUTCMonth()+1)+" "+p(d.getUTCHours())+":00Z";
+}
+// Recorta o campo global do GFS (lon 0–360, lat 90→-90) na América do Sul
+function capeCrop(f){
+ const D=CAPE_DOM,step=f.di;
+ if(!(step>0)||!(f.dj>0))throw new Error("grade GRIB2 inválida");
+ const rows=Math.round((D.north-D.south)/step)+1,cols=Math.round((D.east-D.west)/step)+1;
+ const vals=new Float32Array(rows*cols);
+ for(let i=0;i<rows;i++){
+  const lat=D.south+i*step,r=Math.round((f.lat1-lat)/f.dj);
+  for(let j=0;j<cols;j++){
+   const lon=((D.west+j*step)%360+360)%360,c=Math.round((lon-f.lon1)/f.di),cc=((c%f.ni)+f.ni)%f.ni;
+   const v=(r>=0&&r<f.nj)?f.values[r*f.ni+cc]:NaN;
+   vals[i*cols+j]=Number.isFinite(v)?Math.max(0,v):0;
+  }
+ }
+ return {rows,cols,step,vals};
+}
+function capeSanity(f){
+ const V=f.values;let mn=1e12,mx=-1e12;
+ for(let i=0;i<V.length;i+=7){const v=V[i];if(!Number.isFinite(v))throw new Error("valor inválido no campo");if(v<mn)mn=v;if(v>mx)mx=v;}
+ if(mn<-100||mx>20000||mx<=0)throw new Error("decodificação inconsistente (mín "+Math.round(mn)+", máx "+Math.round(mx)+" J/kg)");
+}
+// fetch com limite de tempo; o sinal externo cancela a consulta
+function capeHttp(url,opts,ms,signal){
+ const ctl=new AbortController();let timedOut=false;
+ const t=setTimeout(()=>{timedOut=true;ctl.abort();},ms);
+ if(signal){if(signal.aborted)ctl.abort();else signal.addEventListener("abort",()=>ctl.abort(),{once:true});}
+ return fetch(url,Object.assign({},opts||{},{signal:ctl.signal,cache:"no-store"})).then(r=>{clearTimeout(t);r._ctl=ctl;return r;},e=>{clearTimeout(t);if(timedOut)throw new Error("tempo esgotado");throw e;});
+}
+function capeRunCandidates(){
+ let t=Math.floor((Date.now()-3*3600000)/(6*3600000))*6*3600000;
+ const out=[];
+ for(let i=0;i<8;i++,t-=6*3600000){
+  const d=new Date(t);
+  out.push({time:t,ymd:d.toISOString().slice(0,10).replace(/-/g,""),hh:String(d.getUTCHours()).padStart(2,"0")});
+ }
+ return out;
+}
+// Procura a rodada (00/06/12/18Z) mais recente já publicada pela NOAA
+async function capeFindRun(res,signal){
+ const errors=[],dead=new Set();
+ for(const run of capeRunCandidates()){
+  for(const src of capeSourcesOrdered()){
+   if(dead.has(src.id))continue;
+   try{
+    const r=await capeHttp(capeUrl(src,run,res,0)+".idx",{},12000,signal);
+    if(r.ok){capePreferred=src.id;return {time:run.time,ymd:run.ymd,hh:run.hh,found:Date.now()};}
+    errors.push(src.id+" "+run.ymd+run.hh+"z: HTTP "+r.status);
+   }catch(e){
+    if(e.name==="AbortError")throw e;
+    errors.push(src.id+": "+(e&&e.message||e));
+    if(/Failed to fetch|NetworkError|Load failed/i.test(e&&e.message||""))dead.add(src.id);
+   }
+  }
+ }
+ throw new Error("não encontrei uma rodada do GFS na NOAA. "+errors.slice(0,3).join(" | ")+(errors.some(e=>/Failed to fetch|NetworkError|Load failed/i.test(e))?" (provável bloqueio de CORS/rede no navegador)":""));
+}
+// Lê só a mensagem CAPE:surface (via .idx + Range) e decodifica o GRIB2
+async function capeLoadField(run,res,fhh,signal){
+ const key=res+"|"+run.ymd+run.hh+"|"+fhh;
+ if(capeFields.has(key))return capeFields.get(key);
+ const errors=[];
+ for(const src of capeSourcesOrdered()){
+  try{
+   const url=capeUrl(src,run,res,fhh);
+   const ix=await capeHttp(url+".idx",{},15000,signal);
+   if(!ix.ok)throw new Error("índice HTTP "+ix.status);
+   const lines=(await ix.text()).split(/\r?\n/).filter(l=>l.trim());
+   let k=-1;
+   for(let i=0;i<lines.length;i++){const p=lines[i].split(":");if(p[3]==="CAPE"&&p[4]==="surface"){k=i;break;}}
+   if(k<0)throw new Error("CAPE (surface) não encontrado no índice");
+   const off=Number(lines[k].split(":")[1]),next=lines[k+1]?Number(lines[k+1].split(":")[1]):NaN;
+   if(!Number.isFinite(off))throw new Error("índice GFS ilegível");
+   const g=await capeHttp(url,{headers:{Range:"bytes="+off+"-"+(Number.isFinite(next)?(next-1):"")}},60000,signal);
+   if(g.status!==206){try{g._ctl.abort();}catch(_){}throw new Error("GRIB HTTP "+g.status+(g.status===200?" (servidor ignorou o Range)":""));}
+   const field=parseGrib2Field(await g.arrayBuffer());
+   capeSanity(field);
+   const out=capeCrop(field);
+   out.src=src.id;
+   capePreferred=src.id;
+   capeFields.set(key,out);
+   while(capeFields.size>12)capeFields.delete(capeFields.keys().next().value);
+   return out;
+  }catch(e){
+   if(e.name==="AbortError")throw e;
+   errors.push(src.id+": "+(e&&e.message||e));
+  }
+ }
+ const all404=errors.length&&errors.every(e=>/HTTP 404|HTTP 403/.test(e));
+ throw new Error(all404?"este horário ainda não foi publicado pela NOAA nesta resolução. Escolha outro horário ou aguarde.":errors.slice(0,3).join(" | ")+(errors.some(e=>/Failed to fetch|NetworkError|Load failed/i.test(e))?" (provável bloqueio de CORS/rede no navegador)":""));
+}
+function capeBegin(){
+ if(capeGfsAbort){try{capeGfsAbort.abort();}catch(_){}}
+ capeGfsAbort=new AbortController();
+ return {token:++capeGfsToken,signal:capeGfsAbort.signal};
+}
+function capeSetBusy(b){
+ capeGfsBusy=b;
+ const button=document.getElementById("capeGfsRefresh");
+ if(button){button.disabled=b;button.textContent=b?"CARREGANDO NOAA GFS…":"ATUALIZAR ÍNDICE CAPE";}
+}
+function capeFillHours(){
+ const sel=document.getElementById("capeGfsHour");
+ if(!capeRun||!sel)return;
+ const H=3600000,prevOpt=sel.options[sel.selectedIndex],prevT=prevOpt&&prevOpt.dataset?prevOpt.dataset.t:"";
+ const start=Math.max(0,Math.floor((Date.now()-capeRun.time)/(3*H))*3);
+ sel.innerHTML="";
+ for(let k=0;k<=72&&start+k<=384;k+=3){
+  const fhh=start+k,valid=capeRun.time+fhh*H,o=document.createElement("option");
+  o.value=String(fhh);o.dataset.t=String(valid);
+  o.textContent=capeHourLabel(valid)+(k===0?" · agora":" · +"+k+" h");
+  sel.appendChild(o);
+ }
+ if(prevT){const m=[...sel.options].find(o=>o.dataset.t===prevT);if(m)sel.value=m.value;}
+}
+async function loadCapeGFS(force){
+ const status=document.getElementById("capeGfsStatus");
+ if(force){capeRun=null;capeFields.clear();}
+ if(!capeRun||Date.now()-capeRun.found>20*60*1000){
+  const {token,signal}=capeBegin();
+  capeSetBusy(true);
+  try{
+   if(status)status.textContent="Procurando a rodada mais recente do NOAA GFS…";
+   const run=await capeFindRun(capeRes(),signal);
+   if(token!==capeGfsToken)return;
+   capeRun=run;
+   capeSetBusy(false);
+  }catch(e){
+   if(e.name!=="AbortError"&&token===capeGfsToken){
+    capeSetBusy(false);
+    if(status)status.textContent="Falha ao consultar o NOAA GFS: "+e.message;
+   }
+   return;
+  }
+ }
+ capeFillHours();
+ await renderCapeGFS();
+}
+async function renderCapeGFS(){
+ if(currentProduct!=="cape_gfs"||!capeRun)return;
+ const sel=document.getElementById("capeGfsHour"),status=document.getElementById("capeGfsStatus");
+ if(!sel||sel.value==="")return;
+ const fhh=parseInt(sel.value,10),res=capeRes(),run=capeRun;
+ if(!Number.isFinite(fhh))return;
+ const {token,signal}=capeBegin();
+ capeSetBusy(true);
+ try{
+  if(status)status.textContent="Baixando o CAPE do NOAA GFS "+capeResLabel(res)+" · f"+capeFH(fhh)+" (GRIB2 oficial)…";
+  const field=await capeLoadField(run,res,fhh,signal);
+  if(token!==capeGfsToken||currentProduct!=="cape_gfs")return;
+  capeField=field;
+  capeFieldInfo={res,fhh,run,valid:run.time+fhh*3600000};
+  capeDraw(field,capeFieldInfo);
+ }catch(e){
+  if(e.name!=="AbortError"&&token===capeGfsToken&&status)status.textContent="Falha ao ler o NOAA GFS: "+e.message;
+ }finally{
+  if(token===capeGfsToken)capeSetBusy(false);
+ }
+}
+function capeDraw(f,info){
+ const status=document.getElementById("capeGfsStatus");
+ const D=CAPE_DOM;
+ const W=Math.max(544,Math.min(1152,Math.round((D.east-D.west)/f.step*5)));
+ const yN=capeMerc(D.north),yS=capeMerc(D.south);
+ const H=Math.round(W*(yN-yS)/((D.east-D.west)*Math.PI/180));
+ const canvas=document.createElement("canvas");
+ canvas.width=W;canvas.height=H;
+ const ctx=canvas.getContext("2d");
+ const image=ctx.createImageData(W,H),px=image.data;
+ for(let y=0;y<H;y++){
+  const lat=capeUnMerc(yN-(y+.5)/H*(yN-yS));
+  for(let x=0;x<W;x++){
+   const lon=D.west+(x+.5)/W*(D.east-D.west);
+   const c=capeColor(capeSample(f,lat,lon));
+   const edge=Math.min(lat-D.south,D.north-lat,lon-D.west,D.east-lon);
+   const fade=Math.max(0,Math.min(1,edge/2));
+   const k=(y*W+x)*4;
+   px[k]=c[0];px[k+1]=c[1];px[k+2]=c[2];px[k+3]=Math.round(255*c[3]*fade);
+  }
+ }
+ ctx.putImageData(image,0,0);
+ let max=0;
+ for(let n=0;n<f.vals.length;n++){const v=f.vals[n];if(v>max)max=v;}
+ const overlay=L.imageOverlay(canvas.toDataURL("image/png"),[[D.south,D.west],[D.north,D.east]],{opacity:.9,interactive:false});
+ overlay.addTo(map);
+ if(capeGfsOverlay&&map.hasLayer(capeGfsOverlay))map.removeLayer(capeGfsOverlay);
+ capeGfsOverlay=overlay;
+ map.off("click",capeMapClick);map.on("click",capeMapClick);
+ const label=capeHourLabel(info.valid),rl=capeResLabel(info.res);
+ if(status)status.textContent="ÍNDICE CAPE · NOAA GFS "+rl+" · rodada "+info.run.ymd+" "+info.run.hh+"Z · f"+capeFH(info.fhh)+" · válido "+label+" · maior valor "+Math.round(max)+" J/kg · GRIB2 oficial da NOAA ("+f.src+")";
+ document.getElementById("subtitle").textContent="NOAA GFS "+rl+" · ÍNDICE CAPE · AMÉRICA DO SUL · J/kg";
+ document.querySelector(".loop h3").textContent="NOAA GFS · ÍNDICE CAPE";
+ document.getElementById("message").textContent="CAPE previsto pelo NOAA GFS "+rl+" para "+label+". Toque no mapa para ler o valor do ponto.";
+}
+function capeMapClick(e){
+ if(!capeGfsOverlay||!capeField||!capeFieldInfo||currentProduct!=="cape_gfs")return;
+ const v=capeSample(capeField,e.latlng.lat,e.latlng.lng);
+ if(!Number.isFinite(v))return;
+ L.popup().setLatLng(e.latlng).setContent("<b>CAPE</b> "+Math.round(v)+" J/kg<br><small>NOAA GFS "+capeResLabel(capeFieldInfo.res)+" · "+capeHourLabel(capeFieldInfo.valid)+"</small>").openOn(map);
+}
+function deactivateCapeGFS(){
+ capeGfsToken++;capeGfsBusy=false;
+ if(capeGfsAbort){try{capeGfsAbort.abort();}catch(_){}capeGfsAbort=null;}
+ {const b=document.getElementById("capeGfsRefresh");if(b){b.disabled=false;b.textContent="ATUALIZAR ÍNDICE CAPE";}}
+ if(capeGfsOverlay&&map.hasLayer(capeGfsOverlay))map.removeLayer(capeGfsOverlay);
+ map.off("click",capeMapClick);
+}
+
 function selectProduct(product){
  pauseLoop();
  currentProduct=product;
  document.querySelectorAll(".product").forEach(el=>{
   el.classList.toggle("active",el.dataset.product===product);
  });
- ["maxcappi","07km","05km","infrared","brightness","temperature_gfs"].forEach(id=>{
+ ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs"].forEach(id=>{
   const button=document.getElementById("menu-"+id);
   if(button)button.classList.toggle("selected",id===product);
  });
  document.getElementById("btColorLegend").classList.toggle("open",product==="brightness");
  const gfsPanel=document.getElementById("gfsTemperaturePanel");if(gfsPanel)gfsPanel.style.display=product==="temperature_gfs"?"block":"none";
  if(product!=="temperature_gfs")deactivateGFSTemperature();
+ const capePanel=document.getElementById("capeGfsPanel");if(capePanel)capePanel.style.display=product==="cape_gfs"?"block":"none";
+ if(product!=="cape_gfs")deactivateCapeGFS();
  if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto"].includes(product)){
   cptecSelectProduct(product);
   return;
  }
  cptecDeactivate();
+  if(product==="cape_gfs"){
+  frames=[];currentFrame=0;
+  document.getElementById("subtitle").textContent="NOAA GFS · ÍNDICE CAPE · AMÉRICA DO SUL · J/kg";
+  document.querySelector(".loop h3").textContent="NOAA GFS · ÍNDICE CAPE";
+  document.getElementById("message").textContent="Consultando o CAPE previsto pelo NOAA GFS…";
+  map.fitBounds(SOUTH_AMERICA_BOUNDS,{padding:[10,10],maxZoom:4});
+  loadCapeGFS();
+  return;
+ }
   if(product==="temperature_gfs"){
   frames=[];currentFrame=0;
   document.getElementById("subtitle").textContent=gfsTempModelInfo().label+" · TEMPERATURA GLOBAL A 2 M · °C";
@@ -9016,9 +9353,9 @@ function cgCptecRequestLocation(){
   try{pauseLoop();}catch(_){}
   try{currentProduct=product;}catch(_){}
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===product));
-  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
+  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
   const bt=$("btColorLegend");if(bt)bt.classList.remove("open");
-  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";
+  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";const capeP=$("capeGfsPanel");if(capeP)capeP.style.display="none";try{deactivateCapeGFS();}catch(_){}
   try{deactivateGFSTemperature();}catch(_){}
   try{cptecDeactivate();}catch(_){}
   try{radarGroup.clearLayers();}catch(_){}
@@ -9237,9 +9574,9 @@ function cgCptecRequestLocation(){
   try{if(typeof goes13RefreshTimer!=="undefined"){clearInterval(goes13RefreshTimer);goes13RefreshTimer=null;}}catch(_){}
 
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===PRODUCT));
-  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
+  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
   const bt=$("btColorLegend");if(bt)bt.classList.remove("open");
-  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";
+  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";const capeP=$("capeGfsPanel");if(capeP)capeP.style.display="none";try{deactivateCapeGFS();}catch(_){}
 
   const subtitle=$("subtitle");
   if(subtitle){savedSubtitle=subtitle.textContent;subtitle.textContent="CBERS-4 · WFI NÍVEL 2 DN · INPE/BDC · 64 m";}
@@ -9502,7 +9839,7 @@ function draw(){
  }
  pathPoly(ctx);ctx.strokeStyle='#5f9bc9';ctx.lineWidth=1.4;ctx.stroke();
  ctx.fillStyle='rgba(6,17,30,.78)';ctx.fillRect(0,0,W,46);
- ctx.fillStyle='#fff';ctx.font='bold 15px Arial';ctx.fillText('SCT · SUBARU ZX',10,19);
+ ctx.fillStyle='#fff';ctx.font='bold 15px Arial';ctx.fillText('STP · SUBARU ZX',10,19);
  ctx.font='10px Arial';ctx.fillStyle='#b9d3ea';
  ctx.fillText(state.gen?('Chance significativo de tornado · gerado '+fmtUtc(state.gen)+' · '+(day==='all'?'toda a validade':(day*24)+'–'+Math.min(WINDOW_H,(day+1)*24)+' h')+' · grade de '+state.step+'°'):'Chance significativo de tornado · aguardando previsão',10,36);
 }
@@ -9588,7 +9925,7 @@ async function generate(){
   setStatus('Previsão gerada em '+fmtUtc(state.gen)+' · '+out.length+' pontos a cada '+step+'° · maior categoria: '+CATS[top].n+'. Fonte: NOAA GFS via Open-Meteo.');
  }catch(e){
   state.nextTry=Date.now()+10*60000;
-  setStatus('Falha ao gerar o SCT: '+(e&&e.message?e.message:'erro de conexão')+'.'+(state.cells.length?' O mapa anterior foi mantido.':'')+' Nova tentativa automática em 10 min.');
+  setStatus('Falha ao gerar o STP: '+(e&&e.message?e.message:'erro de conexão')+'.'+(state.cells.length?' O mapa anterior foi mantido.':'')+' Nova tentativa automática em 10 min.');
  }finally{
   state.busy=false;$('sctGenerate').disabled=false;tick();
  }
@@ -9599,7 +9936,7 @@ function init(){
  load();
   $('sctGenerate').addEventListener('click',()=>{state.nextTry=0;generate();});
  $('sctDay').addEventListener('change',draw);
- $('sctRes').addEventListener('change',()=>{save();setStatus('Resolução '+$('sctRes').value+'° escolhida. Toque em GERAR NOVA PREVISÃO DE SCT para aplicar.');});
+ $('sctRes').addEventListener('change',()=>{save();setStatus('Resolução '+$('sctRes').value+'° escolhida. Toque em GERAR NOVA PREVISÃO DE STP para aplicar.');});
  $('sctCanvas').addEventListener('click',showCell);
  draw();
  if(state.gen)setStatus('Previsão de '+fmtUtc(state.gen)+' carregada · '+state.cells.length+' pontos a cada '+state.step+'°.');
@@ -9786,7 +10123,7 @@ function initPane(){
  function kind(){
   if(cur.indexOf("cemaden_")===0)return "cemaden";
   if(cur.indexOf("cptec_")===0)return "cptec";
-  if(cur==="cbers2b_wfi"||cur==="brightness"||cur==="temperature_gfs")return "static";
+  if(cur==="cbers2b_wfi"||cur==="brightness"||cur==="temperature_gfs"||cur==="cape_gfs")return "static";
   return "redemet";
  }
  function txt(id){var el=$(id);return el?(el.textContent||"").trim():"";}
