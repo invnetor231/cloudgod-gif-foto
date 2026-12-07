@@ -30,6 +30,19 @@ app.get(['/', '/index.html'], (_req, res) => {
   });
 });
 
+// Sitemap para o Google (precisa ser servido como XML, não HTML nem JSON).
+app.get('/sitemap.xml', (_req, res) => {
+  res.set({
+    'Content-Type': 'application/xml; charset=utf-8',
+    'Cache-Control': 'public, max-age=3600'
+  });
+  res.sendFile(path.join(__dirname, 'sitemap.xml'), (error) => {
+    if (error && !res.headersSent) {
+      res.status(404).type('text/plain').send('sitemap.xml não encontrado na raiz do serviço.');
+    }
+  });
+});
+
 function applyCors(req, res) {
   const origin = req.get('Origin');
   if (origin && origin === ALLOWED_ORIGIN) {
@@ -61,25 +74,6 @@ function applyRadarImageCors(res) {
     'Cross-Origin-Resource-Policy': 'cross-origin',
     'Timing-Allow-Origin': '*'
   });
-}
-
-// Hosts permitidos no proxy de rasters. A REDEMET serve as imagens de radar em
-// subdomínios diferentes de api-redemet (ex.: s1-redemet.decea.mil.br); aceitar só
-// o host exato fazia o proxy responder 400 e o PNG/GIF saía sem refletividade.
-// Hosts extras podem ser liberados por env: RADAR_IMAGE_EXTRA_HOSTS=host1.com,host2.com
-const RADAR_IMAGE_EXTRA_HOSTS = (process.env.RADAR_IMAGE_EXTRA_HOSTS || '')
-  .split(',').map((h) => h.trim().toLowerCase()).filter(Boolean);
-function isAllowedRadarHost(hostname) {
-  const host = String(hostname || '').toLowerCase();
-  if (!host) return false;
-  if (host === 'decea.mil.br' || host.endsWith('.decea.mil.br')) return true;
-  return RADAR_IMAGE_EXTRA_HOSTS.some((h) => host === h || host.endsWith('.' + h));
-}
-function isAllowedRadarUrl(url) {
-  return url.protocol === 'https:' &&
-    isAllowedRadarHost(url.hostname) &&
-    (!url.port || url.port === '443') &&
-    !url.username && !url.password;
 }
 
 function detectImageType(bytes) {
@@ -497,39 +491,27 @@ app.route('/api/radar-image').get(async (req, res) => {
   }
 
   // Restrição para impedir que o proxy seja usado para acessar outros serviços.
-  if (!isAllowedRadarUrl(target)) {
-    console.warn('[CLOUDGOD] Proxy de radar recusou host:', target.hostname);
-    return res.status(400).type('text/plain').send('Host de imagem não permitido: ' + target.hostname);
+  if (
+    target.protocol !== 'https:' ||
+    target.hostname !== 'api-redemet.decea.mil.br' ||
+    (target.port && target.port !== '443') ||
+    target.username ||
+    target.password
+  ) {
+    return res.status(400).type('text/plain').send('Host de imagem não permitido.');
   }
 
   try {
-    // Redirecionamentos são seguidos manualmente e revalidados a cada salto,
-    // para que um redirect não leve o proxy a um host fora da lista.
-    let currentUrl = target;
-    let upstream;
-    for (let hop = 0; hop < 4; hop++) {
-      upstream = await fetchWithTimeout(currentUrl.href, {
-        redirect: 'manual',
-        headers: {
-          Accept: 'image/png,image/gif,image/webp,image/*;q=0.9,*/*;q=0.5',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
-          Referer: 'https://redemet.decea.mil.br/'
-        },
-        cache: 'no-store'
-      }, 25000);
-      if (upstream.status >= 300 && upstream.status < 400 && upstream.headers.get('location')) {
-        const next = new URL(upstream.headers.get('location'), currentUrl);
-        if (!isAllowedRadarUrl(next)) {
-          return res.status(502).type('text/plain').send('Redirecionamento para host não permitido.');
-        }
-        currentUrl = next;
-        continue;
-      }
-      break;
-    }
+    const upstream = await fetchWithTimeout(target.href, {
+      headers: {
+        Accept: 'image/*, application/octet-stream;q=0.9, */*;q=0.5',
+        'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD-Radar-Proxy/1.0)',
+        Referer: 'https://api-redemet.decea.mil.br/'
+      },
+      cache: 'no-store'
+    }, 25000);
 
     if (!upstream.ok) {
-      console.error('[CLOUDGOD] REDEMET HTTP', upstream.status, currentUrl.href);
       return res.status(502).type('text/plain').send(`REDEMET respondeu HTTP ${upstream.status}.`);
     }
 
