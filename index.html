@@ -1,7 +1,7 @@
 
 <!DOCTYPE html>
 
-lang="pt-BR">
+<html lang="pt-BR">
 <head>
 <script>
 /* DIVIDIR TELA · quando esta página roda dentro de um painel (?cgpane=A|B) ela entra em modo compacto. */
@@ -1306,6 +1306,36 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 .cg-daymarks .cg-day.on{color:#fff;border-bottom-color:#e52f49}
 .cg-daymarks + input[type=range]{margin-top:0!important}
 </style>
+<style id="lc3d-styles">
+/* LOCAL3D · nuvens reais (GOES-19) */
+#lc3dModal{position:fixed;inset:0;z-index:99999;background:rgba(2,10,22,.84);display:none;align-items:center;justify-content:center;padding:12px;backdrop-filter:blur(7px)}
+#lc3dModal.open{display:flex}
+.lc3d-window{width:min(1240px,100%);height:min(840px,95dvh);background:#07182b;border:1px solid #7fb9df66;border-radius:18px;overflow:hidden;box-shadow:0 24px 90px #000a;display:flex;flex-direction:column;color:#eaf2ff;font-family:Arial,sans-serif}
+.lc3d-head{display:flex;align-items:center;gap:12px;padding:12px 15px;background:linear-gradient(110deg,#0b2948,#123c61);flex-shrink:0}
+.lc3d-head strong{font-size:12px;letter-spacing:1px}
+.lc3d-head small{display:block;color:#a9c6dc;font-size:9px;margin-top:3px}
+.lc3d-live{margin-left:auto;font-size:10px;font-weight:800;letter-spacing:.6px;color:#5df0a8;background:#0a2c26;border:1px solid #1d7a59;border-radius:99px;padding:6px 10px;white-space:nowrap}
+.lc3d-live.busy{color:#ffd37a;background:#2e2610;border-color:#8a6a1d}
+.lc3d-live.off{color:#ff8a98;background:#2e1018;border-color:#8a1d35}
+.lc3d-x{background:#ffffff18;border:1px solid #ffffff33;color:#fff;border-radius:9px;padding:8px 12px;font-size:11px;cursor:pointer}
+.lc3d-stage{position:relative;flex:1;min-height:0;background:#071321;overflow:hidden}
+#lc3dCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+#lc3dCanvas:active{cursor:grabbing}
+.lc3d-hud{position:absolute;left:12px;bottom:10px;font-size:10px;color:#cfe3f4;background:#06121fb0;border:1px solid #ffffff22;border-radius:8px;padding:5px 9px;pointer-events:none}
+.lc3d-msg{position:absolute;left:50%;top:14px;transform:translateX(-50%);max-width:min(92%,640px);font-size:11px;line-height:1.45;color:#eaf6ff;background:#0b2a47e6;border:1px solid #4aa3dd;border-radius:10px;padding:9px 13px;display:none;text-align:center}
+.lc3d-msg.err{background:#3a1220e6;border-color:#d4506c}
+.lc3d-bar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:9px 14px;background:#0b2035;border-top:1px solid #ffffff18;font-size:10px;flex-shrink:0}
+.lc3d-bar label{display:flex;align-items:center;gap:7px;color:#c7d9e8}
+.lc3d-bar select,.lc3d-bar button{background:#12395f;color:#eaf6ff;border:1px solid #2f6a9c;border-radius:8px;padding:7px 10px;font-size:10px;font-weight:700;cursor:pointer}
+.lc3d-bar button.p{background:linear-gradient(135deg,#087fbd,#164d83);border-color:#70d5ff}
+.lc3d-bar input[type=range]{width:96px;accent-color:#53c8ff}
+.lc3d-read{display:flex;gap:7px;margin-left:auto}
+.lc3d-read div{padding:5px 9px;border-radius:8px;background:#ffffff12;min-width:78px}
+.lc3d-read b{display:block;color:#8cdbff;font-size:13px}
+.lc3d-read span{font-size:8px;color:#b5cada}
+.lc3d-note{width:100%;font-size:9px;color:#9fb5c8;line-height:1.45}
+@media(max-width:700px){.lc3d-window{height:96dvh}.lc3d-bar{gap:8px;max-height:44%;overflow:auto}.lc3d-read{width:100%;margin-left:0}.lc3d-read div{flex:1}.lc3d-bar input[type=range]{width:78px}}
+</style>
 </head>
 <body>
 <div class="startup-screen" id="startupScreen">
@@ -2168,6 +2198,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button class="secondary" onclick="requestLocation()" style="width:100%;margin-top:10px">⌖ LOCALIZAR-ME</button>
 <button class="secondary" onclick="clearSelection()" style="width:100%;margin-top:7px">LIMPAR SELEÇÃO</button>
 <button class="primary" id="areaModeButton" onclick="toggleAreaMode()" style="width:100%;margin-top:7px">▱ MEDIR ÁREA NO MAPA</button>
+<button class="primary" onclick="launchAreaCloud3D()" style="width:100%;margin-top:7px">☁ RECONSTRUIR POR SATÉLITE · ÁREA MEDIDA</button>
 <button class="danger" onclick="clearAreaMeasurement()" style="width:100%;margin-top:7px">APAGAR MEDIDA DE ÁREA</button>
 <div id="areaStatus" style="font-size:10px;color:#75869a;margin-top:8px">Modo de área desativado.</div>
 <div id="locationStatus" style="font-size:10px;color:#75869a;margin-top:10px">Localização não solicitada.</div>
@@ -10300,6 +10331,756 @@ function draw(src){
 }
 function tick(){SOURCES.forEach(function(s){try{draw(s);}catch(_){}});}
 setInterval(tick,400);tick();
+})();
+</script>
+<!-- LOCAL3D · NUVENS REAIS EM TEMPO REAL (GOES-19) -->
+<div id="lc3dModal" role="dialog" aria-modal="true" aria-hidden="true" aria-label="Nuvens 3D reais">
+ <div class="lc3d-window">
+  <div class="lc3d-head">
+   <div><strong>☁ LOCAL3D · NUVENS REAIS EM TEMPO REAL</strong><small id="lc3dArea">—</small></div>
+   <span class="lc3d-live" id="lc3dLive">● AO VIVO · GOES-19</span>
+   <button class="lc3d-x" id="lc3dClose" type="button">✕ FECHAR</button>
+  </div>
+  <div class="lc3d-stage" id="lc3dStage">
+   <canvas id="lc3dCanvas"></canvas>
+   <div class="lc3d-hud" id="lc3dHud"></div>
+   <div class="lc3d-msg" id="lc3dMsg"></div>
+  </div>
+  <div class="lc3d-bar">
+   <label>ESTILO <select id="lc3dStyle"><option value="0">Nuvem realista</option><option value="1">Contorno cinza (estilo vídeo)</option><option value="2">Altura do topo (cores)</option></select></label>
+   <label>BASE <select id="lc3dBase"><option value="esri">Satélite</option><option value="osm">Ruas</option><option value="none">Escuro</option></select></label>
+   <label>EXAGERO VERTICAL <input id="lc3dExag" type="range" min="1" max="80" step="1" value="3"><b id="lc3dExagV">×3</b></label>
+   <label>OPACIDADE <input id="lc3dOpa" type="range" min="30" max="100" step="1" value="100"></label>
+   <button id="lc3dReset" type="button">CÂMERA</button>
+   <button id="lc3dRefresh" type="button">↻ ATUALIZAR</button>
+   <div class="lc3d-read">
+    <div><b id="lc3dCover">—</b><span>COBERTURA</span></div>
+    <div><b id="lc3dAvg">—</b><span>TOPO MÉDIO</span></div>
+    <div><b id="lc3dMax">—</b><span>TOPO MÁXIMO</span></div>
+    <div><b id="lc3dTime">—</b><span id="lc3dTimeSub">IMAGEM</span></div>
+   </div>
+   <div class="lc3d-note" id="lc3dNote"></div>
+  </div>
+ </div>
+</div>
+
+<script id="lc3d-module">
+/* ============================================================
+   CLOUDGOD · LOCAL3D · NUVENS REAIS EM TEMPO REAL
+   Reconstrução 3D da nuvem a partir de observação de satélite (GOES-19),
+   sem nuvens sorteadas/simuladas e sem depender do three.js (WebGL2 puro).
+
+   Fonte (NOAA/NESDIS STAR, disco completo, atualizado a cada ~10 min):
+     · ABI canal 13 (IR limpo, 10,3 µm)  -> temperatura -> altura do topo
+     · ABI canal 02 (visível, 0,64 µm)   -> presença de nuvem + espessura (de dia)
+   Cada célula da grade (lat/lon) é projetada para o pixel GOES (projeção
+   geoestacionária), então a posição de cada nuvem é geográfica e real.
+   ============================================================ */
+(function LocalCloud3D(){
+"use strict";
+
+/* ---------- configuração ---------- */
+const SRC={
+ vis:"https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/02/1808x1808.jpg",
+ ir :"https://cdn.star.nesdis.noaa.gov/GOES19/ABI/FD/13/1808x1808.jpg"
+};
+const GOES={lon:-75.2,H:42164160,a:6378137,b:6356752.31414,lim:.151844};
+const REFRESH_MS=5*60*1000;
+const MAX_GRID=240;
+const TOP_MAX_KM=17;
+
+/* ---------- utilidades ---------- */
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+const lerp=(a,b,t)=>a+(b-a)*t;
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const RAD=Math.PI/180;
+const proxied=u=>typeof window.LC3D_PROXY==="function"?window.LC3D_PROXY(u):u;
+
+/* ---------- projeção geoestacionária GOES-R (fixed grid) ---------- */
+function geoToGoes(lat,lon,w,h){
+ const p=lat*RAD,l=(lon-GOES.lon)*RAD;
+ const e2=(GOES.a*GOES.a-GOES.b*GOES.b)/(GOES.a*GOES.a);
+ const pc=Math.atan((GOES.b*GOES.b)/(GOES.a*GOES.a)*Math.tan(p));
+ const rc=GOES.b/Math.sqrt(1-e2*Math.cos(pc)*Math.cos(pc));
+ const r1=GOES.H-rc*Math.cos(pc)*Math.cos(l);
+ const r2=-rc*Math.cos(pc)*Math.sin(l);
+ const r3=rc*Math.sin(pc);
+ if(GOES.H*(GOES.H-r1)<r2*r2+(GOES.a*GOES.a)/(GOES.b*GOES.b)*r3*r3)return null; // atrás do horizonte
+ const x=Math.atan(-r2/r1),y=Math.atan(r3/Math.sqrt(r1*r1+r2*r2));
+ return {x:(x+GOES.lim)/(2*GOES.lim)*w,y:(GOES.lim-y)/(2*GOES.lim)*h};
+}
+
+/* ---------- posição do Sol (para saber se é dia no pixel) ---------- */
+function sunCos(lat,lon,ms){
+ const d=ms/86400000+2440587.5-2451545.0;
+ const g=(357.529+0.98560028*d)*RAD,q=280.459+0.98564736*d;
+ const L=(q+1.915*Math.sin(g)+0.020*Math.sin(2*g))*RAD,e=(23.439-3.6e-7*d)*RAD;
+ const dec=Math.asin(Math.sin(e)*Math.sin(L)),ra=Math.atan2(Math.cos(e)*Math.sin(L),Math.cos(L));
+ const gmst=(280.46061837+360.98564736629*d)*RAD,ha=gmst+lon*RAD-ra,ph=lat*RAD;
+ return Math.sin(ph)*Math.sin(dec)+Math.cos(ph)*Math.cos(dec)*Math.cos(ha);
+}
+
+/* ---------- sinusoidal: lat/lon -> km locais (preserva área) ---------- */
+const KM_LON=111.32,KM_LAT=110.57;
+function makeProjector(lat0,lon0){
+ return (lat,lon)=>[(lon-lon0)*Math.cos(lat*RAD)*KM_LON,(lat-lat0)*KM_LAT];
+}
+
+/* ---------- download dos dois canais ---------- */
+async function fetchLuma(url){
+ const res=await fetch(proxied(url)+(url.includes("?")?"&":"?")+"t="+Date.now(),{cache:"no-store",mode:"cors"});
+ if(!res.ok)throw new Error("HTTP "+res.status);
+ const lastMod=res.headers.get("Last-Modified");
+ const bmp=await createImageBitmap(await res.blob());
+ const c=document.createElement("canvas");c.width=bmp.width;c.height=bmp.height;
+ const g=c.getContext("2d",{willReadFrequently:true});g.drawImage(bmp,0,0);
+ const rgba=g.getImageData(0,0,c.width,c.height).data;
+ const luma=new Uint8Array(c.width*c.height);
+ for(let i=0,k=0;i<luma.length;i++,k+=4)luma[i]=(rgba[k]*77+rgba[k+1]*150+rgba[k+2]*29)>>8;
+ return {w:c.width,h:c.height,luma,time:lastMod?new Date(lastMod):null};
+}
+function bilinear(img,x,y){
+ const x0=Math.floor(x),y0=Math.floor(y);
+ if(!(x0>=0&&y0>=0&&x0<img.w-1&&y0<img.h-1))return NaN;
+ const fx=x-x0,fy=y-y0,w=img.w,L=img.luma,k=y0*w+x0;
+ return (L[k]*(1-fx)+L[k+1]*fx)*(1-fy)+(L[k+w]*(1-fx)+L[k+w+1]*fx)*fy;
+}
+
+/* ---------- campo 3D da nuvem (topo, base, densidade) ---------- */
+function blur(src,cols,rows,wgt){            // média 3x3 ponderada por wgt (normalized convolution)
+ const out=new Float32Array(src.length);
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+  let s=0,n=0;
+  for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+   const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=cols||jj>=rows)continue;
+   const k=jj*cols+ii,w=(wgt?wgt[k]:1)*((di||dj)?1:2);
+   s+=src[k]*w;n+=w;
+  }
+  out[j*cols+i]=n>1e-6?s/n:src[j*cols+i];
+ }
+ return out;
+}
+function buildField(vis,ir,b,when){
+ const midLat=(b.n+b.s)/2,midLon=(b.e+b.w)/2;
+ const proj=makeProjector(midLat,midLon);
+ const kmX=(b.e-b.w)*KM_LON*Math.cos(midLat*RAD),kmY=(b.n-b.s)*KM_LAT;
+ let cols,rows;
+ if(kmX>=kmY){cols=MAX_GRID;rows=Math.max(32,Math.round(MAX_GRID*kmY/kmX));}
+ else{rows=MAX_GRID;cols=Math.max(32,Math.round(MAX_GRID*kmX/kmY));}
+ const N=cols*rows;
+ const X=new Float32Array(N),Y=new Float32Array(N);
+ const top=new Float32Array(N),base=new Float32Array(N),dens=new Float32Array(N),vv=new Float32Array(N);
+ let nValid=0,nDay=0;
+ for(let j=0;j<rows;j++){
+  const lat=b.s+(b.n-b.s)*j/(rows-1);
+  for(let i=0;i<cols;i++){
+   const lon=b.w+(b.e-b.w)*i/(cols-1),k=j*cols+i;
+   const [x,y]=proj(lat,lon);X[k]=x;Y[k]=y;
+   const pv=geoToGoes(lat,lon,vis.w,vis.h),pi=geoToGoes(lat,lon,ir.w,ir.h);
+   if(!pv||!pi){vv[k]=-1;continue;}
+   const v=bilinear(vis,pv.x,pv.y)/255,t=bilinear(ir,pi.x,pi.y)/255;
+   if(!(v>=0)||!(t>=0)){vv[k]=-1;continue;}
+   nValid++;
+   const cz=sunCos(lat,lon,when),day=smooth(.08,.30,cz);
+   if(day>.5)nDay++;
+   const visAdj=clamp(v/(.55+.45*clamp(cz,0,1)),0,1);
+   // temperatura de brilho estimada (cinza do IR: branco = frio) e topo por gradiente térmico
+   const T=315-130*t,Ts=300-.35*Math.abs(lat);
+   const topIR=clamp((Ts-T)/6.5,.5,TOP_MAX_KM);
+   // ---- dia: visível confirma nuvem e dá espessura óptica
+   const irColdD=smooth(.30,.48,t);
+   const visCloud=smooth(.45,.65,visAdj)*smooth(.10,.20,t);
+   const cD=Math.max(irColdD,visCloud);
+   const proxy=smooth(.40,.95,visAdj);
+   const thickD=lerp(.3,topIR*.85,proxy);
+   // ---- noite: só IR (topo frio = nuvem alta; espessura inferida do topo)
+   const cN=smooth(.36,.52,t);
+   const thickN=topIR*(.30+.50*smooth(7,12,topIR));
+   const c=lerp(cN,cD,day);
+   const thick=clamp(lerp(thickN,thickD,day),.25,topIR-.15);
+   // relevo fino vindo do brilho real do visível (cumuliformes têm topo mais alto onde são mais brilhantes)
+   const relief=day*(visAdj-.62)*.9*c;
+   top[k]=clamp(topIR+relief,.5,TOP_MAX_KM+1);
+   base[k]=Math.max(.25,top[k]-thick);
+   dens[k]=c;
+   vv[k]=day>.35?visAdj:-1;
+  }
+ }
+ // suavização leve (ruído JPEG) ponderada pela densidade
+ let d2=blur(dens,cols,rows,null),t2=blur(top,cols,rows,dens),b2=blur(base,cols,rows,dens);
+ let cover=0,sumTop=0,maxTop=0,nCloud=0;
+ for(let k=0;k<N;k++){
+  if(d2[k]>.25){nCloud++;sumTop+=t2[k];if(t2[k]>maxTop)maxTop=t2[k];}
+ }
+ cover=nValid?nCloud/nValid:0;
+ return {cols,rows,N,X,Y,top:t2,base:b2,dens:d2,vis:vv,
+  stats:{cover,avgTop:nCloud?sumTop/nCloud:0,maxTop,dayFrac:nValid?nDay/nValid:0,valid:nValid},
+  kmX,kmY,proj,bounds:b,midLat,midLon};
+}
+
+/* ---------- geometria WebGL da nuvem ---------- */
+function buildCloudMesh(F){
+ const {cols,rows,N,X,Y}=F;
+ const act=new Uint8Array(N);
+ for(let k=0;k<N;k++)act[k]=F.dens[k]>.04?1:0;
+ // altura média preenchida nos vizinhos para fechar a borda como uma lente suave
+ const zc=new Float32Array(N),hh=new Float32Array(N);
+ for(let k=0;k<N;k++){zc[k]=(F.top[k]+F.base[k])/2;hh[k]=(F.top[k]-F.base[k])/2*smooth(0,.6,F.dens[k]);}
+ for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+  const k=j*cols+i;if(act[k])continue;
+  let s=0,n=0;
+  for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+   const ii=i+di,jj=j+dj;if(ii<0||jj<0||ii>=cols||jj>=rows)continue;
+   const q=jj*cols+ii;if(act[q]){s+=zc[q];n++;}
+  }
+  zc[k]=n?s/n:0;hh[k]=0;
+ }
+ const zt=new Float32Array(N),zb=new Float32Array(N);
+ for(let k=0;k<N;k++){zt[k]=zc[k]+hh[k];zb[k]=zc[k]-hh[k];}
+ function slopes(z,k,i,j){
+  const i0=Math.max(0,i-1),i1=Math.min(cols-1,i+1),j0=Math.max(0,j-1),j1=Math.min(rows-1,j+1);
+  const ka=j*cols+i0,kb=j*cols+i1,kc=j0*cols+i,kd=j1*cols+i;
+  const dx=X[kb]-X[ka]||1,dy=Y[kd]-Y[kc]||1;
+  return [(z[kb]-z[ka])/dx,(z[kd]-z[kc])/dy];
+ }
+ const STRIDE=10,vbuf=new Float32Array(N*2*STRIDE);
+ for(let side=0;side<2;side++){
+  const z=side?zb:zt,sgn=side?-1:1;
+  for(let j=0;j<rows;j++)for(let i=0;i<cols;i++){
+   const k=j*cols+i,o=(side*N+k)*STRIDE,[sx,sy]=slopes(z,k,i,j);
+   const thick=(F.top[k]-F.base[k]);
+   vbuf[o]=X[k];vbuf[o+1]=Y[k];vbuf[o+2]=zc[k];vbuf[o+3]=hh[k];
+   vbuf[o+4]=sx;vbuf[o+5]=sy;vbuf[o+6]=F.vis[k];vbuf[o+7]=sgn;
+   vbuf[o+8]=F.top[k];
+   vbuf[o+9]=clamp(.50+.50*clamp(thick/3,0,1),.5,.97)*smooth(.04,.45,F.dens[k]);
+  }
+ }
+ const idx=[];
+ for(let side=0;side<2;side++){
+  const off=side*N;
+  for(let j=0;j<rows-1;j++)for(let i=0;i<cols-1;i++){
+   const a=j*cols+i,b=a+1,c=a+cols,d=c+1;
+   if(!(act[a]||act[b]||act[c]||act[d]))continue;
+   idx.push(off+a,off+b,off+c,off+b,off+d,off+c);
+  }
+ }
+ const half=idx.length/2;
+ return {vbuf,ibuf:new Uint32Array(idx),half,STRIDE,count:idx.length};
+}
+
+/* ---------- shaders ---------- */
+const VS_CLOUD=`#version 300 es
+precision highp float;
+in vec2 aXY;in float aZc;in float aH;in vec2 aSl;in float aVis;in float aSide;in float aTop;in float aAlpha;
+uniform mat4 uVP;uniform float uExag;
+out vec3 vW;out vec3 vN;out float vVis;out float vTop;out float vA;out float vSide;
+void main(){
+ float z=(aZc+aSide*aH)*uExag;
+ vW=vec3(aXY,z);
+ vN=aSide*normalize(vec3(-aSl.x*uExag,-aSl.y*uExag,1.0));
+ vVis=aVis;vTop=aTop;vA=aAlpha;vSide=aSide;
+ gl_Position=uVP*vec4(vW,1.0);
+}`;
+const FS_CLOUD=`#version 300 es
+precision highp float;
+in vec3 vW;in vec3 vN;in float vVis;in float vTop;in float vA;in float vSide;
+uniform int uMode;uniform float uOpacity;uniform vec3 uEye;
+out vec4 o;
+vec3 ramp(float t){                       // altura do topo (km/17) -> cor
+ vec3 c0=vec3(.80,.86,.92),c1=vec3(.30,.78,.55),c2=vec3(.98,.88,.25),c3=vec3(.96,.45,.15),c4=vec3(.80,.12,.45),c5=vec3(.96,.92,1.0);
+ if(t<.18)return mix(c0,c1,t/.18);
+ if(t<.40)return mix(c1,c2,(t-.18)/.22);
+ if(t<.60)return mix(c2,c3,(t-.40)/.20);
+ if(t<.80)return mix(c3,c4,(t-.60)/.20);
+ return mix(c4,c5,(t-.80)/.20);
+}
+void main(){
+ vec3 L=normalize(vec3(-.35,-.45,.82));
+ vec3 V=normalize(uEye-vW);
+ if(uMode==1){                            // contorno cinza facetado (estilo do vídeo)
+  vec3 fn=normalize(cross(dFdx(vW),dFdy(vW)));
+  if(dot(fn,V)<0.0)fn=-fn;
+  float s=.42+.50*abs(dot(fn,L));
+  float rim=pow(1.0-abs(dot(fn,V)),2.0)*.10;
+  o=vec4(vec3(s-rim)*vec3(.92,.93,.95),1.0);
+  return;
+ }
+ vec3 N=normalize(vN);
+ float dif=max(dot(N,L),0.0),amb=.5+.5*N.z;
+ vec3 col;
+ if(uMode==2){
+  col=ramp(clamp(vTop/17.0,0.0,1.0))*(.62+.50*dif);
+  if(vSide<0.0)col*=.75;
+  o=vec4(col,clamp(vA*uOpacity+.15,0.0,1.0));return;
+ }
+ col=mix(vec3(.50,.56,.66),vec3(1.0,.99,.97),clamp(.30*amb+.78*dif,0.0,1.0));
+ if(vVis>=0.0)col*=mix(.90,1.04,vVis);
+ else col=col*vec3(.72,.78,.90)+vec3(.01,.015,.03);       // noite: tom lunar/IR
+ if(vSide<0.0)col*=vec3(.74,.78,.86);                       // base mais escura
+ float rim=pow(1.0-abs(dot(N,V)),3.0);
+ col+=rim*.10;
+ o=vec4(col,clamp(vA*uOpacity,0.0,1.0));
+}`;
+const VS_GROUND=`#version 300 es
+precision highp float;
+in vec2 aXY;in vec2 aUV;uniform mat4 uVP;out vec2 vUV;out vec2 vXY;
+void main(){vUV=aUV;vXY=aXY;gl_Position=uVP*vec4(aXY,0.0,1.0);}`;
+const FS_GROUND=`#version 300 es
+precision highp float;
+in vec2 vUV;in vec2 vXY;uniform sampler2D uTex;uniform int uHasTex;uniform float uGrid;
+out vec4 o;
+void main(){
+ vec3 c=uHasTex==1?texture(uTex,vUV).rgb*.92:vec3(.045,.10,.17);
+ vec2 g=abs(fract(vXY/uGrid-.5)-.5)/fwidth(vXY/uGrid);
+ float line=1.0-min(min(g.x,g.y),1.0);
+ c=mix(c,vec3(.75,.88,1.0),line*(uHasTex==1?.07:.22));
+ o=vec4(c,1.0);
+}`;
+const VS_LINE=`#version 300 es
+precision highp float;in vec3 aP;uniform mat4 uVP;void main(){gl_Position=uVP*vec4(aP,1.0);}`;
+const FS_LINE=`#version 300 es
+precision highp float;uniform vec4 uC;out vec4 o;void main(){o=uC;}`;
+
+/* ---------- álgebra 4x4 ---------- */
+const M={
+ persp(fov,asp,n,f){const t=1/Math.tan(fov/2),r=1/(n-f);return new Float32Array([t/asp,0,0,0, 0,t,0,0, 0,0,(f+n)*r,-1, 0,0,2*f*n*r,0]);},
+ look(e,c,u){
+  let zx=e[0]-c[0],zy=e[1]-c[1],zz=e[2]-c[2],zl=Math.hypot(zx,zy,zz);zx/=zl;zy/=zl;zz/=zl;
+  let xx=u[1]*zz-u[2]*zy,xy=u[2]*zx-u[0]*zz,xz=u[0]*zy-u[1]*zx,xl=Math.hypot(xx,xy,xz);xx/=xl;xy/=xl;xz/=xl;
+  const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;
+  return new Float32Array([xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0, -(xx*e[0]+xy*e[1]+xz*e[2]),-(yx*e[0]+yy*e[1]+yz*e[2]),-(zx*e[0]+zy*e[1]+zz*e[2]),1]);
+ },
+ mul(a,b){const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+j]*b[i*4+k];o[i*4+j]=s;}return o;}
+};
+
+/* ---------- estado ---------- */
+const S={
+ gl:null,progs:{},field:null,mesh:null,cloudVAO:null,cloudVBO:null,cloudIBO:null,
+ groundVAO:null,groundCount:0,groundTex:null,hasTex:false,boxVAO:null,boxCount:0,
+ bounds:null,open:false,dirty:true,raf:0,timer:null,loadId:0,
+ cam:{yaw:-.5,pitch:.62,dist:1,tx:0,ty:0,tz:0},radius:100,
+ mode:0,base:"esri",exag:3,opacity:1,
+ stage:null,canvas:null
+};
+
+function compile(gl,type,src){
+ const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error("Shader: "+gl.getShaderInfoLog(s));
+ return s;
+}
+function program(gl,vs,fs){
+ const p=gl.createProgram();gl.attachShader(p,compile(gl,gl.VERTEX_SHADER,vs));gl.attachShader(p,compile(gl,gl.FRAGMENT_SHADER,fs));
+ gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error("Link: "+gl.getProgramInfoLog(p));
+ p.u=n=>{p._u=p._u||{};return n in p._u?p._u[n]:(p._u[n]=gl.getUniformLocation(p,n));};
+ return p;
+}
+function initGL(){
+ if(S.gl)return true;
+ const canvas=$("lc3dCanvas");S.canvas=canvas;S.stage=$("lc3dStage");
+ const gl=canvas.getContext("webgl2",{antialias:true,alpha:false,powerPreference:"high-performance",preserveDrawingBuffer:false});
+ if(!gl){setMsg("Seu navegador não oferece WebGL2, necessário para a nuvem 3D.",true);return false;}
+ S.gl=gl;
+ S.progs.cloud=program(gl,VS_CLOUD,FS_CLOUD);
+ S.progs.ground=program(gl,VS_GROUND,FS_GROUND);
+ S.progs.line=program(gl,VS_LINE,FS_LINE);
+ bindControls();
+ return true;
+}
+
+/* ---------- chão: tiles de mapa em projeção Mercator ---------- */
+function mercX(lon,z){return (lon+180)/360*Math.pow(2,z);}
+function mercY(lat,z){const s=Math.sin(clamp(lat,-85,85)*RAD);return (.5-Math.log((1+s)/(1-s))/(4*Math.PI))*Math.pow(2,z);}
+const TILE_URLS={
+ esri:(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
+ osm :(z,x,y)=>`https://tile.openstreetmap.org/${z}/${x}/${y}.png`
+};
+function loadTileImg(url){return new Promise((res,rej)=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=()=>rej(new Error("tile"));i.src=url;});}
+async function buildGround(F,kind,id){
+ const gl=S.gl,b=F.bounds;
+ // grade do chão (usa a mesma projeção da nuvem)
+ const G=48,verts=new Float32Array((G+1)*(G+1)*4);let zoom=2,tx0=0,ty0=0,nx=1,ny=1;
+ if(kind!=="none"){
+  for(zoom=10;zoom>2;zoom--){
+   tx0=Math.floor(Math.min(mercX(b.w,zoom),mercX(b.e,zoom)));const tx1=Math.floor(Math.max(mercX(b.w,zoom),mercX(b.e,zoom)));
+   ty0=Math.floor(Math.min(mercY(b.n,zoom),mercY(b.s,zoom)));const ty1=Math.floor(Math.max(mercY(b.n,zoom),mercY(b.s,zoom)));
+   nx=tx1-tx0+1;ny=ty1-ty0+1;if(nx*ny<=36)break;
+  }
+ }
+ for(let j=0;j<=G;j++)for(let i=0;i<=G;i++){
+  const lat=b.s+(b.n-b.s)*j/G,lon=b.w+(b.e-b.w)*i/G,[x,y]=F.proj(lat,lon),o=(j*(G+1)+i)*4;
+  verts[o]=x;verts[o+1]=y;verts[o+2]=(mercX(lon,zoom)-tx0)/nx;verts[o+3]=(mercY(lat,zoom)-ty0)/ny;
+ }
+ const ind=[];for(let j=0;j<G;j++)for(let i=0;i<G;i++){const a=j*(G+1)+i;ind.push(a,a+1,a+G+1,a+1,a+G+2,a+G+1);}
+ if(!S.groundVAO){S.groundVAO=gl.createVertexArray();S.groundVBO=gl.createBuffer();S.groundIBO=gl.createBuffer();}
+ gl.bindVertexArray(S.groundVAO);
+ gl.bindBuffer(gl.ARRAY_BUFFER,S.groundVBO);gl.bufferData(gl.ARRAY_BUFFER,verts,gl.STATIC_DRAW);
+ const pg=S.progs.ground,aXY=gl.getAttribLocation(pg,"aXY"),aUV=gl.getAttribLocation(pg,"aUV");
+ gl.enableVertexAttribArray(aXY);gl.vertexAttribPointer(aXY,2,gl.FLOAT,false,16,0);
+ gl.enableVertexAttribArray(aUV);gl.vertexAttribPointer(aUV,2,gl.FLOAT,false,16,8);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,S.groundIBO);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint16Array(ind),gl.STATIC_DRAW);
+ S.groundCount=ind.length;gl.bindVertexArray(null);
+ S.hasTex=false;S.dirty=true;
+ if(kind==="none")return;
+ // imagens do mapa
+ const cv=document.createElement("canvas");cv.width=nx*256;cv.height=ny*256;const cx=cv.getContext("2d");
+ cx.fillStyle="#0b1a2b";cx.fillRect(0,0,cv.width,cv.height);
+ let ok=0;
+ await Promise.all([...Array(nx*ny).keys()].map(async n=>{
+  const tx=tx0+n%nx,ty=ty0+Math.floor(n/nx),wrap=Math.pow(2,zoom);
+  try{const im=await loadTileImg(TILE_URLS[kind](zoom,((tx%wrap)+wrap)%wrap,ty));cx.drawImage(im,(tx-tx0)*256,(ty-ty0)*256);ok++;}catch(e){}
+ }));
+ if(id!==S.loadId)return;
+ if(!ok){S.hasTex=false;return;}
+ if(!S.groundTex)S.groundTex=gl.createTexture();
+ gl.bindTexture(gl.TEXTURE_2D,S.groundTex);
+ gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+ gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,cv);
+ gl.generateMipmap(gl.TEXTURE_2D);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+ gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+ S.hasTex=true;S.dirty=true;
+}
+
+/* ---------- upload da malha da nuvem ---------- */
+function uploadCloud(F){
+ const gl=S.gl,m=buildCloudMesh(F);S.mesh=m;
+ if(!S.cloudVAO){S.cloudVAO=gl.createVertexArray();S.cloudVBO=gl.createBuffer();S.cloudIBO=gl.createBuffer();}
+ gl.bindVertexArray(S.cloudVAO);
+ gl.bindBuffer(gl.ARRAY_BUFFER,S.cloudVBO);gl.bufferData(gl.ARRAY_BUFFER,m.vbuf,gl.DYNAMIC_DRAW);
+ const p=S.progs.cloud,st=m.STRIDE*4;
+ const at=(n,size,off)=>{const l=gl.getAttribLocation(p,n);gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,size,gl.FLOAT,false,st,off*4);};
+ at("aXY",2,0);at("aZc",1,2);at("aH",1,3);at("aSl",2,4);at("aVis",1,6);at("aSide",1,7);at("aTop",1,8);at("aAlpha",1,9);
+ gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,S.cloudIBO);gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,m.ibuf,gl.DYNAMIC_DRAW);
+ gl.bindVertexArray(null);
+ S.dirty=true;
+}
+
+/* ---------- caixa do domínio (como no vídeo) ---------- */
+function uploadBox(F){
+ const gl=S.gl;let x0=1e9,x1=-1e9,y0=1e9,y1=-1e9;
+ for(let k=0;k<F.N;k++){if(F.X[k]<x0)x0=F.X[k];if(F.X[k]>x1)x1=F.X[k];if(F.Y[k]<y0)y0=F.Y[k];if(F.Y[k]>y1)y1=F.Y[k];}
+ S.box={x0,x1,y0,y1};
+ if(!S.boxVAO){S.boxVAO=gl.createVertexArray();S.boxVBO=gl.createBuffer();}
+ gl.bindVertexArray(S.boxVAO);gl.bindBuffer(gl.ARRAY_BUFFER,S.boxVBO);
+ const l=gl.getAttribLocation(S.progs.line,"aP");gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,3,gl.FLOAT,false,0,0);
+ gl.bindVertexArray(null);updateBoxHeight();
+}
+function updateBoxHeight(){
+ if(!S.box||!S.gl)return;
+ const gl=S.gl,{x0,x1,y0,y1}=S.box,h=18*S.exag;
+ const c=[[x0,y0],[x1,y0],[x1,y1],[x0,y1]],v=[];
+ for(let i=0;i<4;i++){const a=c[i],b=c[(i+1)%4];v.push(a[0],a[1],0,b[0],b[1],0, a[0],a[1],h,b[0],b[1],h, a[0],a[1],0,a[0],a[1],h);}
+ gl.bindBuffer(gl.ARRAY_BUFFER,S.boxVBO);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(v),gl.DYNAMIC_DRAW);S.boxCount=v.length/3;
+}
+
+/* ---------- câmera ---------- */
+function eyePos(){
+ const c=S.cam,r=c.dist*S.radius*2.5;
+ return [c.tx+r*Math.cos(c.pitch)*Math.sin(c.yaw),c.ty-r*Math.cos(c.pitch)*Math.cos(c.yaw),c.tz+r*Math.sin(c.pitch)];
+}
+function resetCamera(){
+ S.cam={yaw:-.5,pitch:.62,dist:1,tx:0,ty:0,tz:S.exag*2};S.dirty=true;
+}
+function resize(){
+ if(!S.gl)return;
+ const dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(2,S.stage.clientWidth),h=Math.max(2,S.stage.clientHeight);
+ if(S.canvas.width!==Math.round(w*dpr)||S.canvas.height!==Math.round(h*dpr)){S.canvas.width=Math.round(w*dpr);S.canvas.height=Math.round(h*dpr);S.dirty=true;}
+}
+function draw(){
+ const gl=S.gl;if(!gl||!S.open)return;
+ resize();
+ const w=S.canvas.width,h=S.canvas.height,contour=S.mode===1;
+ gl.viewport(0,0,w,h);
+ contour?gl.clearColor(1,1,1,1):gl.clearColor(.027,.063,.114,1);
+ gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+ if(!S.field)return;
+ const eye=eyePos(),c=S.cam;
+ const far=S.radius*40,vp=M.mul(M.persp(.82,w/h,S.radius*.02,far),M.look(eye,[c.tx,c.ty,c.tz],[0,0,1]));
+ gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+ // chão
+ if(!contour&&S.groundVAO){
+  const p=S.progs.ground;gl.useProgram(p);
+  gl.uniformMatrix4fv(p.u("uVP"),false,vp);gl.uniform1i(p.u("uHasTex"),S.hasTex?1:0);gl.uniform1f(p.u("uGrid"),Math.pow(10,Math.round(Math.log10(S.radius/3))));
+  if(S.hasTex){gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,S.groundTex);gl.uniform1i(p.u("uTex"),0);}
+  gl.bindVertexArray(S.groundVAO);gl.drawElements(gl.TRIANGLES,S.groundCount,gl.UNSIGNED_SHORT,0);
+ }
+ // caixa do domínio
+ if(S.boxVAO){
+  const p=S.progs.line;gl.useProgram(p);gl.uniformMatrix4fv(p.u("uVP"),false,vp);
+  gl.uniform4f(p.u("uC"),...(contour?[.05,.05,.05,1]:[.7,.85,1,.35]));
+  gl.bindVertexArray(S.boxVAO);gl.drawArrays(gl.LINES,0,S.boxCount);
+ }
+ // nuvem
+ if(S.mesh&&S.mesh.count){
+  const p=S.progs.cloud;gl.useProgram(p);
+  gl.uniformMatrix4fv(p.u("uVP"),false,vp);gl.uniform1f(p.u("uExag"),S.exag);gl.uniform1i(p.u("uMode"),S.mode);
+  gl.uniform1f(p.u("uOpacity"),S.opacity);gl.uniform3f(p.u("uEye"),eye[0],eye[1],eye[2]);
+  gl.bindVertexArray(S.cloudVAO);
+  if(contour){gl.depthMask(true);gl.disable(gl.BLEND);gl.drawElements(gl.TRIANGLES,S.mesh.count,gl.UNSIGNED_INT,0);}
+  else{
+   gl.enable(gl.BLEND);gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);gl.depthMask(S.opacity>=.98);
+   // de baixo para cima: base primeiro, topo depois (câmera sempre acima do solo)
+   gl.drawElements(gl.TRIANGLES,S.mesh.half,gl.UNSIGNED_INT,S.mesh.half*4);
+   gl.drawElements(gl.TRIANGLES,S.mesh.half,gl.UNSIGNED_INT,0);
+   gl.depthMask(true);gl.disable(gl.BLEND);
+  }
+ }
+ gl.bindVertexArray(null);
+}
+function loop(){
+ S.raf=0;
+ if(!S.open)return;
+ if(S.dirty){S.dirty=false;try{draw();}catch(e){console.error("[LOCAL3D]",e);}}
+ S.raf=requestAnimationFrame(loop);
+}
+
+/* ---------- controles (mouse, toque, roda) ---------- */
+let controlsBound=false;
+function bindControls(){
+ if(controlsBound)return;controlsBound=true;
+ const el=S.canvas,ptr=new Map();let lastPinch=0;
+ el.style.touchAction="none";
+ el.addEventListener("pointerdown",e=>{el.setPointerCapture(e.pointerId);ptr.set(e.pointerId,{x:e.clientX,y:e.clientY,b:e.button,shift:e.shiftKey});});
+ el.addEventListener("pointerup",e=>{ptr.delete(e.pointerId);lastPinch=0;});
+ el.addEventListener("pointercancel",e=>{ptr.delete(e.pointerId);lastPinch=0;});
+ el.addEventListener("contextmenu",e=>e.preventDefault());
+ el.addEventListener("pointermove",e=>{
+  const p=ptr.get(e.pointerId);if(!p)return;
+  const dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(ptr.size===2){
+   const [a,b]=[...ptr.values()],d=Math.hypot(a.x-b.x,a.y-b.y);
+   if(lastPinch)S.cam.dist=clamp(S.cam.dist*lastPinch/d,.08,6);
+   lastPinch=d;S.dirty=true;return;
+  }
+  if(p.b===2||e.shiftKey||p.shift){
+   const r=S.cam.dist*S.radius*2.5*.0016,sy=Math.sin(S.cam.yaw),cy=Math.cos(S.cam.yaw);
+   S.cam.tx+=(-dx*cy-dy*sy*Math.sin(S.cam.pitch))*r;S.cam.ty+=(-dx*sy+dy*cy*Math.sin(S.cam.pitch))*r;
+  }else{
+   S.cam.yaw-=dx*.006;S.cam.pitch=clamp(S.cam.pitch+dy*.005,.05,1.52);
+  }
+  S.dirty=true;
+ });
+ el.addEventListener("wheel",e=>{e.preventDefault();S.cam.dist=clamp(S.cam.dist*Math.exp(e.deltaY*.0012),.08,6);S.dirty=true;},{passive:false});
+ window.addEventListener("resize",()=>{if(S.open){resize();S.dirty=true;}});
+ $("lc3dStyle").addEventListener("change",e=>{S.mode=Number(e.target.value);S.dirty=true;});
+ $("lc3dBase").addEventListener("change",e=>{S.base=e.target.value;if(S.field)buildGround(S.field,S.base,S.loadId);});
+ $("lc3dExag").addEventListener("input",e=>{S.exag=Number(e.target.value);updateBoxHeight();$("lc3dExagV").textContent="×"+S.exag;updateHud();S.dirty=true;});
+ $("lc3dOpa").addEventListener("input",e=>{S.opacity=Number(e.target.value)/100;S.dirty=true;});
+ $("lc3dReset").addEventListener("click",resetCamera);
+ $("lc3dRefresh").addEventListener("click",()=>load(true));
+ $("lc3dClose").addEventListener("click",close);
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&S.open)close();});
+}
+
+/* ---------- interface ---------- */
+function setMsg(t,err){const m=$("lc3dMsg");if(!m)return;m.textContent=t||"";m.style.display=t?"block":"none";m.classList.toggle("err",!!err);}
+function fmtTime(d){return d?d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"—";}
+function updateHud(){
+ if(!S.field)return;
+ $("lc3dHud").textContent=`Domínio ${Math.round(S.field.kmX).toLocaleString("pt-BR")} × ${Math.round(S.field.kmY).toLocaleString("pt-BR")} km · exagero vertical ×${S.exag}`;
+}
+function setReadouts(F,irTime,visTime){
+ const s=F.stats;
+ $("lc3dCover").textContent=(s.cover*100).toFixed(0)+" %";
+ $("lc3dAvg").textContent=s.avgTop?s.avgTop.toFixed(1).replace(".",",")+" km":"—";
+ $("lc3dMax").textContent=s.maxTop?s.maxTop.toFixed(1).replace(".",",")+" km":"—";
+ const dayTxt=s.dayFrac>.85?"dia":s.dayFrac<.15?"noite":"amanhecer/entardecer";
+ const age=irTime?Math.max(0,Math.round((Date.now()-irTime.getTime())/60000)):null;
+ $("lc3dTime").textContent=irTime?fmtTime(irTime):fmtTime(new Date());
+ $("lc3dTimeSub").textContent=age!=null?`imagem há ${age} min`:"hora da consulta";
+ $("lc3dNote").textContent=
+  `Nuvens reconstruídas do satélite GOES-19 (observação real, sem simulação): topo pela temperatura do canal IR 13`+
+  (s.dayFrac>.15?`; presença e espessura pelo canal visível 02 (${dayTxt})`:`; sem luz solar na área, só o IR é usado (${dayTxt}), então nuvens baixas e quentes não aparecem`)+
+  `. A base e a espessura são estimadas, pois o satélite vê apenas o topo. Atualiza sozinho a cada 5 min. Arraste para girar, Shift+arraste para mover, roda/pinça para zoom.`;
+}
+
+/* ---------- carga dos dados reais ---------- */
+async function load(manual){
+ if(!S.bounds)return;
+ const id=++S.loadId;
+ setMsg("Baixando imagens GOES-19 (IR + visível)…");
+ $("lc3dLive").classList.add("busy");
+ try{
+  const [ir,vis]=await Promise.all([fetchLuma(SRC.ir),fetchLuma(SRC.vis)]);
+  if(id!==S.loadId)return;
+  const b=S.bounds,F=buildField(vis,ir,{s:b[0][0],w:b[0][1],n:b[1][0],e:b[1][1]},Date.now());
+  if(id!==S.loadId)return;
+  S.field=F;S.radius=Math.hypot(F.kmX,F.kmY)/2;
+  uploadCloud(F);uploadBox(F);updateHud();setReadouts(F,ir.time||vis.time,vis.time);
+  if(!S.cameraInit){S.cameraInit=true;resetCamera();}
+  buildGround(F,S.base,id);
+  if(!F.stats.valid)setMsg("A área escolhida está fora do disco visível do GOES-19.",true);
+  else if(!S.mesh.count)setMsg("Nenhuma nuvem detectada nesta área agora (céu limpo). Nada foi desenhado artificialmente.");
+  else setMsg("");
+  $("lc3dLive").classList.remove("busy","off");
+ }catch(err){
+  if(id!==S.loadId)return;
+  console.error("[LOCAL3D]",err);
+  S.field=S.field||null;
+  setMsg("Não consegui ler o satélite GOES-19 agora ("+(err&&err.message||err)+"). Se for bloqueio de CORS da NOAA, defina window.LC3D_PROXY. Nenhuma nuvem fictícia foi desenhada.",true);
+  $("lc3dLive").classList.remove("busy");$("lc3dLive").classList.add("off");
+ }
+ S.dirty=true;
+}
+
+/* ---------- abrir / fechar ---------- */
+function open(bounds){
+ const m=$("lc3dModal");if(!m)return;
+ const b=[[Math.min(bounds[0][0],bounds[1][0]),Math.min(bounds[0][1],bounds[1][1])],[Math.max(bounds[0][0],bounds[1][0]),Math.max(bounds[0][1],bounds[1][1])]];
+ // limita latitudes e evita áreas minúsculas/degeneradas
+ b[0][0]=clamp(b[0][0],-80,80);b[1][0]=clamp(b[1][0],-80,80);
+ if(b[1][0]-b[0][0]<.05||b[1][1]-b[0][1]<.05){return;}
+ S.bounds=b;S.field=null;S.mesh=null;S.cameraInit=false;
+ const kmX=(b[1][1]-b[0][1])*KM_LON*Math.cos((b[0][0]+b[1][0])/2*RAD),kmY=(b[1][0]-b[0][0])*KM_LAT;
+ S.exag=clamp(Math.round(.05*Math.max(kmX,kmY)/10),2,80);
+ m.classList.add("open");m.setAttribute("aria-hidden","false");
+ S.open=true;
+ if(!initGL()){return;}
+ $("lc3dExag").value=S.exag;$("lc3dExagV").textContent="×"+S.exag;
+ $("lc3dArea").textContent=`Área · ${b[0][0].toFixed(2)}°, ${b[0][1].toFixed(2)}° até ${b[1][0].toFixed(2)}°, ${b[1][1].toFixed(2)}°`;
+ S.dirty=true;resize();
+ if(!S.raf)S.raf=requestAnimationFrame(loop);
+ load();
+ clearInterval(S.timer);S.timer=setInterval(()=>{if(S.open)load();},REFRESH_MS);
+}
+function close(){
+ S.open=false;S.loadId++;clearInterval(S.timer);S.timer=null;cancelAnimationFrame(S.raf);S.raf=0;
+ const m=$("lc3dModal");m.classList.remove("open");m.setAttribute("aria-hidden","true");
+}
+
+/* ---------- API pública (mantém os nomes que o CLOUDGOD já chama) ---------- */
+window.openCloudGod3DForArea=open;
+window.LocalCloud3D={open,close,refresh:()=>load(true),
+ _internals:{buildField,buildCloudMesh,geoToGoes,sunCos,state:S}};
+})();
+
+</script>
+<style id="cg-prod-styles">
+.cgp-modal{position:fixed;inset:0;z-index:99998;background:#020a16d9;display:none;align-items:center;justify-content:center;padding:12px}
+.cgp-modal.open{display:flex}
+.cgp-win{width:min(900px,100%);max-height:94dvh;overflow:auto;background:#0b1d31;color:#eaf2ff;border:1px solid #36516e;border-radius:16px;padding:14px}
+.cgp-win h3{margin:0 0 4px;font-size:13px;letter-spacing:1px}.cgp-win small{color:#9fb5c8;font-size:10px}
+.cgp-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:10px 0}
+.cgp-win input,.cgp-win select,.cgp-win textarea{background:#10263d;color:#eaf6ff;border:1px solid #31516e;border-radius:8px;padding:8px;font-size:11px;font-family:inherit}
+.cgp-win textarea{width:100%;min-height:90px}.cgp-win canvas{max-width:100%;background:#071321;border-radius:8px}
+.cgp-warn{font-size:9px;color:#ffd37a;line-height:1.5}
+</style>
+<script id="cg-prod-js">
+(function(){
+const $=s=>document.querySelector(s);
+function modal(id,title,sub,body){const m=document.createElement('div');m.className='cgp-modal';m.id=id;
+ m.innerHTML='<div class="cgp-win"><div class="cgp-row" style="margin-top:0"><div><h3>'+title+'</h3><small>'+sub+'</small></div><button class="secondary" style="margin-left:auto" data-x>FECHAR</button></div>'+body+'</div>';
+ m.onclick=e=>{if(e.target===m||e.target.dataset.x!==undefined)m.classList.remove('open')};document.body.appendChild(m);return m}
+window.cgOpen=id=>{const m=document.getElementById(id);if(m){m.classList.add('open');const f=window['cgOn_'+id];if(f)f()}};
+function dl(c,n){const a=document.createElement('a');a.download=n;a.href=c.toDataURL('image/png');a.click()}
+/* ---- cores dBZ ---- */
+const ST=[[5,'#6fd3ff'],[15,'#2f8cff'],[25,'#27c25a'],[35,'#f4e04d'],[45,'#f59a2b'],[55,'#e0342f'],[65,'#c21fb8'],[75,'#ffffff']];
+function col(d){if(!(d>=5))return null;let c=ST[0][1];for(const s of ST)if(d>=s[0])c=s[1];return c}
+/* ---- leitor NetCDF clássico (CDF-1/2) ---- */
+function ncParse(buf){const v=new DataView(buf),u=new Uint8Array(buf);let p=4;
+ if(String.fromCharCode(u[0],u[1],u[2])!=='CDF')throw Error('Arquivo NetCDF-4/HDF5: converta para NetCDF clássico (nccopy -k classic arquivo.nc novo.nc) e envie de novo.');
+ const ver=u[3],i32=()=>{const x=v.getInt32(p);p+=4;return x},off=()=>{if(ver===2){const x=Number(v.getBigInt64(p));p+=8;return x}return i32()};
+ const nrec=i32(),nm=()=>{const n=i32(),s=new TextDecoder().decode(u.subarray(p,p+n));p+=(n+3)&~3;return s};
+ const SZ=[0,1,1,2,4,4,8];
+ const val=(t,c)=>{const s=SZ[t];let r;if(t===2)r=new TextDecoder().decode(u.subarray(p,p+c)).replace(/\0+$/,'');else{r=[];for(let k=0;k<c;k++){const q=p+k*s;r.push(t===1?v.getInt8(q):t===3?v.getInt16(q):t===4?v.getInt32(q):t===5?v.getFloat32(q):v.getFloat64(q))}}p+=(c*s+3)&~3;return r};
+ const at=()=>{i32();const n=i32(),o={};for(let k=0;k<n;k++){const a=nm(),t=i32(),c=i32();o[a]=val(t,c)}return o};
+ i32();let n=i32();const dims=[];for(let k=0;k<n;k++){const a=nm(),s=i32();dims.push({n:a,s:s||nrec})}
+ const g=at();i32();n=i32();const vars={};
+ for(let k=0;k<n;k++){const a=nm(),nd=i32(),ids=[];for(let j=0;j<nd;j++)ids.push(i32());const t=i32(),A=at();i32();const b=off();vars[a]={ids,A,t,b}}
+ const read=a=>{const V=vars[a],sh=V.ids.map(i=>dims[i].s),N=sh.reduce((x,y)=>x*y,1),s=SZ[V.t],out=new Float32Array(N);
+  const fv=V.A._FillValue?.[0],sf=V.A.scale_factor?.[0]??1,ao=V.A.add_offset?.[0]??0;
+  for(let k=0;k<N;k++){const q=V.b+k*s;let x=V.t===1?v.getInt8(q):V.t===3?v.getInt16(q):V.t===4?v.getInt32(q):V.t===5?v.getFloat32(q):v.getFloat64(q);out[k]=(x===fv)?NaN:x*sf+ao}
+  return{sh,data:out}};
+ return{dims,g,vars,read}}
+/* ---- Reconstrução por radar + NC automático ---- */
+modal('cgVolModal','RECONSTRUÇÃO POR RADAR · DADOS VOLUMÉTRICOS (.NC)','Carregamento automático do NetCDF volumétrico mais recente (atualiza a cada 5 min).',
+ '<div class="cgp-row"><select id="cgNcVar"></select><label>Nível <input type="range" id="cgNcZ" min="0" max="0" value="0"></label><b id="cgNcZl">—</b><button class="secondary" id="cgNcRe">ATUALIZAR</button><button class="primary" id="cgNcCarta">GERAR CARTA METEOROLÓGICA</button></div><canvas id="cgNcCv" width="800" height="600"></canvas><div class="cgp-warn" id="cgNcMsg"></div>');
+let NC=null,F=null,tm=null,meta={r:'—',d:'—'};
+const nm=id=>$(id);
+function draw(){const cv=nm('#cgNcCv'),x=cv.getContext('2d');x.fillStyle='#071321';x.fillRect(0,0,800,600);if(!F)return;
+ const{sh,data}=F,[nz,ny,nx]=sh.slice(-3),z=+nm('#cgNcZ').value,w=Math.min(700/nx,490/ny);
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const c=col(data[z*ny*nx+j*nx+i]);if(c){x.fillStyle=c;x.fillRect(50+i*w,70+(ny-1-j)*w,Math.ceil(w),Math.ceil(w))}}
+ x.fillStyle='#fff';x.font='bold 15px Arial';x.fillText('CLOUDGOD · CARTA METEOROLÓGICA · REFLETIVIDADE (dBZ)',16,24);x.font='11px Arial';
+ x.fillText('Radar: '+meta.r+'   Data: '+meta.d+'   '+nm('#cgNcZl').textContent,16,44);
+ ST.forEach((s,k)=>{x.fillStyle=s[1];x.fillRect(560+k*28,566,28,10);x.fillStyle='#fff';x.fillText(s[0],562+k*28,588)})}
+function zlab(){const z=+nm('#cgNcZ').value,k=['z','height','altitude','level'].find(n=>NC.vars[n]);let t='nível '+(z+1);
+ if(k){const a=NC.read(k).data[z];if(Number.isFinite(a))t+=' · '+(a>100?(a/1000).toFixed(1):a.toFixed(1))+' km'}nm('#cgNcZl').textContent=t}
+function loadVar(){const n=nm('#cgNcVar').value;F=NC.read(n);nm('#cgNcZ').max=F.sh.slice(-3)[0]-1;zlab();draw();nm('#cgNcMsg').textContent='Variável '+n+' · grade '+F.sh.join('×')+'. Fonte: NetCDF do backend (sem simulação).'}
+async function ncAuto(){const base=window.CG_RADAR_NC_URL||((typeof BT_BACKEND_URL!=='undefined'?BT_BACKEND_URL.replace(/\/$/,''):'')+'/radar.nc'),u=base+'?t='+Date.now(),m=nm('#cgNcMsg');m.textContent='Baixando o NetCDF mais recente…';
+ try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);NC=ncParse(await r.arrayBuffer());
+  const ks=Object.keys(NC.vars).filter(k=>NC.vars[k].ids.length>=3);if(!ks.length)throw Error('sem variável 3D (z,y,x)');
+  ks.sort((a,b)=>(/refl|dbz|zh|dz/i.test(b)?1:0)-(/refl|dbz|zh|dz/i.test(a)?1:0));
+  const g=NC.g;meta={r:g.station_name||g.site_name||g.instrument_name||g.title||'—',d:g.time_coverage_end||g.time_coverage_start||g.time_reference||'—'};
+  nm('#cgNcVar').innerHTML=ks.map(k=>'<option>'+k+'</option>').join('');loadVar()}
+ catch(e){m.textContent='Não consegui carregar o NC automático ('+e.message+'). Endereço tentado: '+base+'. O backend precisa servir NetCDF clássico nesse caminho com CORS liberado; para outro endereço, defina window.CG_RADAR_NC_URL.'}}
+nm('#cgNcVar').onchange=()=>NC&&loadVar();nm('#cgNcZ').oninput=()=>{if(NC){zlab();draw()}};nm('#cgNcRe').onclick=ncAuto;nm('#cgNcCarta').onclick=()=>{draw();dl(nm('#cgNcCv'),'carta-meteorologica.png')};
+window.cgOn_cgVolModal=()=>{ncAuto();clearInterval(tm);tm=setInterval(()=>{if(nm('#cgVolModal').classList.contains('open'))ncAuto()},300000)};
+window.cgReconSat=()=>typeof launchAreaCloud3D==='function'&&launchAreaCloud3D();
+window.cgReconRadar=()=>cgOpen('cgVolModal');
+/* ---- PRODUTO 2 · ALTITUDE (NOAA/IGRA automático) ---- */
+modal('cgAltModal','ALTITUDE · ESTAÇÃO SINÓTICA','Categoria: METEOROLOGIA AERONÁUTICA · PILOT / TEMP · dados automáticos NOAA/IGRA',
+ '<div class="cgp-row"><select id="cgAltSt"></select><select id="cgAltTp"><option value="TEMP">TEMP (T e Td × pressão)</option><option value="PILOT">PILOT (vento × altura)</option></select><button class="primary" id="cgAltGo">BUSCAR E PLOTAR</button><button class="secondary" id="cgAltPng">BAIXAR PNG</button></div><canvas id="cgAltCv" width="800" height="560"></canvas><div class="cgp-warn" id="cgAltMsg"></div>');
+function igra(txt,id){const out=[];let c=null;for(const l of txt.split(/\r?\n/)){if(l[0]==='#'){if(l.slice(1,12).trim()===id){c={y:+l.slice(13,17),m:+l.slice(18,20),d:+l.slice(21,23),h:+l.slice(24,26),rows:[]};out.push(c)}else c=null}
+ else if(c&&l.trim()){const n=(a,b,s)=>{const q=l.slice(a,b).trim(),v=+q;return q===''||!Number.isFinite(v)||v<=-8888?null:v/s};c.rows.push({p:n(9,15,100),z:n(16,21,1),t:n(22,27,10),dp:n(34,39,10),dir:n(40,45,1),kt:n(46,51,10)==null?null:n(46,51,10)*1.943844})}}
+ return out.filter(s=>s.rows.length>3)}
+function zFill(rows){const k=rows.filter(r=>r.p!=null&&r.z!=null).sort((a,b)=>b.p-a.p);rows.forEach(r=>{if(r.z==null&&r.p!=null&&k.length>1){for(let i=0;i<k.length-1;i++)if(r.p<=k[i].p&&r.p>=k[i+1].p){const f=Math.log(k[i].p/r.p)/Math.log(k[i].p/k[i+1].p);r.z=k[i].z+f*(k[i+1].z-k[i].z);break}}})}
+function frame(x,b,xr,yr,xl,yl,ylog,tk){x.strokeStyle='#27425e';x.fillStyle='#9fb5c8';x.font='10px Arial';x.strokeRect(b[0],b[1],b[2],b[3]);
+ const X=v=>b[0]+(v-xr[0])/(xr[1]-xr[0])*b[2],Y=v=>ylog?b[1]+b[3]-(Math.log(v)-Math.log(yr[0]))/(Math.log(yr[1])-Math.log(yr[0]))*b[3]:b[1]+b[3]-(v-yr[0])/(yr[1]-yr[0])*b[3];
+ const st=(xr[1]-xr[0])>200?60:(xr[1]-xr[0])>60?10:5;for(let v=Math.ceil(xr[0]/st)*st;v<=xr[1];v+=st){x.beginPath();x.moveTo(X(v),b[1]);x.lineTo(X(v),b[1]+b[3]);x.stroke();x.fillText(v,X(v)-8,b[1]+b[3]+13)}
+ tk.forEach(v=>{x.beginPath();x.moveTo(b[0],Y(v));x.lineTo(b[0]+b[2],Y(v));x.stroke();x.fillText(v,b[0]-34,Y(v)+3)});x.fillText(xl,b[0]+b[2]/2-20,b[1]+b[3]+28);x.fillText(yl,b[0]-34,b[1]-6);return[X,Y]}
+function line(x,pts,c){x.strokeStyle=c;x.lineWidth=2;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke()}
+nm('#cgAltGo').onclick=async()=>{const cv=nm('#cgAltCv'),x=cv.getContext('2d'),m=nm('#cgAltMsg'),wmo=nm('#cgAltSt').value,id='BRM000'+wmo,tp=nm('#cgAltTp').value;
+ x.fillStyle='#071321';x.fillRect(0,0,800,560);m.textContent='Consultando NOAA/IGRA…';
+ try{let S=[],yr=new Date().getUTCFullYear(),err=null;for(const y of [yr,yr-1]){try{S=igra(await fetchIGRAStationYear(id,y),id)}catch(e){err=e}if(S.length)break}
+  if(!S.length)throw err||Error('sem sondagens no arquivo recente');
+  S.sort((a,b)=>Date.UTC(b.y,b.m-1,b.d,b.h)-Date.UTC(a.y,a.m-1,a.d,a.h));
+  const ok=tp==='TEMP'?s=>s.rows.filter(r=>r.p!=null&&r.t!=null).length>=6:s=>{zFill(s.rows);return s.rows.filter(r=>r.z!=null&&r.dir!=null&&r.kt!=null).length>=4};
+  const s=S.find(ok);if(!s)throw Error('sondagem sem níveis suficientes para '+tp);
+  const lab=nm('#cgAltSt').selectedOptions[0].text+' · '+String(s.d).padStart(2,'0')+'/'+String(s.m).padStart(2,'0')+'/'+s.y+' '+String(s.h).padStart(2,'0')+'Z';
+  x.fillStyle='#fff';x.font='bold 14px Arial';x.fillText('CLOUDGOD · ALTITUDE · '+tp+' · '+lab,14,22);
+  if(tp==='TEMP'){const R=s.rows.filter(r=>r.p!=null&&r.t!=null&&r.p>=100).sort((a,b)=>b.p-a.p),all=R.flatMap(r=>r.dp==null?[r.t]:[r.t,r.t-r.dp]),t0=Math.floor(Math.min(...all)/10)*10,t1=Math.ceil(Math.max(...all)/10)*10;
+   const[X,Y]=frame(x,[60,40,700,470],[t0,t1],[100,1050],'Temperatura (°C)','hPa',true,[1000,850,700,500,300,200,100]);
+   line(x,R.map(r=>[X(r.t),Y(r.p)]),'#ff6b6b');line(x,R.filter(r=>r.dp!=null).map(r=>[X(r.t-r.dp),Y(r.p)]),'#53c8ff');x.fillStyle='#ff6b6b';x.fillText('T',720,60);x.fillStyle='#53c8ff';x.fillText('Td',720,76)}
+  else{const R=s.rows.filter(r=>r.z!=null&&r.dir!=null&&r.kt!=null).sort((a,b)=>a.z-b.z),zm=Math.ceil(Math.max(...R.map(r=>r.z))/5000)*5000,km=Math.max(20,Math.ceil(Math.max(...R.map(r=>r.kt))/10)*10),tk=[];for(let v=0;v<=zm;v+=zm/5)tk.push(Math.round(v));
+   const[X1,Y1]=frame(x,[60,40,330,470],[0,km],[0,zm],'Vento (kt)','m',false,tk),[X2]=frame(x,[430,40,330,470],[0,360],[0,zm],'Direção (°)','',false,[]);
+   line(x,R.map(r=>[X1(r.kt),Y1(r.z)]),'#8cdbff');x.fillStyle='#ffd37a';R.forEach(r=>x.fillRect(X2(r.dir)-2,Y1(r.z)-2,4,4))}
+  m.textContent='Fonte: NOAA IGRA 2.2, última sondagem utilizável da estação ('+lab+'). Dados observados, sem simulação.'}
+ catch(e){m.textContent='Não foi possível carregar: '+e.message+'. Se o navegador bloquear a NOAA (CORS), é preciso um proxy.'}};
+nm('#cgAltPng').onclick=()=>dl(nm('#cgAltCv'),'altitude.png');
+window.cgOn_cgAltModal=()=>{const s=document.getElementById('rsStation'),t=nm('#cgAltSt');if(!t.options.length)t.innerHTML=s?s.innerHTML:'<option value="83378">Brasília · 83378</option><option value="83746">Rio de Janeiro · 83746</option><option value="83779">São Paulo · 83779</option>'};
+/* ---- PRODUTO 3 · AVISOS (INMET automático) ---- */
+modal('cgAvisoModal','AVISOS DA DEFESA CIVIL EM POLÍGONO','Categoria: METEOROLOGIA TRADICIONAL · avisos oficiais do INMET, texto e polígono automáticos',
+ '<div class="cgp-row"><select id="cgAvSel" style="max-width:100%"></select><button class="secondary" id="cgAvRe">ATUALIZAR</button><button class="primary" id="cgAvPng">BAIXAR PNG</button></div><canvas id="cgAvCv" width="800" height="440"></canvas><div class="cgp-warn" id="cgAvMsg"></div>');
+let AV=[],pl=null;
+const pick=(o,...k)=>{for(const n of k)if(o[n]!=null&&o[n]!=='')return o[n]};
+function geo(o){let g=pick(o,'geometry','geojson','poligono','polygon');if(typeof g==='string'){try{g=JSON.parse(g)}catch(e){g=null}}return g&&(g.type==='Feature'?g.geometry:g)}
+function showAv(){const o=AV[+nm('#cgAvSel').value];if(!o)return;const g=geo(o),mun=pick(o,'municipios','cidades','municipio'),mt=Array.isArray(mun)?mun.map(q=>q.nome||q).join(', '):String(mun||'—'),
+  d={val:String(pick(o,'fim','data_fim','validade','vigencia_fim')||'—'),city:mt.length>120?mt.slice(0,117)+'…':mt,radar:(document.querySelector('.product.active strong')||{}).textContent||'—',code:String(pick(o,'id','codigo','aviso_id')||'—'),
+   msg:[pick(o,'severidade','nivel'),pick(o,'descricao','evento','titulo'),pick(o,'instrucoes','orientacoes','riscos')].filter(Boolean).join(' · ')+' — Fonte: INMET.'};
+ const cv=nm('#cgAvCv'),x=cv.getContext('2d');x.fillStyle='#10263d';x.fillRect(0,0,800,440);x.fillStyle='#a92340';x.fillRect(0,0,800,50);x.fillStyle='#fff';x.font='bold 18px Arial';x.fillText('AVISO METEOROLÓGICO · DEFESA CIVIL / INMET',16,32);
+ x.font='13px Arial';[['VAL',d.val],['CITY',d.city],['NAME RADAR',d.radar],['CODE WARNING',d.code]].forEach((r,i)=>x.fillText(r[0]+': '+r[1],16,80+i*22));
+ x.font='bold 14px Arial';let ln='',y=200;d.msg.split(' ').forEach(t=>{if(x.measureText(ln+t).width>560){x.fillText(ln,16,y);y+=20;ln=''}ln+=t+' '});x.fillText(ln,16,y);
+ if(pl){map.removeLayer(pl);pl=null}
+ if(g&&g.coordinates){pl=L.geoJSON(g,{style:{color:'#ff3d57',weight:2,fillOpacity:.2}}).addTo(map);try{map.fitBounds(pl.getBounds())}catch(e){}
+  const ring=(g.type==='MultiPolygon'?g.coordinates[0][0]:g.coordinates[0]),lo=ring.map(p=>p[0]),la=ring.map(p=>p[1]),a=Math.min(...la),b=Math.max(...la),c=Math.min(...lo),e=Math.max(...lo);
+  x.strokeStyle='#ff3d57';x.fillStyle='#ff3d5744';x.beginPath();ring.forEach((p,i)=>{const X=620+(p[0]-c)/(e-c||1)*160,Y=150+(1-(p[1]-a)/(b-a||1))*220;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.closePath();x.fill();x.stroke()}
+ x.fillStyle='#ffd37a';x.font='11px Arial';x.fillText('Fonte: INMET (apiprevmet3.inmet.gov.br) · reprodução automática pelo CLOUDGOD · confirme no INMET/Defesa Civil',16,426)}
+async function avAuto(){const m=nm('#cgAvMsg');m.textContent='Consultando avisos ativos do INMET…';
+ try{const r=await fetch('https://apiprevmet3.inmet.gov.br/avisos/ativos',{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);const j=await r.json(),l=k=>Array.isArray(j[k])?j[k]:Object.values(j[k]||{});
+  AV=[...l('hoje'),...l('futuro')].filter(o=>o&&typeof o==='object');if(!AV.length)throw Error('nenhum aviso ativo');
+  nm('#cgAvSel').innerHTML=AV.map((o,i)=>'<option value="'+i+'">'+[pick(o,'severidade','nivel'),pick(o,'descricao','evento','titulo'),pick(o,'id','codigo')].filter(Boolean).join(' · ')+'</option>').join('');showAv();m.textContent=AV.length+' aviso(s) ativo(s). Texto, validade, municípios e polígono vêm do INMET.'}
+ catch(e){m.textContent='Não foi possível carregar os avisos: '+e.message+'. Se o navegador bloquear o INMET (CORS), é preciso um proxy.'}}
+nm('#cgAvSel').onchange=showAv;nm('#cgAvRe').onclick=avAuto;nm('#cgAvPng').onclick=()=>dl(nm('#cgAvCv'),'aviso-poligono.png');
+window.cgOn_cgAvisoModal=avAuto;
+/* ---- painel de produtos ---- */
+const sec=document.createElement('section');sec.className='panel cg-search-item';sec.dataset.searchItem='1';
+sec.innerHTML='<h3>PRODUTOS CLOUDGOD</h3><label>1 · RECONSTRUÇÃO 3D</label><button class="primary" style="width:100%" onclick="cgReconSat()">☁ RECONSTRUIR POR SATÉLITE (GOES-19)</button><button class="primary" style="width:100%;margin-top:7px" onclick="cgReconRadar()">▦ RECONSTRUIR POR RADAR + DADOS VOLUMÉTRICOS (.NC · automático)</button>'+
+ '<label>2 · ALTITUDE · METEOROLOGIA AERONÁUTICA</label><button class="secondary" style="width:100%" onclick="cgOpen(\'cgAltModal\')">ESTAÇÃO SINÓTICA · PILOT / TEMP</button>'+
+ '<label>3 · METEOROLOGIA TRADICIONAL</label><button class="secondary" style="width:100%" onclick="cgOpen(\'cgAvisoModal\')">AVISOS DA DEFESA CIVIL EM POLÍGONO</button>';
+const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)host.appendChild(sec);
 })();
 </script>
 </body>
