@@ -21,24 +21,28 @@ let h5wasmModulePromise;
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
+// ===== SITEMAP (rota independente, serve XML direto, sem depender de arquivo) =====
+const SITEMAP_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>https://cloudgod-gif-foto.onrender.com/</loc>
+    <lastmod>2026-12-07</lastmod>
+  </url>
+</urlset>
+`;
+app.get('/sitemap.xml', (_req, res) => {
+  res.status(200);
+  res.set('Content-Type', 'application/xml; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.send(SITEMAP_XML);
+});
+// ===== FIM SITEMAP =====
+
 app.get(['/', '/index.html'], (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, 'index.html'), (error) => {
     if (error && !res.headersSent) {
       res.status(500).type('text/plain').send('Não foi possível carregar o index.html. Verifique se ele está na raiz do serviço.');
-    }
-  });
-});
-
-// Sitemap para o Google (precisa ser servido como XML, não HTML nem JSON).
-app.get('/sitemap.xml', (_req, res) => {
-  res.set({
-    'Content-Type': 'application/xml; charset=utf-8',
-    'Cache-Control': 'public, max-age=3600'
-  });
-  res.sendFile(path.join(__dirname, 'sitemap.xml'), (error) => {
-    if (error && !res.headersSent) {
-      res.status(404).type('text/plain').send('sitemap.xml não encontrado na raiz do serviço.');
     }
   });
 });
