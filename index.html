@@ -6909,7 +6909,23 @@ function rsStationLabel(){
  const el=document.getElementById("rsStation");
  return el?.selectedOptions?.[0]?.textContent||el?.value||"Estação";
 }
+let rsFetchToken=0;
+// Arquivos da IGRA: recentes (y2d) e, só quando há data escolhida, o histórico completo
+async function fetchIGRAFile(path){
+ const response=await fetch("https://www.ncei.noaa.gov/data/integrated-global-radiosonde-archive/access/"+path,{cache:"no-store"});
+ if(!response.ok)throw new Error(`NOAA respondeu HTTP ${response.status}.`);
+ const blob=await response.blob(),JSZip=await loadJSZipLibrary(),zip=await JSZip.loadAsync(blob);
+ const filename=Object.keys(zip.files).find(n=>n.toLowerCase().endsWith(".txt"));
+ if(!filename)throw new Error("O ZIP da NOAA não contém arquivo TXT.");
+ return await zip.files[filename].async("string");
+}
+// Remove tudo da sondagem anterior, para nenhum CAPE antigo ficar na tela
+function rsResetView(){
+ clearRadiosonde();
+ ["rsThetaCanvas","rsSRWCanvas"].forEach(id=>{const c=document.getElementById(id);if(c)c.getContext("2d").clearRect(0,0,c.width,c.height);});
+}
 async function fetchLatestRadiosonde(){
+ const token=++rsFetchToken;
  const btn=document.getElementById("rsFetchBtn");
  const status=document.getElementById("rsStatus");
  const stationWMO=document.getElementById("rsStation").value;
@@ -6917,30 +6933,26 @@ async function fetchLatestRadiosonde(){
  const chosenDate=document.getElementById("rsDate").value;
  const chosenHour=document.getElementById("rsHour").value;
  const nowYear=new Date().getUTCFullYear();
+ const time=s=>Date.UTC(s.year,s.month-1,s.day,s.hour<24?s.hour:0);
+ rsResetView();
  btn.disabled=true;btn.textContent="CONSULTANDO NOAA…";
  status.className="rs-status";status.textContent="Baixando o arquivo da NOAA/IGRA e procurando a sondagem solicitada…";
  try{
-  let soundings=[],usedYear=null,lastError=null;
-  const years=chosenDate?[Number(chosenDate.slice(0,4))]:[nowYear,nowYear-1];
-  for(const year of years){
+  const files=[nowYear,nowYear-1].map(y=>({path:`data-y2d/${stationId}-data-beg${y}.txt.zip`,year:y}));
+  if(chosenDate)files.push({path:`data-por/${stationId}-data.txt.zip`,year:"histórico"});
+  let matches=[],usedYear=null,lastError=null,read=false;
+  for(const file of files){
    try{
-    const txt=await fetchIGRAStationYear(stationId,year);
-    soundings=parseIGRAStationFile(txt,stationId);
-    usedYear=year;
-    if(soundings.length)break;
+    const soundings=parseIGRAStationFile(await fetchIGRAFile(file.path),stationId);
+    read=true;
+    matches=soundings.filter(s=>(!chosenDate||new Date(time(s)).toISOString().slice(0,10)===chosenDate)&&(chosenHour==="all"||String(s.hour).padStart(2,"0")===chosenHour));
+    if(matches.length){usedYear=file.year;break;}
    }catch(err){lastError=err;}
+   if(token!==rsFetchToken)return;
   }
-  if(!soundings.length)throw lastError||new Error("Não há sondagens disponíveis para essa estação no arquivo recente da NOAA.");
-  let matches=soundings;
-  if(chosenDate){
-   matches=matches.filter(s=>`${s.year}-${String(s.month).padStart(2,"0")}-${String(s.day).padStart(2,"0")}`===chosenDate);
-  }
-  if(chosenHour!=="all")matches=matches.filter(s=>String(s.hour).padStart(2,"0")===chosenHour);
-  if(!matches.length)throw new Error("Não encontrei sondagem para essa data/horário. Apague a data para buscar a última disponível ou escolha outro horário.");
-  matches.sort((a,b)=>new Date(Date.UTC(b.year,b.month-1,b.day,b.hour))-new Date(Date.UTC(a.year,a.month-1,a.day,a.hour)));
-  const selected=matches[matches.length-1];
-  // A lista foi ordenada de mais recente para mais antiga? Corrige seleção explicitamente.
-  const latest=matches.reduce((a,b)=>new Date(Date.UTC(a.year,a.month-1,a.day,a.hour))>=new Date(Date.UTC(b.year,b.month-1,b.day,b.hour))?a:b);
+  if(token!==rsFetchToken)return;
+  if(!matches.length)throw (!read&&lastError)||new Error("Não há sondagem desta estação para essa data/horário.");
+  const latest=matches.reduce((a,b)=>time(a)>=time(b)?a:b);
   rsLoadedRows=latest.rows;
   rsLoadedMeta={...latest,stationId,stationWMO,stationLabel:rsStationLabel(),source:"NOAA IGRA 2.2",fileYear:usedYear};
   drawSkewT(rsLoadedRows);drawHodograph(rsLoadedRows);renderRadiosondeTable(rsLoadedRows);
@@ -6953,15 +6965,21 @@ async function fetchLatestRadiosonde(){
   document.getElementById("rsSkewEmpty").style.display="none";
   document.getElementById("rsHodoEmpty").style.display="none";
   document.getElementById("rsTableWrap").hidden=false;
+  let capes="não calculado";
+  try{const A=rsxAnalyze(rsLoadedRows);if(A)capes=["SFC","ML","MU"].map(k=>k+" "+(A.parcels[k]?Math.round(A.parcels[k].cape):"—")).join(" · ")+" J/kg";}catch(e){}
+  const age=Math.floor((Date.now()-time(latest))/86400000);
   status.className="rs-status good";
-  status.textContent=`Sondagem carregada automaticamente da NOAA/IGRA: ${rsLoadedMeta.stationLabel} · ${latest.year}-${String(latest.month).padStart(2,"0")}-${String(latest.day).padStart(2,"0")} às ${String(latest.hour).padStart(2,"0")}Z · ${rsLoadedRows.length} níveis. O IGRA é atualizado diariamente; os dados mais recentes podem ter atraso de até cerca de dois dias.`;
+  status.textContent=`${rsLoadedMeta.stationLabel} · ${latest.year}-${String(latest.month).padStart(2,"0")}-${String(latest.day).padStart(2,"0")} às ${String(latest.hour).padStart(2,"0")}Z · ${rsLoadedRows.length} níveis · CAPE: ${capes}.`+(!chosenDate&&age>3?` Atenção: esta é a sondagem mais recente do arquivo e tem ${age} dias.`:"");
  }catch(err){
+  if(token!==rsFetchToken)return;
   status.className="rs-status";
-  status.textContent=`Não foi possível carregar a sondagem: ${err.message} Se o navegador bloquear o acesso à NOAA, será necessário liberar CORS por um proxy/Edge Function; não foi desenhado nenhum perfil fictício.`;
+  status.textContent=`Não foi possível carregar a sondagem: ${err.message} Nenhum gráfico antigo foi mantido.`;
  }finally{
-  btn.disabled=false;btn.textContent="BUSCAR SONDAGEM AUTOMATICAMENTE";
+  if(token===rsFetchToken){btn.disabled=false;btn.textContent="BUSCAR SONDAGEM AUTOMATICAMENTE";}
  }
 }
+// Trocar estação, data ou horário recarrega a sondagem
+["rsStation","rsDate","rsHour"].forEach(id=>document.getElementById(id)?.addEventListener("change",()=>fetchLatestRadiosonde()));
 // ============================================
 // RADIOSSONDAGEM · TERMODINÂMICA E CSV COMPLETO
 // Parcelas SFC / ML / MU (CAPE, CINe, LCL, LFC, EL, LI, EHI), cisalhamento, SRH (Bunkers),
