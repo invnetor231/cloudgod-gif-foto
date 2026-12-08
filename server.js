@@ -38,6 +38,20 @@ app.get('/sitemap.xml', (_req, res) => {
 });
 // ===== FIM SITEMAP =====
 
+// ===== ROBOTS.TXT (libera o Google; rota independente, sem depender de arquivo) =====
+const ROBOTS_TXT = `User-agent: *
+Allow: /
+
+Sitemap: https://cloudgod-gif-foto.onrender.com/sitemap.xml
+`;
+app.get('/robots.txt', (_req, res) => {
+  res.status(200);
+  res.set('Content-Type', 'text/plain; charset=utf-8');
+  res.set('Cache-Control', 'public, max-age=3600');
+  res.send(ROBOTS_TXT);
+});
+// ===== FIM ROBOTS.TXT =====
+
 app.get(['/', '/index.html'], (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, 'index.html'), (error) => {
