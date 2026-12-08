@@ -11,12 +11,18 @@
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <meta content="#070b13" name="theme-color"/>
 <meta name="google-site-verification" content="mj5cxEjTVa9cTwUd8_AroIlkUPuSS2aL5rN4hmzUunE" />
-<title>CLOUDGOD | Radar Meteorológico e Meteorologia em Tempo Real</title>
-  <meta name="description" content="CLOUDGOD: radar meteorológico em tempo real, com chuva, tempestades e previsão do tempo."/>
-<meta name="keywords" content="cloudgod, radar, meteorologia, radar meteorológico"/>
-<meta property="og:title" content="CLOUDGOD | Radar Meteorológico"/>
-<meta property="og:description" content="CLOUDGOD: radar meteorológico em tempo real, com chuva, tempestades e previsão do tempo."/>
+<title>Radar Meteorológico Brasil ao Vivo | CLOUDGOD</title>
+<meta name="description" content="Radar meteorológico do Brasil ao vivo: chuva em tempo real, tempestades, raios, satélite GOES-19, previsão do tempo e modelos ECMWF e GFS. Grátis, no CLOUDGOD."/>
+<meta name="keywords" content="radar meteorológico, radar de chuva, radar do tempo, radar de tempestade, radar ao vivo, previsão do tempo, meteorologia, satélite, raios, cloudgod"/>
+<meta name="robots" content="index, follow"/>
+<link rel="canonical" href="https://cloudgod-gif-foto.onrender.com/"/>
+<meta property="og:title" content="Radar Meteorológico Brasil ao Vivo | CLOUDGOD"/>
+<meta property="og:description" content="Radar de chuva e tempestades em tempo real, satélite, raios e modelos de previsão. Grátis."/>
 <meta property="og:type" content="website"/>
+<meta property="og:url" content="https://cloudgod-gif-foto.onrender.com/"/>
+<meta property="og:locale" content="pt_BR"/>
+<meta name="twitter:card" content="summary"/>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebApplication","name":"CLOUDGOD","alternateName":"Radar Meteorológico CLOUDGOD","url":"https://cloudgod-gif-foto.onrender.com/","applicationCategory":"WeatherApplication","operatingSystem":"Web","inLanguage":"pt-BR","description":"Radar meteorológico do Brasil ao vivo com chuva, tempestades, raios, satélite e modelos de previsão.","offers":{"@type":"Offer","price":"0","priceCurrency":"BRL"}}</script>
   
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"/>
 <style>
@@ -10429,8 +10435,11 @@ function makeProjector(lat0,lon0){
 
 /* ---------- download dos dois canais ---------- */
 async function fetchLuma(url){
- const res=await fetch(proxied(url)+(url.includes("?")?"&":"?")+"t="+Date.now(),{cache:"no-store",mode:"cors"});
- if(!res.ok)throw new Error("HTTP "+res.status);
+ const fresh=url+"?t="+Date.now();let res=null,err=null;
+ for(const u of [proxied(fresh),"https://corsproxy.io/?url="+encodeURIComponent(fresh),"https://api.allorigins.win/raw?url="+encodeURIComponent(fresh)]){
+  try{const r=await fetch(u,{cache:"no-store",mode:"cors"});if(!r.ok)throw new Error("HTTP "+r.status);res=r;break;}catch(e){err=e;}
+ }
+ if(!res)throw err;
  const lastMod=res.headers.get("Last-Modified");
  const bmp=await createImageBitmap(await res.blob());
  const c=document.createElement("canvas");c.width=bmp.width;c.height=bmp.height;
@@ -10892,7 +10901,7 @@ function setReadouts(F,irTime,visTime){
  $("lc3dTime").textContent=irTime?fmtTime(irTime):fmtTime(new Date());
  $("lc3dTimeSub").textContent=age!=null?`imagem há ${age} min`:"hora da consulta";
  $("lc3dNote").textContent=
-  `Nuvens reconstruídas do satélite GOES-19 (observação real, sem simulação): topo pela temperatura do canal IR 13`+
+  `Nuvens reconstruídas do satélite GOES-19 (a partir de observação real): topo pela temperatura do canal IR 13`+
   (s.dayFrac>.15?`; presença e espessura pelo canal visível 02 (${dayTxt})`:`; sem luz solar na área, só o IR é usado (${dayTxt}), então nuvens baixas e quentes não aparecem`)+
   `. A base e a espessura são estimadas, pois o satélite vê apenas o topo. Atualiza sozinho a cada 5 min. Arraste para girar, Shift+arraste para mover, roda/pinça para zoom.`;
 }
@@ -10970,7 +10979,7 @@ window.LocalCloud3D={open,close,refresh:()=>load(true),
 </style>
 <script id="cg-prod-js">
 (function(){
-const $=s=>document.querySelector(s);
+const $=s=>document.querySelector(s);const nm=id=>$(id);
 function modal(id,title,sub,body){const m=document.createElement('div');m.className='cgp-modal';m.id=id;
  m.innerHTML='<div class="cgp-win"><div class="cgp-row" style="margin-top:0"><div><h3>'+title+'</h3><small>'+sub+'</small></div><button class="secondary" style="margin-left:auto" data-x>FECHAR</button></div>'+body+'</div>';
  m.onclick=e=>{if(e.target===m||e.target.dataset.x!==undefined)m.classList.remove('open')};document.body.appendChild(m);return m}
@@ -10987,39 +10996,148 @@ function ncParse(buf){const v=new DataView(buf),u=new Uint8Array(buf);let p=4;
  const SZ=[0,1,1,2,4,4,8];
  const val=(t,c)=>{const s=SZ[t];let r;if(t===2)r=new TextDecoder().decode(u.subarray(p,p+c)).replace(/\0+$/,'');else{r=[];for(let k=0;k<c;k++){const q=p+k*s;r.push(t===1?v.getInt8(q):t===3?v.getInt16(q):t===4?v.getInt32(q):t===5?v.getFloat32(q):v.getFloat64(q))}}p+=(c*s+3)&~3;return r};
  const at=()=>{i32();const n=i32(),o={};for(let k=0;k<n;k++){const a=nm(),t=i32(),c=i32();o[a]=val(t,c)}return o};
- i32();let n=i32();const dims=[];for(let k=0;k<n;k++){const a=nm(),s=i32();dims.push({n:a,s:s||nrec})}
+ i32();let n=i32();const dims=[];for(let k=0;k<n;k++){const a=nm(),s=i32();dims.push({n:a,s:s||nrec,u:!s})}
+ const recSize=()=>{const r=Object.values(vars).filter(q=>q.rec);return r.length===1?r[0].ids.slice(1).reduce((x,i)=>x*dims[i].s,SZ[r[0].t]):r.reduce((x,q)=>x+q.vs,0)};
  const g=at();i32();n=i32();const vars={};
- for(let k=0;k<n;k++){const a=nm(),nd=i32(),ids=[];for(let j=0;j<nd;j++)ids.push(i32());const t=i32(),A=at();i32();const b=off();vars[a]={ids,A,t,b}}
- const read=a=>{const V=vars[a],sh=V.ids.map(i=>dims[i].s),N=sh.reduce((x,y)=>x*y,1),s=SZ[V.t],out=new Float32Array(N);
+ for(let k=0;k<n;k++){const a=nm(),nd=i32(),ids=[];for(let j=0;j<nd;j++)ids.push(i32());const A=at(),t=i32(),vs=i32(),b=off();vars[a]={ids,A,t,vs,b,rec:nd>0&&dims[ids[0]].u}}
+ const read=a=>{const V=vars[a],sh=V.ids.map(i=>dims[i].s),N=sh.reduce((x,y)=>x*y,1),s=SZ[V.t],out=new Float32Array(N),per=V.rec?N/(sh[0]||1):N,rs=V.rec?recSize():0;
   const fv=V.A._FillValue?.[0],sf=V.A.scale_factor?.[0]??1,ao=V.A.add_offset?.[0]??0;
-  for(let k=0;k<N;k++){const q=V.b+k*s;let x=V.t===1?v.getInt8(q):V.t===3?v.getInt16(q):V.t===4?v.getInt32(q):V.t===5?v.getFloat32(q):v.getFloat64(q);out[k]=(x===fv)?NaN:x*sf+ao}
+  for(let k=0;k<N;k++){const q=V.b+(V.rec?Math.floor(k/per)*rs+(k%per)*s:k*s);let x=V.t===1?v.getInt8(q):V.t===3?v.getInt16(q):V.t===4?v.getInt32(q):V.t===5?v.getFloat32(q):v.getFloat64(q);out[k]=(x===fv||x===V.A.missing_value?.[0])?NaN:x*sf+ao}
   return{sh,data:out}};
  return{dims,g,vars,read}}
-/* ---- Reconstrução por radar + NC automático ---- */
-modal('cgVolModal','RECONSTRUÇÃO POR RADAR · DADOS VOLUMÉTRICOS (.NC)','Carregamento automático do NetCDF volumétrico mais recente (atualiza a cada 5 min).',
- '<div class="cgp-row"><select id="cgNcVar"></select><label>Nível <input type="range" id="cgNcZ" min="0" max="0" value="0"></label><b id="cgNcZl">—</b><button class="secondary" id="cgNcRe">ATUALIZAR</button><button class="primary" id="cgNcCarta">GERAR CARTA METEOROLÓGICA</button></div><canvas id="cgNcCv" width="800" height="600"></canvas><div class="cgp-warn" id="cgNcMsg"></div>');
-let NC=null,F=null,tm=null,meta={r:'—',d:'—'};
-const nm=id=>$(id);
-function draw(){const cv=nm('#cgNcCv'),x=cv.getContext('2d');x.fillStyle='#071321';x.fillRect(0,0,800,600);if(!F)return;
- const{sh,data}=F,[nz,ny,nx]=sh.slice(-3),z=+nm('#cgNcZ').value,w=Math.min(700/nx,490/ny);
- for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const c=col(data[z*ny*nx+j*nx+i]);if(c){x.fillStyle=c;x.fillRect(50+i*w,70+(ny-1-j)*w,Math.ceil(w),Math.ceil(w))}}
- x.fillStyle='#fff';x.font='bold 15px Arial';x.fillText('CLOUDGOD · CARTA METEOROLÓGICA · REFLETIVIDADE (dBZ)',16,24);x.font='11px Arial';
- x.fillText('Radar: '+meta.r+'   Data: '+meta.d+'   '+nm('#cgNcZl').textContent,16,44);
- ST.forEach((s,k)=>{x.fillStyle=s[1];x.fillRect(560+k*28,566,28,10);x.fillStyle='#fff';x.fillText(s[0],562+k*28,588)})}
-function zlab(){const z=+nm('#cgNcZ').value,k=['z','height','altitude','level'].find(n=>NC.vars[n]);let t='nível '+(z+1);
- if(k){const a=NC.read(k).data[z];if(Number.isFinite(a))t+=' · '+(a>100?(a/1000).toFixed(1):a.toFixed(1))+' km'}nm('#cgNcZl').textContent=t}
-function loadVar(){const n=nm('#cgNcVar').value;F=NC.read(n);nm('#cgNcZ').max=F.sh.slice(-3)[0]-1;zlab();draw();nm('#cgNcMsg').textContent='Variável '+n+' · grade '+F.sh.join('×')+'. Fonte: NetCDF do backend (sem simulação).'}
-async function ncAuto(){const base=window.CG_RADAR_NC_URL||((typeof BT_BACKEND_URL!=='undefined'?BT_BACKEND_URL.replace(/\/$/,''):'')+'/radar.nc'),u=base+'?t='+Date.now(),m=nm('#cgNcMsg');m.textContent='Baixando o NetCDF mais recente…';
- try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);NC=ncParse(await r.arrayBuffer());
-  const ks=Object.keys(NC.vars).filter(k=>NC.vars[k].ids.length>=3);if(!ks.length)throw Error('sem variável 3D (z,y,x)');
-  ks.sort((a,b)=>(/refl|dbz|zh|dz/i.test(b)?1:0)-(/refl|dbz|zh|dz/i.test(a)?1:0));
-  const g=NC.g;meta={r:g.station_name||g.site_name||g.instrument_name||g.title||'—',d:g.time_coverage_end||g.time_coverage_start||g.time_reference||'—'};
-  nm('#cgNcVar').innerHTML=ks.map(k=>'<option>'+k+'</option>').join('');loadVar()}
- catch(e){m.textContent='Não consegui carregar o NC automático ('+e.message+'). Endereço tentado: '+base+'. O backend precisa servir NetCDF clássico nesse caminho com CORS liberado; para outro endereço, defina window.CG_RADAR_NC_URL.'}}
-nm('#cgNcVar').onchange=()=>NC&&loadVar();nm('#cgNcZ').oninput=()=>{if(NC){zlab();draw()}};nm('#cgNcRe').onclick=ncAuto;nm('#cgNcCarta').onclick=()=>{draw();dl(nm('#cgNcCv'),'carta-meteorologica.png')};
-window.cgOn_cgVolModal=()=>{ncAuto();clearInterval(tm);tm=setInterval(()=>{if(nm('#cgVolModal').classList.contains('open'))ncAuto()},300000)};
-window.cgReconSat=()=>typeof launchAreaCloud3D==='function'&&launchAreaCloud3D();
-window.cgReconRadar=()=>cgOpen('cgVolModal');
+/* ---- Carta de radar (REDEMET, sem backend) ---- */
+window.cgReconSat=()=>areaStart&&areaEnd?launchAreaCloud3D():openCloudGod3DCurrentView();
+modal('cgVolModal','CARTA METEOROLÓGICA · RADAR (REDEMET)','Gerada sozinha a partir dos cortes MAXCAPPI e CAPPI 5,5 / 7,3 km · atualiza a cada 5 min',
+ '<div class="cgp-row"><select id="cgRvLv"><option value="maxcappi">MAXCAPPI</option><option value="05km">CAPPI 5,5 km</option><option value="07km">CAPPI 7,3 km</option></select><button class="secondary" id="cgRvRe">ATUALIZAR</button><button class="primary" id="cgRvPng">BAIXAR PNG</button></div><canvas id="cgRvCv" width="1200" height="900"></canvas><div class="cgp-warn" id="cgRvMsg"></div>');
+let RVD={},rvT=null,rvBusy=false;
+const rvImg=(u,mode)=>new Promise((ok,no)=>{const i=new Image(),abs=new URL(u,'https://api-redemet.decea.mil.br').href;if(mode!=='plain')i.crossOrigin='anonymous';i.onload=()=>ok(i);i.onerror=()=>no(new Error('imagem '+mode+' falhou'));i.src=(mode==='proxy'&&typeof radarExportSafeUrl==='function')?radarExportSafeUrl(u):abs});
+const rvB=b=>Array.isArray(b)&&Array.isArray(b[0])?{s:+b[0][0],w:+b[0][1],n:+b[1][0],e:+b[1][1]}:b&&typeof b==='object'?{s:+(b.lat_min??b.south),w:+(b.lon_min??b.west),n:+(b.lat_max??b.north),e:+(b.lon_max??b.east)}:null;
+async function rvFetch(p){const r=await fetch(API[p]+'?'+new URLSearchParams({api_key:API_KEY,data:utcHour(),anima:'1'}),{cache:'no-store'});if(!r.ok)throw Error(p+' HTTP '+r.status);
+ const j=parseRadarResponse(await r.json());if(!j.frames.length)throw Error(p+' sem imagens');const fr=j.frames[j.frames.length-1];const out=(await Promise.all(fr.images.map(async im=>{const b=rvB(im.bounds);if(!b||![b.s,b.w,b.n,b.e].every(Number.isFinite)||!im.url)return null;for(const md of ['proxy','cors','plain']){try{return{img:await rvImg(im.url,md),b,safe:md!=='plain'}}catch(e){}}return null}))).filter(Boolean);if(!out.length)throw Error(p+': nenhuma das '+fr.images.length+' imagens carregou');
+ return{out,time:fr.time||fr.label||fr.hour||''}}
+function rvDraw(){const x=nm('#cgRvCv').getContext('2d'),lv=nm('#cgRvLv').value,D=RVD[lv],m=nm('#cgRvMsg');x.fillStyle='#fff';x.fillRect(0,0,1200,900);
+ if(!D||!D.out.length){m.textContent='Sem imagens de radar para este nível agora.';return}
+ let w=Math.min(...D.out.map(o=>o.b.w)),e=Math.max(...D.out.map(o=>o.b.e)),s=Math.min(...D.out.map(o=>o.b.s)),n=Math.max(...D.out.map(o=>o.b.n));
+ w-=.6;e+=.6;s-=.6;n+=.6;if(e-w<8){const c=(e+w)/2;w=c-4;e=c+4}if(n-s<6){const c=(n+s)/2;s=c-3;n=c+3}
+ const k=Math.cos((n+s)/2*Math.PI/180),sc=Math.min(1100/((e-w)*k),740/(n-s)),pw=(e-w)*k*sc,ph=(n-s)*sc,L0=50+(1100-pw)/2,T0=70+(740-ph)/2,X=lo=>L0+(lo-w)*k*sc,Y=la=>T0+(n-la)*sc;
+ x.save();x.beginPath();x.rect(L0,T0,pw,ph);x.clip();x.fillStyle='#e9f0f5';x.fillRect(L0,T0,pw,ph);
+ if(GJ){x.strokeStyle='#7f98aa';x.lineWidth=1;GJ.features.forEach(f=>{const g=f.geometry;if(!g)return;(g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]).forEach(pg=>pg.forEach(rg=>{x.beginPath();rg.forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.stroke()}))})}
+ D.out.forEach(o=>x.drawImage(o.img,X(o.b.w),Y(o.b.n),X(o.b.e)-X(o.b.w),Y(o.b.s)-Y(o.b.n)));
+ const st=(e-w)>25?5:(e-w)>12?2:1;x.setLineDash([2,4]);x.strokeStyle='#555';x.lineWidth=1;
+ for(let lo=Math.ceil(w/st)*st;lo<=e;lo+=st){x.beginPath();x.moveTo(X(lo),T0);x.lineTo(X(lo),T0+ph);x.stroke()}for(let la=Math.ceil(s/st)*st;la<=n;la+=st){x.beginPath();x.moveTo(L0,Y(la));x.lineTo(L0+pw,Y(la));x.stroke()}x.setLineDash([]);x.restore();
+ x.strokeStyle='#000';x.lineWidth=2;x.strokeRect(L0,T0,pw,ph);x.fillStyle='#000';x.font='12px Arial';x.textAlign='center';
+ for(let lo=Math.ceil(w/st)*st;lo<=e;lo+=st){const t=(lo<0?'W':'E')+Math.abs(lo)+'°';x.fillText(t,X(lo),T0-6);x.fillText(t,X(lo),T0+ph+16)}
+ x.textAlign='right';for(let la=Math.ceil(s/st)*st;la<=n;la+=st)x.fillText(la>0?'N'+la+'°':la<0?'S'+(-la)+'°':'0°',L0-6,Y(la)+4);
+ const d=new Date(),lab=nm('#cgRvLv').selectedOptions[0].text;x.textAlign='left';x.font='bold 18px Arial';x.fillText('CLOUDGOD · CARTA METEOROLÓGICA · RADAR · '+lab,50,30);
+ x.font='12px Arial';x.fillText('Fonte: REDEMET/DECEA · '+(D.time||'último quadro disponível')+' · gerada '+d.toISOString().slice(0,16).replace('T',' ')+' UTC · '+D.out.length+' imagem(ns) de radar',50,50);
+ x.font='11px Arial';x.fillText('Cores conforme a escala original da REDEMET (valores não recalibrados). Produto automático, não oficial.',50,885);
+ m.textContent='Carta '+lab+' gerada automaticamente com '+D.out.length+' imagem(ns) de radar da REDEMET.'+(D.out.some(o=>!o.safe)?' O navegador bloqueou a leitura dos pixels (CORS): a carta aparece, mas o PNG não poderá ser baixado.':'')}
+async function rvAuto(){if(rvBusy)return;rvBusy=true;nm('#cgRvMsg').textContent='Baixando os cortes de radar da REDEMET…';
+ try{await sgGeo();const ps=['maxcappi','05km','07km'],R=await Promise.allSettled(ps.map(rvFetch));R.forEach((r,i)=>{if(r.status==='fulfilled')RVD[ps[i]]=r.value});
+  if(R.every(r=>r.status==='rejected'))throw R[0].reason;rvDraw()}
+ catch(e){nm('#cgRvMsg').textContent='Não consegui carregar os radares da REDEMET: '+e.message}finally{rvBusy=false}}
+nm('#cgRvLv').onchange=rvDraw;nm('#cgRvRe').onclick=rvAuto;
+nm('#cgRvPng').onclick=()=>{try{dl(nm('#cgRvCv'),'carta-radar.png')}catch(e){nm('#cgRvMsg').textContent='Exportação bloqueada pelo navegador (CORS).'}};
+window.cgOn_cgVolModal=()=>{rvAuto();clearInterval(rvT);rvT=setInterval(()=>{if(nm('#cgVolModal').classList.contains('open'))rvAuto()},300000)};
+/* ---- Reconstrução 3D automática por volume (INPE/BDC · CAPPI 15 níveis) ---- */
+const VOL_ITEMS='https://data.inpe.br/bdc/stac/v1/collections/br-weather-radar-cappi-1/items';
+async function volGet(url,type){let err;for(const u of [url,'https://corsproxy.io/?url='+encodeURIComponent(url),'https://api.allorigins.win/raw?url='+encodeURIComponent(url)]){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
+  try{const r=await fetch(u,{signal:c.signal,cache:'no-store'});if(!r.ok)throw Error('HTTP '+r.status);return await r[type]()}catch(e){err=e}finally{clearTimeout(t)}}
+ throw Error('falha ao baixar do INPE ('+err.message+')')}
+async function volList(){const iso=d=>d.toISOString().slice(0,19)+'Z',now=Date.now(),range=iso(new Date(now-3*36e5))+'/'+iso(new Date(now+9e5)),last=new Map();
+ let url=VOL_ITEMS+'?limit=200&datetime='+range;
+ for(let pg=0;pg<5&&url;pg++){const j=await volGet(url,'json');
+  (j.features||[]).forEach(f=>{const a=f.assets&&f.assets.cappi15l,p=f.properties||{};if(!a||!f.bbox)return;const id=p.owner+'/'+p.radar,t=Date.parse(p.datetime),o=last.get(id);if(!o||t>o.t)last.set(id,{id,t,url:a.href,bbox:f.bbox})});
+  const n=(j.links||[]).find(l=>l.rel==='next');if(!n)break;const u=new URL(n.href,url);u.searchParams.set('limit','200');u.searchParams.set('datetime',range);url=u.href}
+ return[...last.values()].sort((a,b)=>a.id.localeCompare(b.id))}
+/* lê a variável dbz de NetCDF-4 (HDF5, via h5wasm) ou NetCDF clássico */
+async function volOpen(buf){const u=new Uint8Array(buf,0,3);
+ if(String.fromCharCode(...u)==='CDF'){const nc=ncParse(buf);return k=>{if(!nc.vars[k])return null;const r=nc.read(k);return{shape:r.sh,data:r.data}}}
+ const h5=(await import('https://cdn.jsdelivr.net/npm/h5wasm@0.7.5/dist/esm/hdf5_hl.js')).default,{FS}=await h5.ready;
+ FS.writeFile('vol.nc',new Uint8Array(buf));const f=new h5.File('vol.nc','r'),cache={};
+ ['dbz','z0','z','altitude','level','latitude','lat','y0','y'].forEach(k=>{if(!f.keys().includes(k))return;const d=f.get(k),at=n=>{if(!d.attrs[n])return null;const x=d.attrs[n].value;return Number(x?.length!=null?x[0]:x)};
+  const sf=at('scale_factor')??1,ao=at('add_offset')??0,fv=at('_FillValue');cache[k]={shape:d.shape,data:Float32Array.from(d.value,v=>Number(v)===fv?NaN:Number(v)*sf+ao)}});
+ f.close();FS.unlink('vol.nc');return k=>cache[k]||null}
+function volBuild(get,bbox){const v=get('dbz');if(!v)throw Error('o arquivo não tem a variável dbz');
+ const[nz,ny,nx]=v.shape.slice(-3),[w,s,e,n]=bbox,la0=(s+n)/2,lo0=(w+e)/2,k=111*Math.cos(la0*Math.PI/180);
+ const axis=(names,len)=>names.map(get).find(a=>a&&a.data.length===len),Z=axis(['z0','z','altitude','level'],nz),Y=axis(['latitude','lat','y0','y'],ny),flip=Y&&Y.data[0]>Y.data[ny-1],pts=[];
+ for(let l=0;l<nz;l++){let z=Z?Z.data[l]:2+l;if(z>100)z/=1000;
+  for(let j=0;j<ny;j++){const f=(j+.5)/ny,la=flip?n-f*(n-s):s+f*(n-s);
+   for(let i=0;i<nx;i++){const d=v.data[(l*ny+j)*nx+i];if(d>=5&&d<=95)pts.push([(w+(i+.5)/nx*(e-w)-lo0)*k,(la-la0)*111,z,d])}}}
+ return{pts,la0,lo0}}
+modal('cgVol3dModal','RECONSTRUÇÃO 3D POR DADOS VOLUMÉTRICOS','Automática · INPE/BDC (CC BY 4.0) · CAPPI de 2 a 16 km · atualiza a cada 5 min · arraste para girar',
+ '<div class="cgp-row"><select id="cg3Radar"><option value="">Radar automático (área ou centro do mapa)</option></select><button class="secondary" id="cg3Re">ATUALIZAR</button><button class="secondary" id="cg3Png">BAIXAR PNG</button><select id="cg3Cor"><option value="iso">Superfície cinza (estilo do vídeo)</option><option value="nuvem">Nuvens</option><option value="dbz">Cores dBZ</option></select></div><div class="cgp-row"><label>dBZ mínimo <input type="range" id="cg3Min" min="5" max="60" value="10"></label><label>Altura máxima <input type="range" id="cg3Top" min="2" max="16" value="16"></label><label>Exagero vertical <input type="range" id="cg3Ex" min="1" max="8" value="3"></label><label>Zoom <input type="range" id="cg3Zm" min="50" max="400" value="100"></label></div><canvas id="cg3Cv" width="1000" height="680" style="touch-action:none;width:100%"></canvas><div class="cgp-warn" id="cg3Msg" aria-live="polite"></div>');
+let VOL=null,VP=[],yaw=.6,pitch=.6,ext=100,mid=[0,0],areaNote='';
+function volArea(){VP=VOL.pts;areaNote='';let a=null;try{if(areaStart&&areaEnd)a=[areaStart,areaEnd]}catch(e){}
+ if(a&&VOL.la0!=null&&VOL.lo0!=null){const k=111*Math.cos(VOL.la0*Math.PI/180),xs=a.map(p=>(p.lng-VOL.lo0)*k),ys=a.map(p=>(p.lat-VOL.la0)*111),
+   c=VP.filter(p=>p[0]>=Math.min(...xs)&&p[0]<=Math.max(...xs)&&p[1]>=Math.min(...ys)&&p[1]<=Math.max(...ys));
+  if(c.length){VP=c;areaNote=' Recortado na área marcada.'}else areaNote=' A área marcada não tem ecos neste arquivo; mostrando o volume inteiro.'}
+ let w=1e9,e=-1e9,s=1e9,n=-1e9;VP.forEach(p=>{w=Math.min(w,p[0]);e=Math.max(e,p[0]);s=Math.min(s,p[1]);n=Math.max(n,p[1])});mid=[(w+e)/2,(s+n)/2];ext=Math.max(e-w,n-s,10)}
+const PUFF=[];
+function puff(i){if(PUFF[i])return PUFF[i];const c=document.createElement('canvas');c.width=c.height=48;const x=c.getContext('2d'),g=x.createRadialGradient(24,20,2,24,24,24),v=[[125,138,158],[170,181,199],[212,220,233],[248,250,255]][i];
+ g.addColorStop(0,'rgba('+v+',.85)');g.addColorStop(.55,'rgba('+v+',.45)');g.addColorStop(1,'rgba('+v+',0)');x.fillStyle=g;x.fillRect(0,0,48,48);return PUFF[i]=c}
+/* isossuperfície por tetraedros: superfície onde a refletividade cruza o limiar */
+function volIso(pts,iso,top,mx,my,span){
+ const h=Math.max(1.5,span/130),n=Math.ceil(span/h)+5,nz=19,G=new Float32Array(n*n*nz),id=(i,j,k)=>(k*n+j)*n+i,o=-(n-1)*h/2;
+ pts.forEach(p=>{if(p[2]>top)return;const i=Math.round((p[0]-mx-o)/h),j=Math.round((p[1]-my-o)/h),k=Math.round(p[2]);if(i>0&&j>0&&i<n-1&&j<n-1&&k>0&&k<nz-1){const q=id(i,j,k);if(p[3]>G[q])G[q]=p[3]}});
+ const B=G.slice();for(let k=1;k<nz-1;k++)for(let j=1;j<n-1;j++)for(let i=1;i<n-1;i++){const q=id(i,j,k);B[q]=(4*G[q]+G[q-1]+G[q+1]+G[q-n]+G[q+n])/8}
+ const C=[[0,0,0],[1,0,0],[1,1,0],[0,1,0],[0,0,1],[1,0,1],[1,1,1],[0,1,1]],T=[[0,5,1,6],[0,1,2,6],[0,2,3,6],[0,3,7,6],[0,7,4,6],[0,4,5,6]],tri=[],v=new Array(8),P=new Array(8);
+ for(let k=0;k<nz-1;k++)for(let j=0;j<n-1;j++)for(let i=0;i<n-1;i++){
+  let c=0;for(let m=0;m<8;m++){v[m]=B[id(i+C[m][0],j+C[m][1],k+C[m][2])];if(v[m]>=iso)c++}
+  if(!c||c===8)continue;
+  for(let m=0;m<8;m++)P[m]=[o+(i+C[m][0])*h,o+(j+C[m][1])*h,k+C[m][2]];
+  const cut=(a,b)=>{const f=(iso-v[a])/(v[b]-v[a]);return[0,1,2].map(d=>P[a][d]+(P[b][d]-P[a][d])*f)};
+  for(const t of T){const A=t.filter(m=>v[m]>=iso),Z=t.filter(m=>v[m]<iso);
+   if(A.length===1)tri.push(Z.map(z=>cut(A[0],z)));
+   else if(A.length===3)tri.push(A.map(a=>cut(a,Z[0])));
+   else if(A.length===2){const q=[cut(A[0],Z[0]),cut(A[0],Z[1]),cut(A[1],Z[1]),cut(A[1],Z[0])];tri.push([q[0],q[1],q[2]],[q[0],q[2],q[3]])}}
+ }
+ return tri}
+let ISO={key:'',tri:[]};
+function volDraw(){const cv=nm('#cg3Cv'),x=cv.getContext('2d');x.fillStyle='#071321';x.fillRect(0,0,1000,680);if(!VOL)return;
+ const min=+nm('#cg3Min').value,top=+nm('#cg3Top').value,ex=+nm('#cg3Ex').value,sc=600/ext*+nm('#cg3Zm').value/100,c=Math.cos(yaw),s=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const pr=(X,Y,Z)=>{const x1=X*c-Y*s,y1=X*s+Y*c;return[500+x1*sc,450-(y1*sp+Z*ex*cp)*sc,y1*cp-Z*ex*sp]};
+ const h=ext/2;x.strokeStyle='#4a6a85';x.beginPath();[[-h,-h],[h,-h],[h,h],[-h,h],[-h,-h]].forEach((q,i)=>{const a=pr(q[0],q[1],0);i?x.lineTo(a[0],a[1]):x.moveTo(a[0],a[1])});x.stroke();
+ let sel=VP.filter(p=>p[3]>=min&&p[2]<=top),mz=0,md=0;sel.forEach(p=>{mz=Math.max(mz,p[2]);md=Math.max(md,p[3])});
+ const total=sel.length,mode=nm('#cg3Cor').value,cor=mode==='dbz',cells=new Map();
+ sel.forEach(p=>{const k=Math.round(p[0]/3)+','+Math.round(p[1]/3)+','+Math.round(p[2]),o=cells.get(k);if(!o||p[3]>o[3])cells.set(k,p)});
+ let draw=[...cells.values()];const st=Math.ceil(draw.length/20000);if(st>1)draw=draw.filter((_,i)=>i%st===0);
+ const size=cor?Math.max(3,3*sc):Math.max(12,8*sc);
+ if(mode==='iso'){const key=[VOL.url,min,top,VP.length,mid,ext].join();if(ISO.key!==key)ISO={key,tri:volIso(VP,min,top,mid[0],mid[1],ext)};
+  x.fillStyle='#fff';x.fillRect(0,0,1000,680);x.strokeStyle='#999';x.beginPath();[[-h,-h],[h,-h],[h,h],[-h,h],[-h,-h]].forEach((q,i)=>{const a=pr(q[0],q[1],0);i?x.lineTo(a[0],a[1]):x.moveTo(a[0],a[1])});x.stroke();x.lineWidth=.7;
+  ISO.tri.map(t=>{const q=t.map(p=>pr(p[0],p[1],p[2]));return{q,t,d:q[0][2]+q[1][2]+q[2][2]}}).sort((a,b)=>b.d-a.d).forEach(({q,t})=>{
+   const a=[0,1,2].map(i=>(t[1][i]-t[0][i])*(i===2?ex:1)),b=[0,1,2].map(i=>(t[2][i]-t[0][i])*(i===2?ex:1)),N=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]],
+    g=Math.round(55+165*Math.abs(-.35*N[0]-.45*N[1]+.82*N[2])/(Math.hypot(...N)||1));
+   x.fillStyle=x.strokeStyle='rgb('+g+','+g+','+g+')';x.beginPath();x.moveTo(q[0][0],q[0][1]);x.lineTo(q[1][0],q[1][1]);x.lineTo(q[2][0],q[2][1]);x.closePath();x.fill();x.stroke()})}
+ else draw.map(p=>[pr(p[0]-mid[0],p[1]-mid[1],p[2]),p]).sort((a,b)=>b[0][2]-a[0][2]).forEach(([q,p])=>{
+  if(cor){x.globalAlpha=.8;x.fillStyle=col(p[3]);x.fillRect(q[0]-size/2,q[1]-size/2,size,size)}
+  else{x.globalAlpha=Math.min(1,.5+p[3]/80);x.drawImage(puff(p[2]<4?0:p[2]<6?1:p[2]<9?2:3),q[0]-size/2,q[1]-size/2,size,size)}});x.globalAlpha=1;
+ if(!total){x.fillStyle=mode==='iso'?'#222':'#fff';x.font='16px Arial';x.textAlign='center';x.fillText('Sem eco de chuva neste volume. Troque o radar ou use o satélite.',500,340);x.textAlign='left'}
+ ST.forEach((l,i)=>{x.fillStyle=l[1];x.fillRect(16+i*40,642,40,10);x.fillStyle='#9fb5c8';x.font='10px Arial';x.fillText(l[0],16+i*40,668)});x.fillText('dBZ',342,668);
+ x.fillStyle=mode==='iso'?'#111':'#fff';x.font='bold 15px Arial';x.fillText('CLOUDGOD · VOLUME 3D · '+VOL.kind,16,26);x.font='11px Arial';x.fillStyle='#9fb5c8';
+ x.fillText(total?'Topo do eco: '+mz.toFixed(1)+' km · máximo: '+md.toFixed(0)+' dBZ · exagero vertical ×'+ex:'Nenhum eco com esses filtros',16,46);
+ nm('#cg3Msg').textContent=VOL.name+' · campo '+VOL.field+' · '+total.toLocaleString('pt-BR')+' pontos'+(total?'':' O radar só detecta nuvens com gotas ou gelo suficientes.')+'.'+areaNote}
+let volReq=0,volTimer=null;
+async function volAuto(){const req=++volReq,m=nm('#cg3Msg'),sel=nm('#cg3Radar');m.textContent='Procurando o volume mais recente no INPE…';
+ try{const list=await volList();if(req!==volReq)return;if(!list.length)throw Error('nenhum volume publicado nas últimas 3 horas');
+  const want=sel.value;sel.length=1;list.forEach(r=>sel.add(new Option(r.id.replace('/',' · '),r.id)));sel.value=list.some(r=>r.id===want)?want:'';
+  let c=map.getCenter();try{if(areaStart&&areaEnd)c={lat:(areaStart.lat+areaEnd.lat)/2,lng:(areaStart.lng+areaEnd.lng)/2}}catch(e){}
+  const dist=r=>Math.hypot((r.bbox[0]+r.bbox[2])/2-c.lng,(r.bbox[1]+r.bbox[3])/2-c.lat),chosen=list.find(r=>r.id===sel.value),cands=chosen?[chosen]:[...list].sort((a,b)=>dist(a)-dist(b)).slice(0,6);
+  let best=null,fail=null;
+  for(const r of cands){m.textContent='Baixando o volume de '+r.id+'…';
+   try{const v=VOL&&VOL.url===r.url?VOL:Object.assign(volBuild(await volOpen(await volGet(r.url,'arrayBuffer')),r.bbox),{url:r.url,kind:r.id.replace('/',' · '),name:r.id+' · '+new Date(r.t).toISOString().slice(0,16).replace('T',' ')+' UTC',field:'dbz'});
+    if(!best||v.pts.length>best.pts.length)best=v}catch(e){fail=e}
+   if(req!==volReq)return;if(best&&best.pts.length>=200)break}
+  if(!best)throw fail;VOL=best;
+  volArea();volDraw()}
+ catch(e){if(req!==volReq)return;VOL=null;volDraw();m.textContent='Não foi possível reconstruir: '+e.message}}
+nm('#cg3Re').onclick=nm('#cg3Radar').onchange=volAuto;
+['#cg3Min','#cg3Top','#cg3Ex','#cg3Zm','#cg3Cor'].forEach(i=>nm(i).oninput=volDraw);
+nm('#cg3Png').onclick=()=>{if(VOL)dl(nm('#cg3Cv'),'volume-3d.png')};
+const cv3=nm('#cg3Cv');let drag=null;cv3.onpointerdown=e=>{drag=[e.clientX,e.clientY];cv3.setPointerCapture?.(e.pointerId)};
+cv3.onpointermove=e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*.01;pitch=Math.max(.05,Math.min(1.5,pitch+(e.clientY-drag[1])*.01));drag=[e.clientX,e.clientY];volDraw()};cv3.onpointerup=cv3.onpointercancel=()=>{drag=null};
+window.cgOn_cgVol3dModal=()=>{volAuto();clearInterval(volTimer);volTimer=setInterval(()=>{if(nm('#cgVol3dModal').classList.contains('open'))volAuto()},300000)};
 /* ---- PRODUTO 2 · ALTITUDE (NOAA/IGRA automático) ---- */
 modal('cgAltModal','ALTITUDE · ESTAÇÃO SINÓTICA','Categoria: METEOROLOGIA AERONÁUTICA · PILOT / TEMP · dados automáticos NOAA/IGRA',
  '<div class="cgp-row"><select id="cgAltSt"></select><select id="cgAltTp"><option value="TEMP">TEMP (T e Td × pressão)</option><option value="PILOT">PILOT (vento × altura)</option></select><button class="primary" id="cgAltGo">BUSCAR E PLOTAR</button><button class="secondary" id="cgAltPng">BAIXAR PNG</button></div><canvas id="cgAltCv" width="800" height="560"></canvas><div class="cgp-warn" id="cgAltMsg"></div>');
@@ -11075,13 +11193,68 @@ async function avAuto(){const m=nm('#cgAvMsg');m.textContent='Consultando avisos
  catch(e){m.textContent='Não foi possível carregar os avisos: '+e.message+'. Se o navegador bloquear o INMET (CORS), é preciso um proxy.'}}
 nm('#cgAvSel').onchange=showAv;nm('#cgAvRe').onclick=avAuto;nm('#cgAvPng').onclick=()=>dl(nm('#cgAvCv'),'aviso-poligono.png');
 window.cgOn_cgAvisoModal=avAuto;
+/* ---- ALTITUDE · CARTA SIGWX AUTOMÁTICA ---- */
+modal('cgSigModal','ALTITUDE · CARTA SIGWX AUTOMÁTICA SFC/FL250','Gerada sozinha: células convectivas (STSC/REDEMET) + pressão (GFS/Open-Meteo) · atualiza a cada 10 min',
+ '<div class="cgp-row"><button class="secondary" id="cgSgRe">ATUALIZAR</button><button class="primary" id="cgSgPng">BAIXAR PNG</button></div><canvas id="cgSgCv" width="1290" height="980"></canvas><div class="cgp-warn" id="cgSgMsg"></div>');
+let GJ=null,sgT=null,sgBusy=false;
+async function sgGeo(){if(GJ)return GJ;for(const f of ['50m','110m']){try{const r=await fetch('https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_'+f+'_admin_0_countries.geojson');if(r.ok){GJ=await r.json();return GJ}}catch(e){}}return null}
+async function sgCells(){const r=await fetch(STSC_API+'?'+new URLSearchParams({api_key:API_KEY,data:utcHour(),anima:'6'}),{cache:'no-store'});if(!r.ok)throw Error('STSC HTTP '+r.status);
+ const fr=normalizeSTSCResponse(await r.json()),pts=[],dd=new Set();
+ fr.slice(-4).forEach(f=>f.positions.forEach(g=>{const a=g.reduce((s,p)=>[s[0]+p.lat,s[1]+p.lon],[0,0]),p=[a[0]/g.length,a[1]/g.length],k=p[0].toFixed(2)+','+p[1].toFixed(2);if(!dd.has(k)){dd.add(k);pts.push(p)}}));
+ const bin=new Map();pts.forEach(p=>{if(p[0]>12||p[0]<-40||p[1]<-80||p[1]>-10)return;const k=Math.floor(p[0])+','+Math.floor(p[1]);if(!bin.has(k))bin.set(k,[]);bin.get(k).push(p)});
+ const seen=new Set(),out=[];for(const k of bin.keys()){if(seen.has(k))continue;const st=[k],all=[];seen.add(k);
+  while(st.length){const c=st.pop(),[a,b]=c.split(',').map(Number);all.push(...bin.get(c));for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){const n=(a+i)+','+(b+j);if(bin.has(n)&&!seen.has(n)){seen.add(n);st.push(n)}}}
+  const cy=all.reduce((s,p)=>s+p[0],0)/all.length,cx=all.reduce((s,p)=>s+p[1],0)/all.length;out.push({la:cy,lo:cx,r:Math.max(1,Math.max(...all.map(p=>Math.hypot(p[0]-cy,p[1]-cx)))+.7),n:all.length})}
+ return out}
+async function sgPress(){const la=[12,5.5,-1,-7.5,-14,-20.5,-27,-33.5,-40],lo=[-80,-73,-66,-59,-52,-45,-38,-31,-24,-17,-10],Q=[];la.forEach(y=>lo.forEach(x=>Q.push([y,x])));
+ const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+Q.map(q=>q[0]).join(',')+'&longitude='+Q.map(q=>q[1]).join(',')+'&current=pressure_msl&timezone=UTC');if(!r.ok)throw Error('Open-Meteo HTTP '+r.status);
+ const j=await r.json(),v=(Array.isArray(j)?j:[j]).map(o=>o.current&&o.current.pressure_msl),W=lo.length,out=[];
+ for(let a=1;a<la.length-1;a++)for(let b=1;b<W-1;b++){const c=v[a*W+b];if(!Number.isFinite(c))continue;const nb=[];for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++)if(i||k)nb.push(v[(a+i)*W+b+k]);if(nb.some(n=>!Number.isFinite(n)))continue;
+  if(nb.every(n=>c<n))out.push({t:'L',la:la[a],lo:lo[b],v:c});else if(nb.every(n=>c>n))out.push({t:'H',la:la[a],lo:lo[b],v:c})}
+ return out}
+async function sgDraw(){if(sgBusy)return;sgBusy=true;const m=nm('#cgSgMsg'),x=nm('#cgSgCv').getContext('2d'),s=17.3,X=lo=>55+(lo+80)*s,Y=la=>45+(12-la)*s,notes=[];m.textContent='Gerando a carta…';
+ try{const[geo,cells,pr]=await Promise.all([sgGeo(),sgCells().catch(e=>{notes.push('Células CB indisponíveis ('+e.message+')');return[]}),sgPress().catch(e=>{notes.push('Pressão indisponível ('+e.message+')');return[]})]);
+ x.fillStyle='#fff';x.fillRect(0,0,1290,980);x.save();x.beginPath();x.rect(55,45,1211,900);x.clip();
+ if(geo){x.strokeStyle='#8fa7b8';x.lineWidth=1;geo.features.forEach(f=>{const g=f.geometry;if(!g)return;(g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[]).forEach(pg=>pg.forEach(rg=>{x.beginPath();rg.forEach((p,i)=>i?x.lineTo(X(p[0]),Y(p[1])):x.moveTo(X(p[0]),Y(p[1])));x.stroke()}))})}else notes.push('contornos de países indisponíveis');
+ x.setLineDash([2,4]);x.strokeStyle='#999';for(let lo=-80;lo<=-10;lo+=5){x.beginPath();x.moveTo(X(lo),45);x.lineTo(X(lo),945);x.stroke()}for(let la=10;la>=-40;la-=5){x.beginPath();x.moveTo(55,Y(la));x.lineTo(1266,Y(la));x.stroke()}x.setLineDash([]);
+ cells.forEach(c=>{const cx=X(c.lo),cy=Y(c.la),r=c.r*s,n=Math.max(8,Math.round(2*Math.PI*r/16));x.strokeStyle='#000';x.lineWidth=3;x.beginPath();
+  for(let i=0;i<=n;i++){const a0=i/n*2*Math.PI,a1=(i+.5)/n*2*Math.PI,a2=(i+1)/n*2*Math.PI;if(!i)x.moveTo(cx+r*Math.cos(a0),cy+r*Math.sin(a0));x.quadraticCurveTo(cx+(r+10)*Math.cos(a1),cy+(r+10)*Math.sin(a1),cx+r*Math.cos(a2),cy+r*Math.sin(a2))}x.stroke()});
+ x.restore();
+ cells.forEach(c=>{const bx=Math.max(60,Math.min(1140,X(c.lo)-55)),by=Math.max(50,Math.min(890,Y(c.la)-24));x.fillStyle='#fff';x.strokeStyle='#000';x.lineWidth=1.5;x.fillRect(bx,by,110,50);x.strokeRect(bx,by,110,50);x.fillStyle='#000';x.font='bold 13px "Courier New",monospace';x.textAlign='center';
+  x.fillText(c.n<5?'ISOL':c.n<20?'OCNL':'FRQ',bx+55,by+16);x.fillText('CB',bx+55,by+31);x.fillText('TOPO N/D',bx+55,by+46)});
+ pr.forEach(p=>{x.fillStyle='#000';x.textAlign='center';x.font='bold 44px Arial';x.fillText(p.t,X(p.lo),Y(p.la)+14);x.font='bold 14px Arial';x.fillText(Math.round(p.v),X(p.lo),Y(p.la)+34)});
+ x.strokeStyle='#000';x.lineWidth=2;x.strokeRect(55,45,1211,900);x.fillStyle='#000';x.font='13px Arial';x.textAlign='center';
+ for(let lo=-80;lo<=-10;lo+=5){const t=(lo<0?'W':'E')+Math.abs(lo)+'°';x.fillText(t,X(lo),30);x.fillText(t,X(lo),965)}
+ [12,10,5,0,-5,-10,-15,-20,-25,-30,-35,-40].forEach(la=>{const t=la>0?'N'+la+'°':la<0?'S'+(-la)+'°':'0°';x.fillText(t,28,Y(la)+4);x.fillText(t,1278,Y(la)+4)});
+ const d=new Date(),MO=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][d.getUTCMonth()],hh=String(d.getUTCHours()).padStart(2,'0');
+ x.fillStyle='#fff';x.fillRect(800,770,466,175);x.strokeStyle='#000';x.lineWidth=2;x.strokeRect(800,770,466,175);x.fillStyle='#000';x.font='bold 26px Arial';x.fillText('CLOUDGOD - BRASIL',1033,805);
+ x.font='bold 16px Arial';x.fillText('CHART : SFC/FL250 · AUTOMÁTICA',1033,832);x.fillText('OBS : '+hh+'UTC  '+String(d.getUTCDate()).padStart(2,'0')+' - '+MO+' - '+d.getUTCFullYear(),1033,855);
+ x.font='bold 11px Arial';['CARTA AUTOMÁTICA EXPERIMENTAL · NÃO OFICIAL','CB: DETECÇÕES STSC/REDEMET · ISOL/OCNL/FRQ PELA DENSIDADE','H/L: PRESSÃO GFS (OPEN-METEO) · TOPOS E BASES N/D','PARA OPERAÇÃO, USE A SIGWX OFICIAL DO CIMAER'].forEach((t,i)=>x.fillText(t,1033,885+i*16));
+ m.textContent='Gerada às '+hh+'UTC · '+cells.length+' área(s) de CB · '+pr.length+' centro(s) H/L.'+(notes.length?' Aviso: '+notes.join('; ')+'.':'')}
+ catch(e){m.textContent='Falha ao gerar a carta: '+e.message}finally{sgBusy=false}}
+nm('#cgSgRe').onclick=sgDraw;nm('#cgSgPng').onclick=()=>dl(nm('#cgSgCv'),'sigwx-automatica.png');
+window.cgOn_cgSigModal=()=>{sgDraw();clearInterval(sgT);sgT=setInterval(()=>{if(nm('#cgSigModal').classList.contains('open'))sgDraw()},600000)};
 /* ---- painel de produtos ---- */
 const sec=document.createElement('section');sec.className='panel cg-search-item';sec.dataset.searchItem='1';
-sec.innerHTML='<h3>PRODUTOS CLOUDGOD</h3><label>1 · RECONSTRUÇÃO 3D</label><button class="primary" style="width:100%" onclick="cgReconSat()">☁ RECONSTRUIR POR SATÉLITE (GOES-19)</button><button class="primary" style="width:100%;margin-top:7px" onclick="cgReconRadar()">▦ RECONSTRUIR POR RADAR + DADOS VOLUMÉTRICOS (.NC · automático)</button>'+
- '<label>2 · ALTITUDE · METEOROLOGIA AERONÁUTICA</label><button class="secondary" style="width:100%" onclick="cgOpen(\'cgAltModal\')">ESTAÇÃO SINÓTICA · PILOT / TEMP</button>'+
+sec.innerHTML='<h3>PRODUTOS CLOUDGOD</h3><label>1 · RECONSTRUÇÃO 3D</label><button class="primary" style="width:100%" onclick="cgReconSat()">☁ NUVENS REAIS AGORA (SATÉLITE GOES-19)</button><button class="primary" style="width:100%;margin-top:7px" onclick="cgOpen(\'cgVol3dModal\')">▦ RECONSTRUIR POR DADOS VOLUMÉTRICOS</button><button class="secondary" style="width:100%;margin-top:7px" onclick="cgOpen(\'cgVolModal\')">▤ CARTA METEOROLÓGICA DE RADAR</button>'+
+ '<label>2 · ALTITUDE · METEOROLOGIA AERONÁUTICA</label><button class="secondary" style="width:100%" onclick="cgOpen(\'cgAltModal\')">ESTAÇÃO SINÓTICA · PILOT / TEMP</button>'+'<button class="secondary" style="width:100%;margin-top:7px" onclick="cgOpen(\'cgSigModal\')">CARTA SIGWX AUTOMÁTICA · SFC/FL250</button>'+
  '<label>3 · METEOROLOGIA TRADICIONAL</label><button class="secondary" style="width:100%" onclick="cgOpen(\'cgAvisoModal\')">AVISOS DA DEFESA CIVIL EM POLÍGONO</button>';
 const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)host.appendChild(sec);
 })();
 </script>
+
+<section id="sobre-cloudgod" style="max-width:900px;margin:0 auto;padding:28px 18px 40px;color:#9fb3c8;font:14px/1.6 Arial,sans-serif">
+<h2 style="font-size:18px;color:#eaf2ff;margin:0 0 10px">Radar meteorológico do Brasil ao vivo</h2>
+<p>O CLOUDGOD é um radar meteorológico online com <strong>radar de chuva em tempo real</strong>, radar de tempestade, detecção de raios, imagens de satélite GOES-19 e previsão do tempo para o Brasil. Acompanhe a refletividade dos radares da REDEMET e do CPTEC/INPE, veja o movimento das chuvas em loop e consulte modelos de previsão como ECMWF e NOAA GFS.</p>
+<h3 style="font-size:15px;color:#eaf2ff;margin:18px 0 6px">O que você encontra aqui</h3>
+<ul style="margin:0;padding-left:20px">
+<li>Radar meteorológico ao vivo com animação (loop) da chuva</li>
+<li>Radar de tempestade e áreas de risco de tornado</li>
+<li>Raios em tempo real (GOES-19 GLM)</li>
+<li>Satélite, temperatura e mapas de modelos de previsão do tempo</li>
+<li>Radiossondagem (Skew-T), CAPE e índices de instabilidade</li>
+</ul>
+<p style="margin-top:14px;font-size:12px;opacity:.8">Dados de fontes oficiais (REDEMET, CPTEC/INPE, NOAA, ECMWF). Produtos experimentais, não substituem avisos oficiais da Defesa Civil e do INMET.</p>
+</section>
 </body>
 </html>
