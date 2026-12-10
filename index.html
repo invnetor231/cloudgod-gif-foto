@@ -1566,7 +1566,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </details>
 <details class="pg" data-group="cptec">
-<summary><span class="pg-ico">◉</span><span class="pg-name">RADARES CPTEC/INPE</span><span class="pg-count">2</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">◉</span><span class="pg-name">RADARES CPTEC/INPE</span><span class="pg-count">7</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
 <div class="product" data-product="cptec_macae" onclick="selectProduct('cptec_macae')">
 <div><strong>CAPPI 3 KM · INEA MACAÉ</strong><small>Radar regional · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
@@ -1574,9 +1574,24 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="product" data-product="cptec_ararangua" onclick="selectProduct('cptec_ararangua')">
 <div><strong>CAPPI 3 KM · SDCSC ARARANGUÁ</strong><small>Radar regional · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
 </div>
+<div class="product" data-product="cptec_vel_macae" onclick="selectProduct('cptec_vel_macae')">
+<div><strong>VELOCIDADE RADIAL · INEA MACAÉ</strong><small>Doppler · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_vel_ararangua" onclick="selectProduct('cptec_vel_ararangua')">
+<div><strong>VELOCIDADE RADIAL · SDCSC ARARANGUÁ</strong><small>Doppler · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_vel_gama" onclick="selectProduct('cptec_vel_gama')">
+<div><strong>VELOCIDADE RADIAL · DECEA GAMA</strong><small>Doppler · CPTEC/INPE · Distrito Federal</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_vel_morroigreja" onclick="selectProduct('cptec_vel_morroigreja')">
+<div><strong>VELOCIDADE RADIAL · DECEA MORRO DA IGREJA</strong><small>Doppler · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_vel_picocouto" onclick="selectProduct('cptec_vel_picocouto')">
+<div><strong>VELOCIDADE RADIAL · DECEA PICO DO COUTO</strong><small>Doppler · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
+</div>
 <div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cptecRadarProduct">
-<h4>CAMADA RADAR · CPTEC/INPE</h4>
-<p>Reflectividade CAPPI 3 km sobre o mapa ativo. A imagem é exibida na resolução original entregue pelo CPTEC; o TURBO acelera a renderização, sem fabricar pixels meteorológicos. A camada acompanha o mapa-base OpenStreetMap ou Esri.</p>
+<h4 id="cptecRadarCardTitle">CAMADA RADAR · CPTEC/INPE</h4>
+<p id="cptecRadarCardDesc">Reflectividade CAPPI 3 km sobre o mapa ativo. A imagem é exibida na resolução original entregue pelo CPTEC; o TURBO acelera a renderização, sem fabricar pixels meteorológicos. A camada acompanha o mapa-base OpenStreetMap ou Esri.</p>
 <div class="cptec-radar-meta">
 <span id="cptecRadarStationLabel">INEA · Macaé</span>
 <strong id="cptecRadarFrameLabel">— / —</strong>
@@ -1589,8 +1604,9 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <button class="secondary" onclick="cptecStep(1)" type="button">PRÓXIMO</button>
 <button class="secondary" onclick="cptecRefresh()" type="button">ATUALIZAR</button>
 </div>
+<div class="info" id="cptecVelNote" hidden style="margin:10px 0"><b>Velocidade radial Doppler</b> é a componente do movimento ao longo da linha de visada do radar: <b>v<sub>r</sub> = λ·Δf / 2</b>. Valores negativos = aproximação do radar; positivos = afastamento (confira as cores na legenda oficial abaixo). Movimento perpendicular ao feixe aparece próximo de zero. Pares aproximação/afastamento vizinhos indicam rotação ou convergência.</div>
 <div aria-live="polite" class="cptec-radar-legend" id="cptecRadarLegend">
-<div class="cptec-radar-legend-title">LEGENDA DE REFLECTIVIDADE · dBZ</div>
+<div class="cptec-radar-legend-title" id="cptecRadarLegendTitle">LEGENDA DE REFLECTIVIDADE · dBZ</div>
 <div class="cptec-radar-legend-content" id="cptecRadarLegendContent">A legenda oficial será carregada junto com o radar.</div>
 </div>
 <div class="cptec-radar-status" id="cptecRadarStatus">Selecione um dos produtos CAPPI 3 km.</div>
@@ -3784,6 +3800,19 @@ const CPTEC_RADAR_CONFIG = {
   times:[]
  }
 };
+// VELOCIDADE RADIAL (DOPPLER): uma entrada "<estação>_vel" por radar.
+// O id exato da camada de velocidade no Nowcasting/CPTEC é descoberto em tempo de execução.
+// Se você souber o id, preencha aqui (ex.: macae:"inea~macae~ppi~velocidade"):
+const CPTEC_VEL_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto:""};
+(function(){
+ Object.keys(CPTEC_RADAR_CONFIG).forEach(function(k){
+  const s=CPTEC_RADAR_CONFIG[k];
+  if(s.kind)return;
+  s.kind="refl";
+  const m=s.path.split("~");
+  CPTEC_RADAR_CONFIG[k+"_vel"]=Object.assign({},s,{kind:"vrad",path:CPTEC_VEL_OVERRIDE[k]||null,org:m[0],slug:m[1],times:[]});
+ });
+})();
 const CPTEC_RADAR_LIVE_POLL_MS=60000;
 let cptecRadarLiveTimer=null;
 let cptecRadarLiveBusy=false;
@@ -3810,6 +3839,34 @@ async function cptecFetchJson(apiPath){
   }catch(error){lastError=error;}
  }
  throw lastError||new Error("Não foi possível consultar o Nowcasting/CPTEC.");
+}
+function cptecKindInfo(station){
+ return station&&station.kind==="vrad"
+  ?{short:"Velocidade radial",sub:"VELOCIDADE RADIAL (DOPPLER)",legend:"LEGENDA DE VELOCIDADE RADIAL · m/s"}
+  :{short:"CAPPI 3 km",sub:"CAPPI 3 KM",legend:"LEGENDA DE REFLECTIVIDADE · dBZ"};
+}
+async function cptecProbeLayer(id){
+ try{return cptecExtractTimes(await cptecFetchJson("/paths/radar/layers/"+id+"/times")).length>0;}catch(e){return false;}
+}
+async function cptecResolveVelPath(station){
+ if(station.path)return true;
+ const prefix=station.org+"~"+station.slug+"~";
+ const hint=/vel|vrad|radial|doppler|dopp/i;
+ try{ // 1) procura na listagem de camadas do próprio CPTEC
+  const list=await cptecFetchJson("/paths/radar/layers");
+  const ids=[];
+  const walk=v=>{
+   if(typeof v==="string"){if(v.indexOf(prefix)===0&&hint.test(v.slice(prefix.length))&&ids.indexOf(v)<0)ids.push(v);}
+   else if(Array.isArray(v))v.forEach(walk);
+   else if(v&&typeof v==="object")Object.keys(v).forEach(k=>{walk(k);walk(v[k]);});
+  };
+  walk(list);
+  for(const id of ids){if(await cptecProbeLayer(id)){station.path=id;return true;}}
+ }catch(e){}
+ // 2) tentativas de nomes usuais
+ const tails=["ppi~velocidade","ppi~velocity","ppi~vrad","velocidade~velocidade","vrad~vrad"];
+ for(const t of tails){const id=prefix+t;if(await cptecProbeLayer(id)){station.path=id;return true;}}
+ return false;
 }
 function cptecTimesPath(station){
  return "/paths/radar/layers/"+station.path+"/times";
@@ -3946,7 +4003,7 @@ function cptecRenderFrame(){
      if(token!==cptecFrameRenderToken){if(map.hasLayer(overlay))map.removeLayer(overlay);resolve(false);return;}
      if(previous&&map.hasLayer(previous))map.removeLayer(previous);
      cptecRadarOverlay=overlay;
-     cptecSetStatus("CAPPI 3 km ativo · "+station.label+" · "+pretty+" · CPTEC/INPE.");
+     cptecSetStatus(cptecKindInfo(station).short+" ativo · "+station.label+" · "+pretty+" · CPTEC/INPE.");
      cptecPreloadFrame((cptecRadarIndex+1)%cptecRadarFrames.length);
      resolve(true);
     },190);
@@ -4072,6 +4129,18 @@ async function cptecLoadStation(key){
  cptecRemoveOverlay();
  if(label)label.textContent="Carregando…";
  cptecSetStatus("Consultando horários disponíveis no Nowcasting/CPTEC…");
+ if(station.kind==="vrad"&&!station.path){
+  cptecSetStatus("Procurando a camada de velocidade radial de "+station.label+" no Nowcasting/CPTEC…");
+  const found=await cptecResolveVelPath(station);
+  if(request!==cptecRadarRequest)return;
+  if(!found){
+   cptecRadarFrames=[];
+   if(label)label.textContent="— / —";
+   if(slider){slider.max="0";slider.value="0";}
+   cptecSetStatus("Não encontrei uma camada de velocidade radial publicada para "+station.label+" no Nowcasting/CPTEC (ou a rede bloqueou a consulta). Se você souber o id da camada, preencha CPTEC_VEL_OVERRIDE no código. Nada foi estimado.");
+   return;
+  }
+ }
  cptecLoadLegend(key,request);
  let times=[];
  try{
@@ -4102,7 +4171,7 @@ async function cptecLoadStation(key){
   cptecSetStatus("Horários encontrados, mas a imagem do radar não carregou. Tente atualizar ou selecionar outro horário.");
   return;
  }
- cptecSetStatus("AO VIVO · "+times.length+" quadros disponíveis · CAPPI 3 km · atualização automática a cada 60 s.");
+ cptecSetStatus("AO VIVO · "+times.length+" quadros disponíveis · "+cptecKindInfo(station).short+" · atualização automática a cada 60 s.");
  cptecStartLivePolling();
 }
 function cptecRefresh(){
@@ -4115,7 +4184,12 @@ function cptecSelectProduct(product){
   cptec_ararangua:"ararangua",
   cptec_gama:"gama",
   cptec_morroigreja:"morroigreja",
-  cptec_picocouto:"picocouto"
+  cptec_picocouto:"picocouto",
+  cptec_vel_macae:"macae_vel",
+  cptec_vel_ararangua:"ararangua_vel",
+  cptec_vel_gama:"gama_vel",
+  cptec_vel_morroigreja:"morroigreja_vel",
+  cptec_vel_picocouto:"picocouto_vel"
  };
  const key=stationKeys[product];
  if(!key||!CPTEC_RADAR_CONFIG[key])return;
@@ -4129,8 +4203,14 @@ function cptecSelectProduct(product){
  goes13Enabled=false;
  clearInterval(goes13RefreshTimer);goes13RefreshTimer=null;
  const station=CPTEC_RADAR_CONFIG[key];
+ const vrad=station.kind==="vrad";
+ const setTxt=(id,t)=>{const el=document.getElementById(id);if(el)el.textContent=t;};
+ setTxt("cptecRadarCardTitle",vrad?"VELOCIDADE RADIAL DOPPLER · CPTEC/INPE":"CAMADA RADAR · CPTEC/INPE");
+ setTxt("cptecRadarCardDesc",vrad?"Velocidade radial Doppler sobre o mapa ativo, na resolução original entregue pelo CPTEC. Mostra só o movimento ao longo da linha de visada do radar; nenhum pixel é fabricado ou estimado.":"Reflectividade CAPPI 3 km sobre o mapa ativo. A imagem é exibida na resolução original entregue pelo CPTEC; o TURBO acelera a renderização, sem fabricar pixels meteorológicos. A camada acompanha o mapa-base OpenStreetMap ou Esri.");
+ setTxt("cptecRadarLegendTitle",cptecKindInfo(station).legend);
+ const velNote=document.getElementById("cptecVelNote");if(velNote)velNote.hidden=!vrad;
  const subtitle=document.getElementById("subtitle");
- if(subtitle)subtitle.textContent="CPTEC/INPE · "+station.label.toUpperCase()+" · CAPPI 3 KM";
+ if(subtitle)subtitle.textContent="CPTEC/INPE · "+station.label.toUpperCase()+" · "+cptecKindInfo(station).sub;
  const loopTitle=document.querySelector(".loop h3");
  if(loopTitle)loopTitle.textContent="ANIMAÇÃO TEMPORAL · RADAR REGIONAL CPTEC/INPE";
  map.fitBounds(cptecRadarBounds(station),{padding:[18,18],maxZoom:7});
@@ -4769,7 +4849,7 @@ function selectProduct(product){
  if(product!=="temperature_gfs")deactivateGFSTemperature();
  const capePanel=document.getElementById("capeGfsPanel");if(capePanel)capePanel.style.display=product==="cape_gfs"?"block":"none";
  if(product!=="cape_gfs")deactivateCapeGFS();
- if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto"].includes(product)){
+ if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto"].includes(product)){
   cptecSelectProduct(product);
   return;
  }
