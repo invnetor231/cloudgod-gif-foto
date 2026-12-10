@@ -1589,6 +1589,14 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="product" data-product="cptec_vel_picocouto" onclick="selectProduct('cptec_vel_picocouto')">
 <div><strong>VELOCIDADE RADIAL · DECEA PICO DO COUTO</strong><small>Doppler · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
 </div>
+<div class="cptec-radar-card cg-search-item" data-search-item="1" id="vrFtp">
+<h4>VELOCIDADE RADIAL · PPI · FTP CPTEC/INPE</h4>
+<p>Imagens PNG georreferenciadas (PGW) da pasta pública nowcasting/radar/ppivr.</p>
+<div class="cptec-radar-meta"><span>CPTEC/INPE</span><strong id="vrLabel">— / —</strong></div>
+<input class="cptec-radar-timeline" id="vrSlider" type="range" min="0" max="0" value="0" aria-label="Quadro de velocidade radial">
+<div class="cptec-radar-controls"><button class="primary" type="button" id="vrLoad">CARREGAR</button><button type="button" id="vrPlay">LOOP</button><button type="button" id="vrOff">REMOVER</button></div>
+<div class="cptec-radar-status" id="vrStatus" aria-live="polite">Toque em CARREGAR.</div>
+</div>
 <div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cptecRadarProduct">
 <h4 id="cptecRadarCardTitle">CAMADA RADAR · CPTEC/INPE</h4>
 <p id="cptecRadarCardDesc">Reflectividade CAPPI 3 km sobre o mapa ativo. A imagem é exibida na resolução original entregue pelo CPTEC; o TURBO acelera a renderização, sem fabricar pixels meteorológicos. A camada acompanha o mapa-base OpenStreetMap ou Esri.</p>
@@ -11487,6 +11495,56 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   load();
   refresh=setInterval(load,300000);
  };
+})();
+</script>
+<script>
+(function(){
+const BASE="https://ftp.cptec.inpe.br/nowcasting/radar/ppivr/",PROXY="/api/cptecftp?f=";
+const $=id=>document.getElementById(id),say=t=>$("vrStatus").textContent=t;
+let frames=[],layer=null,timer=null,req=0,useProxy=false;
+async function getText(f){
+ try{const r=await fetch(PROXY+f,{cache:"no-store"});if(r.ok){const t=await r.text();
+  if(f?t.trim().split(/\s+/).length===6:/R\d+_\d{12}\.png/.test(t)){useProxy=true;return t;}}}catch(e){}
+ const r=await fetch(BASE+f,{cache:"no-store"});if(!r.ok)throw new Error("HTTP "+r.status);
+ useProxy=false;return r.text();
+}
+const stop=()=>{clearInterval(timer);timer=null;$("vrPlay").textContent="LOOP";};
+async function show(i){
+ const name=frames[i];if(!name)return;const id=++req;
+ try{
+  const v=(await getText(name+".pgw")).trim().split(/\s+/).map(Number);
+  const [a,d,b,e,c,f]=v;
+  if(v.length!==6||v.some(isNaN)||d||b||Math.abs(c)>180||Math.abs(f)>90)throw new Error("PGW não está em graus lat/lon");
+  const url=(useProxy?PROXY:BASE)+name+".png",img=new Image();
+  await new Promise((ok,no)=>{img.onload=ok;img.onerror=()=>no(new Error("imagem não carregou"));img.src=url;});
+  if(id!==req)return;
+  const west=c-a/2,north=f-e/2,bounds=[[north+e*img.naturalHeight,west],[north,west+a*img.naturalWidth]];
+  const next=L.imageOverlay(url,bounds,{opacity:.8,zIndex:450}).addTo(map);
+  if(layer)map.removeLayer(layer);else map.fitBounds(bounds);
+  layer=next;
+  const t=name.split("_")[1],y=t.slice(0,4),m=t.slice(4,6),day=t.slice(6,8),h=t.slice(8,10),min=t.slice(10);
+  $("vrLabel").textContent=day+"/"+m+"/"+y+" "+h+":"+min+" UTC";
+  const age=(Date.now()-Date.UTC(y,m-1,day,h,min))/36e5;
+  say((age>2?"ARQUIVO, NÃO É AO VIVO · ":"RECENTE · ")+"quadro "+(i+1)+" de "+frames.length);
+ }catch(err){if(id===req){stop();say("Falha: "+err.message);}}
+}
+$("vrLoad").onclick=async()=>{
+ stop();say("Lendo a pasta do CPTEC…");
+ try{
+  const html=await getText("");
+  frames=[...new Set(html.match(/R\d+_\d{12}(?=\.png)/g)||[])].sort((x,y)=>x.split("_")[1].localeCompare(y.split("_")[1]));
+  if(!frames.length)throw new Error("nenhum quadro na pasta");
+  $("vrSlider").max=$("vrSlider").value=frames.length-1;
+  show(frames.length-1);
+ }catch(err){say("Não consegui ler a pasta ("+err.message+"). Provável bloqueio de CORS: publique o arquivo api/cptecftp.js junto do site.");}
+};
+$("vrSlider").oninput=ev=>{stop();show(+ev.target.value);};
+$("vrPlay").onclick=()=>{
+ if(timer)return stop();if(!frames.length)return;
+ $("vrPlay").textContent="PAUSAR";
+ timer=setInterval(()=>{const s=$("vrSlider");s.value=(+s.value+1)%frames.length;show(+s.value);},900);
+};
+$("vrOff").onclick=()=>{stop();req++;if(layer)map.removeLayer(layer);layer=null;say("Camada removida.");};
 })();
 </script>
 </body>
