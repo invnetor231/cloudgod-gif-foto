@@ -21,37 +21,6 @@ let h5wasmModulePromise;
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
-// ===== SITEMAP (rota independente, serve XML direto, sem depender de arquivo) =====
-const SITEMAP_XML = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>https://cloudgod-gif-foto.onrender.com/</loc>
-    <lastmod>2026-12-07</lastmod>
-  </url>
-</urlset>
-`;
-app.get('/sitemap.xml', (_req, res) => {
-  res.status(200);
-  res.set('Content-Type', 'application/xml; charset=utf-8');
-  res.set('Cache-Control', 'public, max-age=3600');
-  res.send(SITEMAP_XML);
-});
-// ===== FIM SITEMAP =====
-
-// ===== ROBOTS.TXT (libera o Google; rota independente, sem depender de arquivo) =====
-const ROBOTS_TXT = `User-agent: *
-Allow: /
-
-Sitemap: https://cloudgod-gif-foto.onrender.com/sitemap.xml
-`;
-app.get('/robots.txt', (_req, res) => {
-  res.status(200);
-  res.set('Content-Type', 'text/plain; charset=utf-8');
-  res.set('Cache-Control', 'public, max-age=3600');
-  res.send(ROBOTS_TXT);
-});
-// ===== FIM ROBOTS.TXT =====
-
 app.get(['/', '/index.html'], (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, 'index.html'), (error) => {
@@ -1168,6 +1137,38 @@ app.get('/api/lightning', async (req, res) => {
         ? 'noaa_timeout'
         : 'noaa_glm_upstream_failed'
     });
+  }
+});
+
+// VELOCIDADE RADIAL: quadros do FTP do CPTEC/INPE + os gerados em ./radar_vr
+const VR_FTP = 'https://ftp.cptec.inpe.br/nowcasting/radar/ppivr/';
+const VR_DIR = path.join(__dirname, 'radar_vr');
+
+app.get('/api/cptecftp', async (req, res) => {
+  const f = String(req.query.f || '');
+  if (f && !/^R\d+_\d{12}\.(png|pgw)$/.test(f)) return res.status(400).type('text/plain').send('arquivo inválido');
+  res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+  const type = f.endsWith('.png') ? 'image/png' : 'text/plain';
+  try {
+    if (!f) {
+      const local = (await fs.readdir(VR_DIR).catch(() => [])).filter((n) => /^R\d+_\d{12}\.png$/.test(n));
+      let remote = [];
+      try {
+        const r = await fetchWithTimeout(VR_FTP);
+        if (r.ok) remote = (await r.text()).match(/R\d+_\d{12}\.png/g) || [];
+      } catch (error) {
+        console.warn('[CLOUDGOD VR] FTP do CPTEC indisponível:', error.message);
+      }
+      return res.type(type).send([...new Set([...local, ...remote])].join('\n'));
+    }
+    const local = await fs.readFile(path.join(VR_DIR, f)).catch(() => null);
+    if (local) return res.type(type).send(local);
+    const r = await fetchWithTimeout(VR_FTP + f);
+    if (!r.ok) return res.status(r.status).type('text/plain').send('CPTEC HTTP ' + r.status);
+    return res.type(type).send(Buffer.from(await r.arrayBuffer()));
+  } catch (error) {
+    console.error('[CLOUDGOD VR]', error.message);
+    return res.status(502).type('text/plain').send('falha ao obter o quadro');
   }
 });
 
