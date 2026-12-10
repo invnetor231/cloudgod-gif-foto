@@ -1566,51 +1566,13 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </details>
 <details class="pg" data-group="cptec">
-<summary><span class="pg-ico">◉</span><span class="pg-name">RADARES CPTEC/INPE</span><span class="pg-count">7</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">◉</span><span class="pg-name">RADARES CPTEC/INPE</span><span class="pg-count">2</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
 <div class="product" data-product="cptec_macae" onclick="selectProduct('cptec_macae')">
 <div><strong>CAPPI 3 KM · INEA MACAÉ</strong><small>Radar regional · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="cptec_ararangua" onclick="selectProduct('cptec_ararangua')">
 <div><strong>CAPPI 3 KM · SDCSC ARARANGUÁ</strong><small>Radar regional · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cptec_vel_macae" onclick="selectProduct('cptec_vel_macae')">
-<div><strong>VELOCIDADE RADIAL · INEA MACAÉ</strong><small>Doppler · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cptec_vel_ararangua" onclick="selectProduct('cptec_vel_ararangua')">
-<div><strong>VELOCIDADE RADIAL · SDCSC ARARANGUÁ</strong><small>Doppler · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cptec_vel_gama" onclick="selectProduct('cptec_vel_gama')">
-<div><strong>VELOCIDADE RADIAL · DECEA GAMA</strong><small>Doppler · CPTEC/INPE · Distrito Federal</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cptec_vel_morroigreja" onclick="selectProduct('cptec_vel_morroigreja')">
-<div><strong>VELOCIDADE RADIAL · DECEA MORRO DA IGREJA</strong><small>Doppler · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cptec_vel_picocouto" onclick="selectProduct('cptec_vel_picocouto')">
-<div><strong>VELOCIDADE RADIAL · DECEA PICO DO COUTO</strong><small>Doppler · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cg_vel_macae" onclick="selectProduct('cg_vel_macae')">
-<div><strong>VELOCIDADE RADIAL CLOUDGOD · INEA MACAÉ</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Rio de Janeiro</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cg_vel_ararangua" onclick="selectProduct('cg_vel_ararangua')">
-<div><strong>VELOCIDADE RADIAL CLOUDGOD · SDCSC ARARANGUÁ</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Santa Catarina</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cg_vel_gama" onclick="selectProduct('cg_vel_gama')">
-<div><strong>VELOCIDADE RADIAL CLOUDGOD · DECEA GAMA</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Distrito Federal</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cg_vel_morroigreja" onclick="selectProduct('cg_vel_morroigreja')">
-<div><strong>VELOCIDADE RADIAL CLOUDGOD · DECEA MORRO DA IGREJA</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Santa Catarina</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="cg_vel_picocouto" onclick="selectProduct('cg_vel_picocouto')">
-<div><strong>VELOCIDADE RADIAL CLOUDGOD · DECEA PICO DO COUTO</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Rio de Janeiro</small></div><div class="dot"></div>
-</div>
-<div class="cptec-radar-card cg-search-item" data-search-item="1" id="vrFtp">
-<h4>VELOCIDADE RADIAL · PPI · FTP CPTEC/INPE</h4>
-<p>Imagens PNG georreferenciadas (PGW) da pasta pública nowcasting/radar/ppivr.</p>
-<div class="cptec-radar-meta"><span>CPTEC/INPE</span><strong id="vrLabel">— / —</strong></div>
-<input class="cptec-radar-timeline" id="vrSlider" type="range" min="0" max="0" value="0" aria-label="Quadro de velocidade radial">
-<div class="cptec-radar-controls"><button class="primary" type="button" id="vrLoad">CARREGAR</button><button type="button" id="vrPlay">LOOP</button><button type="button" id="vrOff">REMOVER</button></div>
-<div class="cptec-radar-status" id="vrStatus" aria-live="polite">Toque em CARREGAR.</div>
 </div>
 <div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cptecRadarProduct">
 <h4 id="cptecRadarCardTitle">CAMADA RADAR · CPTEC/INPE</h4>
@@ -1632,7 +1594,76 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="cptec-radar-legend-title" id="cptecRadarLegendTitle">LEGENDA DE REFLECTIVIDADE · dBZ</div>
 <div class="cptec-radar-legend-content" id="cptecRadarLegendContent">A legenda oficial será carregada junto com o radar.</div>
 </div>
-<div class="cptec-radar-status" id="cptecRadarStatus">Selecione um dos produtos CAPPI 3 km.</div>
+<div class="cptec-radar-status" id="cptecRadarStatus">Selecione um produto de radar CPTEC/INPE.</div>
+</div>
+</div>
+</details>
+<details class="pg" data-group="velocidade">
+<summary><span class="pg-ico">⇄</span><span class="pg-name">VELOCIDADE RADIAL</span><span class="pg-count">11</span><i class="pg-chev"></i></summary>
+<div class="pg-body" id="vrGroupBody">
+<div class="cem-picker vr-picker">
+<label>FONTE</label>
+<div class="vr-seg" role="group" aria-label="Fonte da velocidade radial">
+<button type="button" class="vr-seg-btn on" data-src="cptec_vel_" aria-pressed="true">DOPPLER<small>CPTEC/INPE · medida</small></button>
+<button type="button" class="vr-seg-btn" data-src="cg_vel_" aria-pressed="false">CLOUDGOD<small>estimada por ecos</small></button>
+</div>
+<label for="vrRadarPicker">RADAR</label>
+<select id="vrRadarPicker" aria-label="Selecionar radar de velocidade radial">
+<option value="">Escolha um radar…</option>
+<optgroup label="Sudeste">
+<option value="macae">Macaé · RJ (INEA)</option>
+<option value="picocouto">Pico do Couto · RJ (DECEA)</option>
+</optgroup>
+<optgroup label="Sul">
+<option value="ararangua">Araranguá · SC (SDCSC)</option>
+<option value="morroigreja">Morro da Igreja · SC (DECEA)</option>
+</optgroup>
+<optgroup label="Centro-Oeste">
+<option value="gama">Gama · DF (DECEA)</option>
+</optgroup>
+</select>
+<small class="cem-hint" id="vrPickerHint">Escolha a fonte e o radar · 5 radares</small>
+</div>
+<div class="vr-hidden-products" hidden>
+<div class="product" data-product="cptec_vel_macae" onclick="selectProduct('cptec_vel_macae')">
+<div><strong>DOPPLER CPTEC · MACAÉ (RJ)</strong><small>Velocidade radial medida · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_vel_picocouto" onclick="selectProduct('cptec_vel_picocouto')">
+<div><strong>DOPPLER CPTEC · PICO DO COUTO (RJ)</strong><small>Velocidade radial medida · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_vel_ararangua" onclick="selectProduct('cptec_vel_ararangua')">
+<div><strong>DOPPLER CPTEC · ARARANGUÁ (SC)</strong><small>Velocidade radial medida · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_vel_morroigreja" onclick="selectProduct('cptec_vel_morroigreja')">
+<div><strong>DOPPLER CPTEC · MORRO DA IGREJA (SC)</strong><small>Velocidade radial medida · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_vel_gama" onclick="selectProduct('cptec_vel_gama')">
+<div><strong>DOPPLER CPTEC · GAMA (DF)</strong><small>Velocidade radial medida · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_macae" onclick="selectProduct('cg_vel_macae')">
+<div><strong>CLOUDGOD · MACAÉ (RJ)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_picocouto" onclick="selectProduct('cg_vel_picocouto')">
+<div><strong>CLOUDGOD · PICO DO COUTO (RJ)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_ararangua" onclick="selectProduct('cg_vel_ararangua')">
+<div><strong>CLOUDGOD · ARARANGUÁ (SC)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_morroigreja" onclick="selectProduct('cg_vel_morroigreja')">
+<div><strong>CLOUDGOD · MORRO DA IGREJA (SC)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_gama" onclick="selectProduct('cg_vel_gama')">
+<div><strong>CLOUDGOD · GAMA (DF)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+</div>
+<div class="vr-sub">ARQUIVO PPI · FTP CPTEC/INPE</div>
+<div class="cptec-radar-card cg-search-item" data-search-item="1" id="vrFtp">
+<h4>VELOCIDADE RADIAL · PPI · FTP CPTEC/INPE</h4>
+<p>Imagens PNG georreferenciadas (PGW) da pasta pública nowcasting/radar/ppivr.</p>
+<div class="cptec-radar-meta"><span>CPTEC/INPE</span><strong id="vrLabel">— / —</strong></div>
+<input class="cptec-radar-timeline" id="vrSlider" type="range" min="0" max="0" value="0" aria-label="Quadro de velocidade radial">
+<div class="cptec-radar-controls"><button class="primary" type="button" id="vrLoad">CARREGAR</button><button type="button" id="vrPlay">LOOP</button><button type="button" id="vrOff">REMOVER</button></div>
+<div class="cptec-radar-status" id="vrStatus" aria-live="polite">Toque em CARREGAR.</div>
 </div>
 </div>
 </details>
@@ -10225,6 +10256,60 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  }
 
  // Encadeia por cima das interceptações já existentes (CEMADEN, CPTEC, CBERS...).
+ const previous=window.selectProduct;
+ if(typeof previous==="function"){
+  window.selectProduct=function(product){
+   const result=previous.apply(this,arguments);
+   try{sync(product);}catch(_){}
+   return result;
+  };
+ }
+})();
+</script>
+<style id="cg-vr-group-style">
+.vr-seg{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:0 0 12px}
+.vr-seg-btn{display:flex;flex-direction:column;align-items:center;gap:3px;padding:10px 6px;border:1px solid #2a3544;border-radius:10px;background:#111923;color:#c9d3df;font-weight:bold;font-size:11px;letter-spacing:.8px;cursor:pointer}
+.vr-seg-btn small{font-size:8.5px;font-weight:normal;letter-spacing:.3px;color:#8d9bad}
+.vr-seg-btn.on{border-color:#52c8ff;background:#52c8ff1a;color:#eaf6ff;box-shadow:inset 0 -3px #52c8ff}
+.vr-seg-btn.on small{color:#8fdcff}
+.vr-sub{margin:16px 0 0;padding-top:12px;border-top:1px solid #242d3a;font-size:9px;font-weight:bold;letter-spacing:1px;color:#8d9bad}
+#vrGroupBody>.cptec-radar-card{margin:10px 0 0}
+</style>
+<script id="cg-vr-group-script">
+(function(){
+ const body=document.getElementById("vrGroupBody");
+ const picker=document.getElementById("vrRadarPicker");
+ const hint=document.getElementById("vrPickerHint");
+ const card=document.getElementById("cptecRadarProduct");
+ const ftpCard=document.getElementById("vrFtp");
+ const pickerBox=body&&body.querySelector(".vr-picker");
+ const cptecBody=document.querySelector('details.pg[data-group="cptec"] .pg-body');
+ if(!body||!picker||!card||!cptecBody)return;
+ const btns=[...body.querySelectorAll(".vr-seg-btn")];
+ const NAMES={macae:"Macaé · RJ",picocouto:"Pico do Couto · RJ",ararangua:"Araranguá · SC",morroigreja:"Morro da Igreja · SC",gama:"Gama · DF"};
+ let source="cptec_vel_";
+ function paint(){
+  btns.forEach(b=>{const on=b.dataset.src===source;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");});
+ }
+ function go(){
+  if(picker.value&&typeof window.selectProduct==="function")window.selectProduct(source+picker.value);
+ }
+ btns.forEach(b=>b.addEventListener("click",()=>{source=b.dataset.src;paint();go();}));
+ picker.addEventListener("change",go);
+ function sync(product){
+  const p=String(product||"");
+  const m=p.match(/^(cptec_vel_|cg_vel_)([a-z]+)$/);
+  if(m){
+   source=m[1];paint();
+   picker.value=m[2];picker.classList.add("is-active");
+   if(hint){hint.textContent="● "+(m[1]==="cg_vel_"?"CLOUDGOD (estimada)":"Doppler CPTEC/INPE")+" · "+(NAMES[m[2]]||m[2]);hint.classList.add("on");}
+   if(card.parentNode!==body||card.previousElementSibling!==pickerBox)pickerBox.after(card);
+   return;
+  }
+  picker.value="";picker.classList.remove("is-active");
+  if(hint){hint.textContent="Escolha a fonte e o radar · 5 radares";hint.classList.remove("on");}
+  if(card.parentNode!==cptecBody)cptecBody.append(card);
+ }
  const previous=window.selectProduct;
  if(typeof previous==="function"){
   window.selectProduct=function(product){
