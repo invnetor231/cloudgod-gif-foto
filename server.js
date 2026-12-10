@@ -550,7 +550,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature',
-    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature'],
+    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity'],
     cptec: {
       upstream: 'https://nowcasting.cptec.inpe.br/api/v1',
       dnsFallback: ['1.1.1.1', '8.8.8.8'],
@@ -1140,35 +1140,682 @@ app.get('/api/lightning', async (req, res) => {
   }
 });
 
-// VELOCIDADE RADIAL: quadros do FTP do CPTEC/INPE + os gerados em ./radar_vr
-const VR_FTP = 'https://ftp.cptec.inpe.br/nowcasting/radar/ppivr/';
-const VR_DIR = path.join(__dirname, 'radar_vr');
+// ============================================================================
+// VELOCIDADE RADIAL CLOUDGOD (produto próprio, ESTIMADO)
+// ----------------------------------------------------------------------------
+// Não é a velocidade Doppler medida pelo radar. O CLOUDGOD calcula o
+// deslocamento dos ecos entre dois quadros consecutivos do CAPPI 3 km do
+// CPTEC/INPE (rastreamento por correlação, método TREC), obtém um campo de
+// vento de movimento (u, v) e projeta esse vetor na linha de visada do radar:
+//   vr = (u·ΔE + v·ΔN) / r     (negativo = aproximando, positivo = afastando)
+// Rota: GET /api/cloudgod-velocity?station=macae&time=202612101230[&format=json]
+// ============================================================================
+const zlibCg = require('zlib');
 
-app.get('/api/cptecftp', async (req, res) => {
-  const f = String(req.query.f || '');
-  if (f && !/^R\d+_\d{12}\.(png|pgw)$/.test(f)) return res.status(400).type('text/plain').send('arquivo inválido');
-  res.set({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
-  const type = f.endsWith('.png') ? 'image/png' : 'text/plain';
-  try {
-    if (!f) {
-      const local = (await fs.readdir(VR_DIR).catch(() => [])).filter((n) => /^R\d+_\d{12}\.png$/.test(n));
-      let remote = [];
-      try {
-        const r = await fetchWithTimeout(VR_FTP);
-        if (r.ok) remote = (await r.text()).match(/R\d+_\d{12}\.png/g) || [];
-      } catch (error) {
-        console.warn('[CLOUDGOD VR] FTP do CPTEC indisponível:', error.message);
+const CG_VEL_STATIONS = {
+  macae:       { label: 'INEA · Macaé (RJ)',            path: 'inea~macae~cappi~cappi3km',         center: [-22.4058, -41.8605],    rangeKm: 250 },
+  ararangua:   { label: 'SDCSC · Araranguá (SC)',       path: 'sdcsc~ararangua~cappi~cappi3km',    center: [-28.9346, -49.3627],    rangeKm: 150 },
+  gama:        { label: 'DECEA · Gama (DF)',            path: 'decea~gama~cappi~cappi3km',         center: [-15.97643, -48.016142], rangeKm: 250 },
+  morroigreja: { label: 'DECEA · Morro da Igreja (SC)', path: 'decea~morroigreja~cappi~cappi3km',  center: [-28.12, -49.48],        rangeKm: 250 },
+  picocouto:   { label: 'DECEA · Pico do Couto (RJ)',   path: 'decea~picocouto~cappi~cappi3km',    center: [-22.46, -43.29],        rangeKm: 250 }
+};
+
+const CG_VEL_WORK_SIZE = 200;      // grade de trabalho (lado maior, px)
+const CG_VEL_OUT_MAX = 900;        // lado maior do PNG final
+const CG_VEL_BLOCK_HALF = 7;       // bloco TREC 15×15
+const CG_VEL_BLOCK_STEP = 10;      // espaçamento entre blocos
+const CG_VEL_MAX_SPEED = 55;       // m/s, limite físico da busca
+const CG_VEL_MIN_CORR = 0.5;
+const CG_VEL_MAX_RANGE = 40;       // escala de cores ±40 m/s
+const CG_VEL_CACHE_MAX = 200;
+const CG_VEL_CACHE_MS = 60 * 60 * 1000;
+const CG_VEL_MAX_PARALLEL = 2;
+
+const cgVelCache = new Map();      // station|time|format -> { body, headers, expiresAt }
+const cgVelInflight = new Map();
+const cgFieldCache = new Map();    // path|time -> campo decodificado
+let cgVelActive = 0;
+const cgVelWaiters = [];
+
+async function cgVelSlot(task) {
+  if (cgVelActive >= CG_VEL_MAX_PARALLEL) await new Promise((resolve) => cgVelWaiters.push(resolve));
+  cgVelActive++;
+  try { return await task(); }
+  finally {
+    cgVelActive--;
+    const next = cgVelWaiters.shift();
+    if (next) next();
+  }
+}
+
+function cgCachePut(map, key, value, max) {
+  map.delete(key);
+  map.set(key, value);
+  while (map.size > max) map.delete(map.keys().next().value);
+}
+
+// ---------- Decodificador PNG (sem dependências) ----------
+function cgDecodePng(buf) {
+  if (!Buffer.isBuffer(buf) || !buf.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    throw new Error('O quadro do CPTEC não está em PNG.');
+  }
+  let pos = 8, width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0, palette = null, trns = null;
+  const idat = [];
+  while (pos + 8 <= buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.toString('ascii', pos + 4, pos + 8);
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    pos += 12 + len;
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      bitDepth = data[8]; colorType = data[9]; interlace = data[12];
+    } else if (type === 'PLTE') palette = data;
+    else if (type === 'tRNS') trns = data;
+    else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+  }
+  if (!width || !height) throw new Error('PNG sem cabeçalho válido.');
+  if (interlace) throw new Error('PNG entrelaçado não suportado.');
+  if (width * height > 16e6) throw new Error('PNG grande demais.');
+  const channels = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 }[colorType];
+  if (!channels) throw new Error('Tipo de cor PNG não suportado.');
+  const bitsPerPixel = channels * bitDepth;
+  const bpp = Math.max(1, bitsPerPixel >> 3);
+  const stride = Math.ceil(width * bitsPerPixel / 8);
+  const raw = zlibCg.inflateSync(Buffer.concat(idat));
+  if (raw.length < (stride + 1) * height) throw new Error('PNG truncado.');
+  const px = Buffer.alloc(stride * height);
+  for (let y = 0; y < height; y++) {
+    const filter = raw[y * (stride + 1)];
+    const inOff = y * (stride + 1) + 1;
+    const outOff = y * stride;
+    const prevOff = outOff - stride;
+    for (let i = 0; i < stride; i++) {
+      const x = raw[inOff + i];
+      const a = i >= bpp ? px[outOff + i - bpp] : 0;
+      const b = y > 0 ? px[prevOff + i] : 0;
+      const c = (y > 0 && i >= bpp) ? px[prevOff + i - bpp] : 0;
+      let v;
+      switch (filter) {
+        case 0: v = x; break;
+        case 1: v = x + a; break;
+        case 2: v = x + b; break;
+        case 3: v = x + ((a + b) >> 1); break;
+        case 4: {
+          const p = a + b - c, pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+          v = x + ((pa <= pb && pa <= pc) ? a : (pb <= pc ? b : c));
+          break;
+        }
+        default: throw new Error('Filtro PNG inválido.');
       }
-      return res.type(type).send([...new Set([...local, ...remote])].join('\n'));
+      px[outOff + i] = v & 255;
     }
-    const local = await fs.readFile(path.join(VR_DIR, f)).catch(() => null);
-    if (local) return res.type(type).send(local);
-    const r = await fetchWithTimeout(VR_FTP + f);
-    if (!r.ok) return res.status(r.status).type('text/plain').send('CPTEC HTTP ' + r.status);
-    return res.type(type).send(Buffer.from(await r.arrayBuffer()));
+  }
+  const rgba = new Uint8ClampedArray(width * height * 4);
+  const sample = (rowOff, index) => { // amostra para profundidades < 8 bits
+    const bit = index * bitDepth;
+    const byte = px[rowOff + (bit >> 3)];
+    return (byte >> (8 - bitDepth - (bit & 7))) & ((1 << bitDepth) - 1);
+  };
+  const hi = bitDepth === 16 ? 2 : 1;
+  for (let y = 0; y < height; y++) {
+    const row = y * stride;
+    for (let x = 0; x < width; x++) {
+      const o = (y * width + x) * 4;
+      let r, g, b, a = 255;
+      if (colorType === 3) {
+        const idx = bitDepth < 8 ? sample(row, x) : px[row + x];
+        r = palette ? palette[idx * 3] : 0; g = palette ? palette[idx * 3 + 1] : 0; b = palette ? palette[idx * 3 + 2] : 0;
+        a = trns && idx < trns.length ? trns[idx] : 255;
+      } else if (colorType === 0) {
+        let gray;
+        if (bitDepth < 8) gray = Math.round(sample(row, x) * 255 / ((1 << bitDepth) - 1));
+        else gray = px[row + x * hi];
+        r = g = b = gray;
+        if (trns && bitDepth === 8 && gray === trns.readUInt16BE(0)) a = 0;
+      } else if (colorType === 2) {
+        const p = row + x * 3 * hi;
+        r = px[p]; g = px[p + hi]; b = px[p + 2 * hi];
+        if (trns && bitDepth === 8 && r === trns.readUInt16BE(0) && g === trns.readUInt16BE(2) && b === trns.readUInt16BE(4)) a = 0;
+      } else if (colorType === 4) {
+        const p = row + x * 2 * hi;
+        r = g = b = px[p]; a = px[p + hi];
+      } else {
+        const p = row + x * 4 * hi;
+        r = px[p]; g = px[p + hi]; b = px[p + 2 * hi]; a = px[p + 3 * hi];
+      }
+      rgba[o] = r; rgba[o + 1] = g; rgba[o + 2] = b; rgba[o + 3] = a;
+    }
+  }
+  return { width, height, data: rgba };
+}
+
+function cgEncodePng(rgba, width, height) {
+  const raw = Buffer.alloc((width * 4 + 1) * height);
+  for (let y = 0; y < height; y++) {
+    raw[y * (width * 4 + 1)] = 0;
+    Buffer.from(rgba.buffer, rgba.byteOffset + y * width * 4, width * 4).copy(raw, y * (width * 4 + 1) + 1);
+  }
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4);
+  ihdr[8] = 8; ihdr[9] = 6; ihdr[10] = 0; ihdr[11] = 0; ihdr[12] = 0;
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    pngChunk('IHDR', ihdr),
+    pngChunk('IDAT', zlibCg.deflateSync(raw, { level: 6 })),
+    pngChunk('IEND', Buffer.alloc(0))
+  ]);
+}
+
+// ---------- Cor do quadro -> intensidade do eco ----------
+function cgParseColor(value) {
+  if (typeof value !== 'string') return null;
+  const v = value.trim();
+  let m = v.match(/^#([0-9a-f]{3})$/i);
+  if (m) return [...m[1]].map((h) => parseInt(h + h, 16));
+  m = v.match(/^#([0-9a-f]{6})([0-9a-f]{2})?$/i);
+  if (m) return [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16));
+  m = v.match(/^rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)/i);
+  if (m) return [+m[1], +m[2], +m[3]].map((n) => Math.max(0, Math.min(255, Math.round(n))));
+  return null;
+}
+
+// Usa a legenda oficial do CPTEC (cor -> dBZ) quando ela vier com números.
+function cgLegendFromPayload(payload) {
+  const entries = [];
+  const walk = (value) => {
+    if (Array.isArray(value)) { value.forEach(walk); return; }
+    if (!value || typeof value !== 'object') return;
+    const rgb = cgParseColor(value.color || value.colour || value.hex || value.fill || value.background);
+    const label = value.value ?? value.dbz ?? value.label ?? value.name ?? value.min ?? value.from;
+    const num = typeof label === 'number' ? label : parseFloat(String(label ?? '').replace(',', '.').match(/-?\d+(?:\.\d+)?/)?.[0]);
+    if (rgb && Number.isFinite(num)) entries.push({ rgb, dbz: num });
+    Object.values(value).forEach((child) => { if (child && typeof child === 'object') walk(child); });
+  };
+  walk(payload);
+  if (entries.length < 3) return null;
+  const min = Math.min(...entries.map((e) => e.dbz));
+  const max = Math.max(...entries.map((e) => e.dbz));
+  if (!(max > min)) return null;
+  return entries.map((e) => ({ rgb: e.rgb, level: 0.1 + 0.9 * (e.dbz - min) / (max - min) }));
+}
+
+// Paleta típica de radar: azul -> verde -> amarelo -> vermelho -> magenta.
+function cgHueIntensity(r, g, b) {
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h;
+  if (d === 0) h = 0;
+  else if (max === r) h = 60 * (((g - b) / d) % 6);
+  else if (max === g) h = 60 * ((b - r) / d + 2);
+  else h = 60 * ((r - g) / d + 4);
+  if (h < 0) h += 360;
+  if (h <= 240) return 0.1 + 0.7 * (240 - h) / 240;
+  return 0.8 + 0.2 * (h - 240) / 120;
+}
+
+// Campo escalar de eco (0 = sem eco) na resolução original do quadro.
+function cgEchoField(img, legend) {
+  const { width, height, data } = img;
+  const field = new Float32Array(width * height);
+  const memo = new Map();
+  let echoes = 0;
+  for (let i = 0, p = 0; i < width * height; i++, p += 4) {
+    const a = data[p + 3];
+    if (a < 48) continue;
+    const r = data[p], g = data[p + 1], b = data[p + 2];
+    const max = Math.max(r, g, b), min = Math.min(r, g, b);
+    // Fundo escuro, grades, anéis e textos em tons de cinza não são eco.
+    if (max < 40 || (max - min) / max < 0.18) continue;
+    const key = (r << 16) | (g << 8) | b;
+    let level = memo.get(key);
+    if (level === undefined) {
+      level = -1;
+      if (legend) {
+        let best = Infinity;
+        for (const e of legend) {
+          const dr = r - e.rgb[0], dg = g - e.rgb[1], db = b - e.rgb[2];
+          const dist = dr * dr + dg * dg + db * db;
+          if (dist < best) { best = dist; level = e.level; }
+        }
+        if (best > 3 * 45 * 45) level = -1;
+      }
+      if (level < 0) level = cgHueIntensity(r, g, b);
+      memo.set(key, level);
+    }
+    field[i] = level;
+    echoes++;
+  }
+  return { width, height, field, echoes };
+}
+
+// Reduz para a grade de trabalho (média dos pixels com eco).
+function cgDownsample(echo, scale) {
+  const gw = Math.max(16, Math.round(echo.width / scale));
+  const gh = Math.max(16, Math.round(echo.height / scale));
+  const out = new Float32Array(gw * gh);
+  for (let gy = 0; gy < gh; gy++) {
+    const y0 = Math.floor(gy * echo.height / gh), y1 = Math.max(y0 + 1, Math.floor((gy + 1) * echo.height / gh));
+    for (let gx = 0; gx < gw; gx++) {
+      const x0 = Math.floor(gx * echo.width / gw), x1 = Math.max(x0 + 1, Math.floor((gx + 1) * echo.width / gw));
+      let sum = 0, n = 0, total = 0;
+      for (let y = y0; y < y1; y++) {
+        for (let x = x0; x < x1; x++) {
+          const v = echo.field[y * echo.width + x];
+          total++;
+          if (v > 0) { sum += v; n++; }
+        }
+      }
+      out[gy * gw + gx] = n / total >= 0.3 ? sum / n : 0;
+    }
+  }
+  return { gw, gh, field: out };
+}
+
+// Correlação cruzada normalizada de um bloco de A contra B deslocado.
+function cgNcc(A, B, gw, cx, cy, half, dx, dy, blockA, meanA, sdA) {
+  let sumB = 0, sumB2 = 0, sumAB = 0, k = 0;
+  for (let y = -half; y <= half; y++) {
+    const rowB = (cy + y + dy) * gw + cx + dx;
+    for (let x = -half; x <= half; x++, k++) {
+      const vb = B[rowB + x];
+      sumB += vb; sumB2 += vb * vb; sumAB += blockA[k] * vb;
+    }
+  }
+  const n = k;
+  const meanB = sumB / n;
+  const varB = sumB2 / n - meanB * meanB;
+  if (varB <= 1e-6) return -2;
+  return (sumAB / n - meanA * meanB) / (sdA * Math.sqrt(varB));
+}
+
+function cgParabola(cm, c0, cp) {
+  const den = cm - 2 * c0 + cp;
+  if (!Number.isFinite(den) || den >= 0) return 0;
+  const off = 0.5 * (cm - cp) / den;
+  return Math.max(-0.5, Math.min(0.5, off));
+}
+
+// TREC: retorna grade de vetores (deslocamento em px da grade de trabalho).
+function cgTrec(A, B, gw, gh, R) {
+  const half = CG_VEL_BLOCK_HALF, step = CG_VEL_BLOCK_STEP;
+  const margin = half + R;
+  const xs = [], ys = [];
+  for (let x = margin; x < gw - margin; x += step) xs.push(x);
+  for (let y = margin; y < gh - margin; y += step) ys.push(y);
+  const nx = xs.length, ny = ys.length;
+  const du = new Float32Array(nx * ny).fill(NaN);
+  const dv = new Float32Array(nx * ny).fill(NaN);
+  const side = 2 * half + 1;
+  const blockA = new Float32Array(side * side);
+  const corr = new Float32Array((2 * R + 1) * (2 * R + 1));
+  let valid = 0;
+  for (let j = 0; j < ny; j++) {
+    for (let i = 0; i < nx; i++) {
+      const cx = xs[i], cy = ys[j];
+      let sum = 0, sum2 = 0, echoes = 0, k = 0;
+      for (let y = -half; y <= half; y++) {
+        for (let x = -half; x <= half; x++, k++) {
+          const v = A[(cy + y) * gw + cx + x];
+          blockA[k] = v; sum += v; sum2 += v * v; if (v > 0) echoes++;
+        }
+      }
+      if (echoes < 0.25 * side * side) continue;
+      const meanA = sum / k;
+      const varA = sum2 / k - meanA * meanA;
+      if (varA < 4e-4) continue;
+      const sdA = Math.sqrt(varA);
+      let best = -2, bx = 0, by = 0;
+      for (let dy = -R; dy <= R; dy++) {
+        for (let dx = -R; dx <= R; dx++) {
+          const c = cgNcc(A, B, gw, cx, cy, half, dx, dy, blockA, meanA, sdA);
+          corr[(dy + R) * (2 * R + 1) + dx + R] = c;
+          if (c > best) { best = c; bx = dx; by = dy; }
+        }
+      }
+      if (best < CG_VEL_MIN_CORR || Math.abs(bx) === R || Math.abs(by) === R) continue;
+      const at = (dx, dy) => corr[(dy + R) * (2 * R + 1) + dx + R];
+      const sx = bx + cgParabola(at(bx - 1, by), best, at(bx + 1, by));
+      const sy = by + cgParabola(at(bx, by - 1), best, at(bx, by + 1));
+      du[j * nx + i] = sx; dv[j * nx + i] = sy;
+      valid++;
+    }
+  }
+  return { xs, ys, nx, ny, du, dv, valid };
+}
+
+// Deslocamento único do campo inteiro (quando há poucos blocos válidos).
+function cgGlobalShift(A, B, gw, gh, R) {
+  let best = -2, bx = 0, by = 0;
+  for (let dy = -R; dy <= R; dy++) {
+    for (let dx = -R; dx <= R; dx++) {
+      let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, n = 0;
+      for (let y = R; y < gh - R; y += 2) {
+        for (let x = R; x < gw - R; x += 2) {
+          const a = A[y * gw + x], b = B[(y + dy) * gw + x + dx];
+          if (a <= 0 && b <= 0) continue;
+          sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; n++;
+        }
+      }
+      if (n < 30) continue;
+      const ma = sa / n, mb = sb / n;
+      const va = saa / n - ma * ma, vb = sbb / n - mb * mb;
+      if (va <= 1e-6 || vb <= 1e-6) continue;
+      const c = (sab / n - ma * mb) / Math.sqrt(va * vb);
+      if (c > best) { best = c; bx = dx; by = dy; }
+    }
+  }
+  return { dx: bx, dy: by, corr: best };
+}
+
+function cgMedian(list) {
+  const s = list.slice().sort((a, b) => a - b);
+  const m = s.length >> 1;
+  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
+}
+
+// Controle de qualidade: remove vetores destoantes, preenche lacunas e suaviza.
+function cgCleanVectors(grid, maxDevPx) {
+  const { nx, ny } = grid;
+  let u = Float32Array.from(grid.du), v = Float32Array.from(grid.dv);
+  const neighbors = (arr, i, j) => {
+    const out = [];
+    for (let y = j - 1; y <= j + 1; y++) for (let x = i - 1; x <= i + 1; x++) {
+      if ((x === i && y === j) || x < 0 || y < 0 || x >= nx || y >= ny) continue;
+      const val = arr[y * nx + x];
+      if (Number.isFinite(val)) out.push(val);
+    }
+    return out;
+  };
+  // 1) remove outliers (diferença grande da mediana dos vizinhos)
+  const ru = Float32Array.from(u), rv = Float32Array.from(v);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i;
+    if (!Number.isFinite(u[k])) continue;
+    const nu = neighbors(u, i, j), nv = neighbors(v, i, j);
+    if (nu.length >= 3) {
+      const mu = cgMedian(nu), mv = cgMedian(nv);
+      if (Math.hypot(u[k] - mu, v[k] - mv) > maxDevPx) { ru[k] = NaN; rv[k] = NaN; }
+    }
+  }
+  u = ru; v = rv;
+  // 2) preenche lacunas a partir dos vizinhos (várias passadas)
+  for (let pass = 0; pass < Math.max(nx, ny); pass++) {
+    let missing = 0;
+    const fu = Float32Array.from(u), fv = Float32Array.from(v);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (Number.isFinite(u[k])) continue;
+      const nu = neighbors(u, i, j), nv = neighbors(v, i, j);
+      if (nu.length) { fu[k] = cgMedian(nu); fv[k] = cgMedian(nv); }
+      else missing++;
+    }
+    u = fu; v = fv;
+    if (!missing) break;
+  }
+  // 3) suavização 3×3
+  const su = new Float32Array(nx * ny), sv = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let a = 0, b = 0, n = 0;
+    for (let y = j - 1; y <= j + 1; y++) for (let x = i - 1; x <= i + 1; x++) {
+      if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
+      const k = y * nx + x;
+      if (!Number.isFinite(u[k])) continue;
+      a += u[k]; b += v[k]; n++;
+    }
+    su[j * nx + i] = n ? a / n : 0; sv[j * nx + i] = n ? b / n : 0;
+  }
+  return { u: su, v: sv };
+}
+
+function cgBilinear(arr, nx, ny, fx, fy) {
+  fx = Math.max(0, Math.min(nx - 1, fx)); fy = Math.max(0, Math.min(ny - 1, fy));
+  const x0 = Math.floor(fx), y0 = Math.floor(fy);
+  const x1 = Math.min(nx - 1, x0 + 1), y1 = Math.min(ny - 1, y0 + 1);
+  const tx = fx - x0, ty = fy - y0;
+  const a = arr[y0 * nx + x0], b = arr[y0 * nx + x1], c = arr[y1 * nx + x0], d = arr[y1 * nx + x1];
+  return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
+}
+
+// Paleta de velocidade radial: verde = aproximando, vermelho = afastando.
+const CG_VEL_STOPS = [
+  [-40, [0, 255, 160]], [-30, [0, 220, 80]], [-20, [0, 170, 40]], [-10, [0, 110, 30]], [-3, [70, 110, 80]],
+  [0, [125, 125, 125]],
+  [3, [120, 70, 70]], [10, [140, 15, 15]], [20, [205, 20, 20]], [30, [255, 70, 70]], [40, [255, 150, 200]]
+];
+function cgVelColor(vr) {
+  const s = CG_VEL_STOPS;
+  if (vr <= s[0][0]) return s[0][1];
+  if (vr >= s[s.length - 1][0]) return s[s.length - 1][1];
+  for (let i = 0; i < s.length - 1; i++) {
+    const [a, ca] = s[i], [b, cb] = s[i + 1];
+    if (vr >= a && vr <= b) {
+      const t = (vr - a) / (b - a);
+      return [0, 1, 2].map((k) => Math.round(ca[k] + (cb[k] - ca[k]) * t));
+    }
+  }
+  return [255, 255, 255];
+}
+
+function cgTimeToMs(t) {
+  return Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8), +t.slice(8, 10), +t.slice(10, 12));
+}
+
+function cgExtractTimes(payload) {
+  const found = new Set();
+  const fmt = (d) => d.getUTCFullYear() + String(d.getUTCMonth() + 1).padStart(2, '0') + String(d.getUTCDate()).padStart(2, '0') +
+    String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
+  const add = (value) => {
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      const ms = value > 1e12 ? value : value > 1e9 ? value * 1000 : NaN;
+      if (Number.isFinite(ms)) found.add(fmt(new Date(ms)));
+      return;
+    }
+    if (typeof value !== 'string') return;
+    (value.match(/20\d{10}/g) || []).forEach((t) => found.add(t));
+    (value.match(/20\d{2}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?/g) || []).forEach((t) => {
+      const d = new Date(t); if (!isNaN(d)) found.add(fmt(d));
+    });
+  };
+  const visit = (value) => {
+    if (typeof value === 'string' || typeof value === 'number') add(value);
+    else if (Array.isArray(value)) value.forEach(visit);
+    else if (value && typeof value === 'object') Object.values(value).forEach(visit);
+  };
+  visit(payload);
+  return [...found].sort();
+}
+
+async function cgCptecJson(apiPath) {
+  const upstream = await fetchCptecWithDns(CPTEC_BASE + apiPath, {
+    headers: { Accept: 'application/json, text/plain, */*', 'User-Agent': 'CLOUDGOD-Velocity/1.0' }
+  });
+  if (!upstream.ok) throw new Error(`O CPTEC respondeu HTTP ${upstream.status}.`);
+  return JSON.parse(await upstream.text());
+}
+
+const cgLegendCache = new Map();
+async function cgLegend(station) {
+  const hit = cgLegendCache.get(station.path);
+  if (hit && hit.expiresAt > Date.now()) return hit.legend;
+  let legend = null;
+  try { legend = cgLegendFromPayload(await cgCptecJson(`/paths/radar/layers/${station.path}/legend`)); } catch (_e) { legend = null; }
+  cgLegendCache.set(station.path, { legend, expiresAt: Date.now() + 6 * 60 * 60 * 1000 });
+  return legend;
+}
+
+async function cgEchoFrame(station, time, legend) {
+  const key = station.path + '|' + time;
+  const hit = cgFieldCache.get(key);
+  if (hit) return hit;
+  const upstream = await fetchCptecWithDns(CPTEC_BASE + `/paths/frames/radar/${station.path}/${time}/full`, {
+    headers: { Accept: 'image/*, application/octet-stream;q=0.9, */*;q=0.8', 'User-Agent': 'CLOUDGOD-Velocity/1.0' }
+  }, 30000);
+  if (!upstream.ok) throw new Error(`O CPTEC respondeu HTTP ${upstream.status} para o quadro ${time}.`);
+  const bytes = Buffer.from(await upstream.arrayBuffer());
+  if (detectImageType(bytes) !== 'image/png') throw new Error('O quadro do CPTEC não veio em PNG; não é possível rastrear os ecos.');
+  const echo = cgEchoField(cgDecodePng(bytes), legend);
+  cgCachePut(cgFieldCache, key, echo, 40);
+  return echo;
+}
+
+async function cgComputeVelocity(stationKey, requestedTime) {
+  const station = CG_VEL_STATIONS[stationKey];
+  const times = cgExtractTimes(await cgCptecJson(`/paths/radar/layers/${station.path}/times`));
+  if (times.length < 2) throw Object.assign(new Error('O CPTEC não publicou quadros suficientes para calcular o movimento.'), { status: 404 });
+  const time = requestedTime || times[times.length - 1];
+  const idx = times.indexOf(time);
+  if (idx < 0) throw Object.assign(new Error('Horário não encontrado na lista do CPTEC.'), { status: 404 });
+
+  // Par de quadros: o anterior; se for o primeiro da lista, o seguinte.
+  const okGap = (other) => {
+    const gap = Math.abs(cgTimeToMs(time) - cgTimeToMs(other)) / 1000;
+    return gap >= 60 && gap <= 30 * 60;
+  };
+  let earlier, later;
+  if (idx > 0 && okGap(times[idx - 1])) { earlier = times[idx - 1]; later = time; }
+  else if (idx < times.length - 1 && okGap(times[idx + 1])) { earlier = time; later = times[idx + 1]; }
+  else throw Object.assign(new Error('Não há quadro vizinho com intervalo entre 1 e 30 minutos.'), { status: 422 });
+  const dtSec = (cgTimeToMs(later) - cgTimeToMs(earlier)) / 1000;
+
+  const legend = await cgLegend(station);
+  const [echoA, echoB] = await Promise.all([cgEchoFrame(station, earlier, legend), cgEchoFrame(station, later, legend)]);
+  const current = time === earlier ? echoA : echoB;
+  if (echoA.width !== echoB.width || echoA.height !== echoB.height) throw new Error('Os dois quadros têm tamanhos diferentes.');
+
+  const { width, height } = current;
+  const kmX = 2 * station.rangeKm / width, kmY = 2 * station.rangeKm / height;
+  const outScale = Math.max(1, Math.max(width, height) / CG_VEL_OUT_MAX);
+  const outW = Math.max(1, Math.round(width / outScale)), outH = Math.max(1, Math.round(height / outScale));
+  const meta = {
+    product: 'VELOCIDADE RADIAL CLOUDGOD (estimada por rastreamento de ecos, não é Doppler)',
+    station: stationKey, label: station.label, time, pair: [earlier, later], dtSeconds: dtSec,
+    sign: 'negativo = aproximando do radar; positivo = afastando', scaleMs: [-CG_VEL_MAX_RANGE, CG_VEL_MAX_RANGE],
+    quality: 'sem-ecos', vectors: 0, meanU: 0, meanV: 0, field: []
+  };
+
+  if (current.echoes < 50 || echoA.echoes < 50 || echoB.echoes < 50) {
+    return { meta, png: cgEncodePng(new Uint8ClampedArray(outW * outH * 4), outW, outH) };
+  }
+
+  const scale = Math.max(1, Math.max(width, height) / CG_VEL_WORK_SIZE);
+  const A = cgDownsample(echoA, scale), B = cgDownsample(echoB, scale);
+  const gw = A.gw, gh = A.gh;
+  const kmPerCell = Math.max(kmX, kmY) * (width / gw);
+  const R = Math.max(2, Math.min(20, Math.ceil(CG_VEL_MAX_SPEED * dtSec / 1000 / kmPerCell)));
+  const grid = cgTrec(A.field, B.field, gw, gh, R);
+
+  let u, v, nx = grid.nx, ny = grid.ny, xs = grid.xs, ys = grid.ys;
+  const toMs = (dxCells, dyCells) => [
+    dxCells * (width / gw) * kmX * 1000 / dtSec,      // leste
+    -dyCells * (height / gh) * kmY * 1000 / dtSec     // norte (y da imagem cresce para baixo)
+  ];
+  if (grid.valid >= 4 && nx >= 2 && ny >= 2) {
+    const maxDevPx = 10 * dtSec / 1000 / kmPerCell;   // 10 m/s de tolerância
+    const clean = cgCleanVectors(grid, Math.max(1, maxDevPx));
+    u = new Float32Array(nx * ny); v = new Float32Array(nx * ny);
+    for (let k = 0; k < nx * ny; k++) { const [e, n] = toMs(clean.u[k], clean.v[k]); u[k] = e; v[k] = n; }
+    meta.quality = 'trec';
+    meta.vectors = grid.valid;
+  } else {
+    const g = cgGlobalShift(A.field, B.field, gw, gh, R);
+    if (g.corr < 0.35) throw Object.assign(new Error('Ecos fracos ou mudando rápido demais para rastrear com segurança neste horário.'), { status: 422 });
+    const [e, n] = toMs(g.dx, g.dy);
+    nx = 2; ny = 2; xs = [0, gw - 1]; ys = [0, gh - 1];
+    u = new Float32Array(4).fill(e); v = new Float32Array(4).fill(n);
+    meta.quality = 'global';
+    meta.vectors = 1;
+  }
+  meta.meanU = +(u.reduce((a, b) => a + b, 0) / u.length).toFixed(1);
+  meta.meanV = +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1);
+
+  // Vetores georreferenciados (para format=json).
+  const latKm = 111.32, lonKm = 111.32 * Math.cos(station.center[0] * Math.PI / 180);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i;
+    const sx = (xs[i] + 0.5) * (width / gw), sy = (ys[j] + 0.5) * (height / gh);
+    const eKm = (sx - width / 2) * kmX, nKm = -(sy - height / 2) * kmY;
+    meta.field.push({
+      lat: +(station.center[0] + nKm / latKm).toFixed(4), lon: +(station.center[1] + eKm / lonKm).toFixed(4),
+      u: +u[k].toFixed(1), v: +v[k].toFixed(1)
+    });
+  }
+
+  // Renderização: só onde há eco no quadro do horário pedido.
+  const rgba = new Uint8ClampedArray(outW * outH * 4);
+  const cx = width / 2, cy = height / 2;
+  const stepX = xs.length > 1 ? xs[1] - xs[0] : 1, stepY = ys.length > 1 ? ys[1] - ys[0] : 1;
+  for (let oy = 0; oy < outH; oy++) {
+    const sy = Math.min(height - 1, Math.floor((oy + 0.5) * height / outH));
+    for (let ox = 0; ox < outW; ox++) {
+      const sx = Math.min(width - 1, Math.floor((ox + 0.5) * width / outW));
+      if (current.field[sy * width + sx] <= 0) continue;
+      const eKm = (sx - cx) * kmX, nKm = -(sy - cy) * kmY;
+      const r = Math.hypot(eKm, nKm);
+      if (r < 1) continue;
+      const fx = (sx / (width / gw) - xs[0]) / stepX, fy = (sy / (height / gh) - ys[0]) / stepY;
+      const ue = cgBilinear(u, nx, ny, fx, fy), vn = cgBilinear(v, nx, ny, fx, fy);
+      const vr = (ue * eKm + vn * nKm) / r;
+      const [cr, cg, cb] = cgVelColor(vr);
+      const o = (oy * outW + ox) * 4;
+      rgba[o] = cr; rgba[o + 1] = cg; rgba[o + 2] = cb; rgba[o + 3] = 235;
+    }
+  }
+  return { meta, png: cgEncodePng(rgba, outW, outH) };
+}
+
+app.options('/api/cloudgod-velocity', (_req, res) => {
+  applyRadarImageCors(res);
+  res.status(204).end();
+});
+
+app.get('/api/cloudgod-velocity', async (req, res) => {
+  applyRadarImageCors(res);
+  const stationKey = String(req.query.station || '').toLowerCase();
+  const time = typeof req.query.time === 'string' ? req.query.time.trim() : '';
+  const asJson = req.query.format === 'json';
+  if (!CG_VEL_STATIONS[stationKey]) {
+    return res.status(400).json({ error: 'Radar inválido.', stations: Object.keys(CG_VEL_STATIONS) });
+  }
+  if (time && !/^20\d{10}$/.test(time)) {
+    return res.status(400).json({ error: 'Horário inválido. Use AAAAMMDDhhmm (UTC).' });
+  }
+
+  const send = (result) => {
+    const headers = {
+      'Cache-Control': 'public, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+      'X-CloudGod-Product': 'radial-velocity-estimated',
+      'X-CloudGod-Quality': result.meta.quality,
+      'X-CloudGod-Pair': result.meta.pair.join(','),
+      'X-CloudGod-Dt': String(result.meta.dtSeconds),
+      'X-CloudGod-Mean-UV': `${result.meta.meanU},${result.meta.meanV}`,
+      'Access-Control-Expose-Headers': 'X-CloudGod-Product, X-CloudGod-Quality, X-CloudGod-Pair, X-CloudGod-Dt, X-CloudGod-Mean-UV'
+    };
+    res.set(headers);
+    if (asJson) return res.status(200).json(result.meta);
+    res.set('Content-Type', 'image/png');
+    return res.status(200).send(result.png);
+  };
+
+  const key = stationKey + '|' + (time || 'latest');
+  const cached = time ? cgVelCache.get(key) : null;
+  if (cached && cached.expiresAt > Date.now()) return send(cached.result);
+
+  try {
+    let job = cgVelInflight.get(key);
+    if (!job) {
+      job = cgVelSlot(() => cgComputeVelocity(stationKey, time || null));
+      cgVelInflight.set(key, job);
+      job.finally(() => cgVelInflight.delete(key)).catch(() => {});
+    }
+    const result = await job;
+    cgCachePut(cgVelCache, stationKey + '|' + result.meta.time, { result, expiresAt: Date.now() + CG_VEL_CACHE_MS }, CG_VEL_CACHE_MAX);
+    return send(result);
   } catch (error) {
-    console.error('[CLOUDGOD VR]', error.message);
-    return res.status(502).type('text/plain').send('falha ao obter o quadro');
+    const status = error?.status || 502;
+    console.warn('[CLOUDGOD VELOCIDADE]', stationKey, time || 'latest', error?.message || error);
+    if (asJson) return res.status(status).json({ error: error?.message || 'Falha ao calcular a velocidade radial.' });
+    return res.status(status).type('text/plain').send(error?.message || 'Falha ao calcular a velocidade radial.');
   }
 });
 

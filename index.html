@@ -1589,6 +1589,21 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="product" data-product="cptec_vel_picocouto" onclick="selectProduct('cptec_vel_picocouto')">
 <div><strong>VELOCIDADE RADIAL · DECEA PICO DO COUTO</strong><small>Doppler · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
 </div>
+<div class="product" data-product="cg_vel_macae" onclick="selectProduct('cg_vel_macae')">
+<div><strong>VELOCIDADE RADIAL CLOUDGOD · INEA MACAÉ</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Rio de Janeiro</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_ararangua" onclick="selectProduct('cg_vel_ararangua')">
+<div><strong>VELOCIDADE RADIAL CLOUDGOD · SDCSC ARARANGUÁ</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Santa Catarina</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_gama" onclick="selectProduct('cg_vel_gama')">
+<div><strong>VELOCIDADE RADIAL CLOUDGOD · DECEA GAMA</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Distrito Federal</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_morroigreja" onclick="selectProduct('cg_vel_morroigreja')">
+<div><strong>VELOCIDADE RADIAL CLOUDGOD · DECEA MORRO DA IGREJA</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Santa Catarina</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_picocouto" onclick="selectProduct('cg_vel_picocouto')">
+<div><strong>VELOCIDADE RADIAL CLOUDGOD · DECEA PICO DO COUTO</strong><small>Estimada pelo CLOUDGOD · rastreamento de ecos · Rio de Janeiro</small></div><div class="dot"></div>
+</div>
 <div class="cptec-radar-card cg-search-item" data-search-item="1" id="vrFtp">
 <h4>VELOCIDADE RADIAL · PPI · FTP CPTEC/INPE</h4>
 <p>Imagens PNG georreferenciadas (PGW) da pasta pública nowcasting/radar/ppivr.</p>
@@ -3819,6 +3834,7 @@ const CPTEC_VEL_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto
   s.kind="refl";
   const m=s.path.split("~");
   CPTEC_RADAR_CONFIG[k+"_vel"]=Object.assign({},s,{kind:"vrad",path:CPTEC_VEL_OVERRIDE[k]||null,org:m[0],slug:m[1],times:[]});
+  CPTEC_RADAR_CONFIG[k+"_cgvel"]=Object.assign({},s,{kind:"cgvel",base:k,label:s.label+" · CLOUDGOD",times:[]});
  });
 })();
 const CPTEC_RADAR_LIVE_POLL_MS=60000;
@@ -3849,6 +3865,7 @@ async function cptecFetchJson(apiPath){
  throw lastError||new Error("Não foi possível consultar o Nowcasting/CPTEC.");
 }
 function cptecKindInfo(station){
+ if(station&&station.kind==="cgvel")return {short:"Velocidade radial CLOUDGOD",sub:"VELOCIDADE RADIAL CLOUDGOD (ESTIMADA)",legend:"LEGENDA · VELOCIDADE RADIAL CLOUDGOD · m/s"};
  return station&&station.kind==="vrad"
   ?{short:"Velocidade radial",sub:"VELOCIDADE RADIAL (DOPPLER)",legend:"LEGENDA DE VELOCIDADE RADIAL · m/s"}
   :{short:"CAPPI 3 km",sub:"CAPPI 3 KM",legend:"LEGENDA DE REFLECTIVIDADE · dBZ"};
@@ -3890,10 +3907,15 @@ let cptecRadarOverlay=null;
 function cptecFramePath(station,time){
  return "/paths/frames/radar/"+station.path+"/"+time+"/full";
 }
+function cptecCloudgodVelUrl(station,time){
+ return "/api/cloudgod-velocity?station="+encodeURIComponent(station.base)+"&time="+encodeURIComponent(time);
+}
 function cptecFrameUrl(station,time){
+ if(station.kind==="cgvel")return cptecCloudgodVelUrl(station,time);
  return cptecProxyUrl(cptecFramePath(station,time));
 }
 function cptecDirectFrameUrl(station,time){
+ if(station.kind==="cgvel")return cptecCloudgodVelUrl(station,time);
  return cptecDirectUrl(cptecFramePath(station,time));
 }
 function cptecExtractTimes(payload){
@@ -4057,6 +4079,16 @@ async function cptecLoadLegend(key,request){
  const station=CPTEC_RADAR_CONFIG[key];
  const target=document.getElementById("cptecRadarLegendContent");
  if(!station||!target)return;
+ if(station.kind==="cgvel"){
+  target.replaceChildren();
+  [["+40","#ff96c8","afastando forte"],["+20","#cd1414","afastando"],["+5","#7a3c3c","afastando fraco"],["0","#7d7d7d","perpendicular ao feixe"],["−5","#466e50","aproximando fraco"],["−20","#00aa28","aproximando"],["−40","#00ffa0","aproximando forte"]].forEach(function(e){
+   const row=document.createElement("div");row.className="cptec-legend-row";
+   const sw=document.createElement("span");sw.className="cptec-legend-swatch";sw.style.background=e[1];
+   const lb=document.createElement("span");lb.textContent=e[0]+" m/s · "+e[2];
+   row.append(sw,lb);target.append(row);
+  });
+  return;
+ }
  target.textContent="Carregando legenda oficial do CPTEC/INPE…";
  try{
   const payload=await cptecFetchJson("/paths/radar/layers/"+station.path+"/legend");
@@ -4197,7 +4229,12 @@ function cptecSelectProduct(product){
   cptec_vel_ararangua:"ararangua_vel",
   cptec_vel_gama:"gama_vel",
   cptec_vel_morroigreja:"morroigreja_vel",
-  cptec_vel_picocouto:"picocouto_vel"
+  cptec_vel_picocouto:"picocouto_vel",
+  cg_vel_macae:"macae_cgvel",
+  cg_vel_ararangua:"ararangua_cgvel",
+  cg_vel_gama:"gama_cgvel",
+  cg_vel_morroigreja:"morroigreja_cgvel",
+  cg_vel_picocouto:"picocouto_cgvel"
  };
  const key=stationKeys[product];
  if(!key||!CPTEC_RADAR_CONFIG[key])return;
@@ -4215,6 +4252,10 @@ function cptecSelectProduct(product){
  const setTxt=(id,t)=>{const el=document.getElementById(id);if(el)el.textContent=t;};
  setTxt("cptecRadarCardTitle",vrad?"VELOCIDADE RADIAL DOPPLER · CPTEC/INPE":"CAMADA RADAR · CPTEC/INPE");
  setTxt("cptecRadarCardDesc",vrad?"Velocidade radial Doppler sobre o mapa ativo, na resolução original entregue pelo CPTEC. Mostra só o movimento ao longo da linha de visada do radar; nenhum pixel é fabricado ou estimado.":"Reflectividade CAPPI 3 km sobre o mapa ativo. A imagem é exibida na resolução original entregue pelo CPTEC; o TURBO acelera a renderização, sem fabricar pixels meteorológicos. A camada acompanha o mapa-base OpenStreetMap ou Esri.");
+ if(station.kind==="cgvel"){
+  setTxt("cptecRadarCardTitle","VELOCIDADE RADIAL CLOUDGOD · ESTIMADA");
+  setTxt("cptecRadarCardDesc","Produto próprio do CLOUDGOD: o servidor mede o deslocamento dos ecos entre dois quadros seguidos do CAPPI 3 km do CPTEC/INPE e projeta esse movimento na linha de visada do radar. Verde = aproximando do radar; vermelho = afastando. É uma estimativa do movimento das células, não a velocidade Doppler medida, e não detecta rotação dentro da tempestade.");
+ }
  setTxt("cptecRadarLegendTitle",cptecKindInfo(station).legend);
  const velNote=document.getElementById("cptecVelNote");if(velNote)velNote.hidden=!vrad;
  const subtitle=document.getElementById("subtitle");
@@ -4857,7 +4898,7 @@ function selectProduct(product){
  if(product!=="temperature_gfs")deactivateGFSTemperature();
  const capePanel=document.getElementById("capeGfsPanel");if(capePanel)capePanel.style.display=product==="cape_gfs"?"block":"none";
  if(product!=="cape_gfs")deactivateCapeGFS();
- if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto"].includes(product)){
+ if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto","cg_vel_macae","cg_vel_ararangua","cg_vel_gama","cg_vel_morroigreja","cg_vel_picocouto"].includes(product)){
   cptecSelectProduct(product);
   return;
  }
