@@ -3938,6 +3938,19 @@ let cptecRadarOverlay=null;
 function cptecFramePath(station,time){
  return "/paths/frames/radar/"+station.path+"/"+time+"/full";
 }
+function cptecShowFallbackNote(text){
+ let el=document.getElementById("cptecFallbackNote");
+ const card=document.getElementById("cptecRadarProduct");
+ if(!el&&text&&card){
+  el=document.createElement("div");el.id="cptecFallbackNote";el.className="info";el.setAttribute("role","status");
+  el.style.cssText="margin:10px 0;border-left:3px solid #f0b429;background:#f0b42914;color:#f7e2b0";
+  const desc=document.getElementById("cptecRadarCardDesc");
+  if(desc)desc.after(el);else card.prepend(el);
+ }
+ if(!el)return;
+ el.textContent=text||"";
+ el.hidden=!text;
+}
 function cptecCloudgodVelUrl(station,time){
  return "/api/cloudgod-velocity?station="+encodeURIComponent(station.base)+"&time="+encodeURIComponent(time);
 }
@@ -4201,9 +4214,20 @@ async function cptecLoadStation(key){
  if(label)label.textContent="Carregando…";
  cptecSetStatus("Consultando horários disponíveis no Nowcasting/CPTEC…");
  if(station.kind==="vrad"&&!station.path){
-  cptecSetStatus("Procurando a camada de velocidade radial de "+station.label+" no Nowcasting/CPTEC…");
-  const found=await cptecResolveVelPath(station);
-  if(request!==cptecRadarRequest)return;
+  let found=false;
+  if(!station.velMissing){
+   cptecSetStatus("Procurando a camada de velocidade radial de "+station.label+" no Nowcasting/CPTEC…");
+   found=await cptecResolveVelPath(station);
+   if(request!==cptecRadarRequest)return;
+   if(!found)station.velMissing=true;
+  }
+  if(!found&&CPTEC_RADAR_CONFIG[key.replace(/_vel$/,"")+"_cgvel"]){
+   // O CPTEC não publica o Doppler deste radar: mostra a CLOUDGOD, avisando que é estimada.
+   const base=key.replace(/_vel$/,"");
+   (window.selectProduct||selectProduct)("cg_vel_"+base);
+   cptecShowFallbackNote("O CPTEC não publica a velocidade Doppler de "+station.label+". Mostrando a velocidade radial CLOUDGOD deste radar, que é estimada pelo movimento dos ecos (não é Doppler medido).");
+   return;
+  }
   if(!found){
    cptecRadarFrames=[];
    if(label)label.textContent="— / —";
@@ -4288,6 +4312,10 @@ function cptecSelectProduct(product){
   setTxt("cptecRadarCardDesc","Produto próprio do CLOUDGOD: o servidor mede o deslocamento dos ecos entre dois quadros seguidos do CAPPI 3 km do CPTEC/INPE e projeta esse movimento na linha de visada do radar. Verde = aproximando do radar; vermelho = afastando. É uma estimativa do movimento das células, não a velocidade Doppler medida, e não detecta rotação dentro da tempestade.");
  }
  setTxt("cptecRadarLegendTitle",cptecKindInfo(station).legend);
+ setTxt("cptecRadarStationLabel",station.label);
+ setTxt("cptecRadarFrameLabel","— / —");
+ setTxt("cptecRadarLegendContent","Carregando legenda…");
+ cptecShowFallbackNote("");
  const velNote=document.getElementById("cptecVelNote");if(velNote)velNote.hidden=!vrad;
  const subtitle=document.getElementById("subtitle");
  if(subtitle)subtitle.textContent="CPTEC/INPE · "+station.label.toUpperCase()+" · "+cptecKindInfo(station).sub;
@@ -10272,6 +10300,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
 .vr-seg-btn small{font-size:8.5px;font-weight:normal;letter-spacing:.3px;color:#8d9bad}
 .vr-seg-btn.on{border-color:#52c8ff;background:#52c8ff1a;color:#eaf6ff;box-shadow:inset 0 -3px #52c8ff}
 .vr-seg-btn.on small{color:#8fdcff}
+.vr-seg-btn.vr-off{opacity:.55}
+.vr-seg-btn.vr-off small{color:#f0b429}
 .vr-sub{margin:16px 0 0;padding-top:12px;border-top:1px solid #242d3a;font-size:9px;font-weight:bold;letter-spacing:1px;color:#8d9bad}
 #vrGroupBody>.cptec-radar-card{margin:10px 0 0}
 </style>
@@ -10301,6 +10331,9 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const m=p.match(/^(cptec_vel_|cg_vel_)([a-z]+)$/);
   if(m){
    source=m[1];paint();
+   const dop=btns.find(b=>b.dataset.src==="cptec_vel_");
+   const vel=(typeof CPTEC_RADAR_CONFIG!=="undefined")&&CPTEC_RADAR_CONFIG[m[2]+"_vel"];
+   if(dop){const sm=dop.querySelector("small");if(sm)sm.textContent=vel&&vel.velMissing?"indisponível neste radar":"CPTEC/INPE · medida";dop.classList.toggle("vr-off",!!(vel&&vel.velMissing));}
    picker.value=m[2];picker.classList.add("is-active");
    if(hint){hint.textContent="● "+(m[1]==="cg_vel_"?"CLOUDGOD (estimada)":"Doppler CPTEC/INPE")+" · "+(NAMES[m[2]]||m[2]);hint.classList.add("on");}
    if(card.parentNode!==body||card.previousElementSibling!==pickerBox)pickerBox.after(card);
