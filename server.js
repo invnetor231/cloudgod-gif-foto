@@ -2345,6 +2345,7 @@ app.get('/api/cptec-ppivr', async (req, res) => {
     if (!byRadar.size) return res.status(404).json({ notFound: true, error: 'A pasta ppivr do CPTEC não tem quadros agora.', available: [] });
     let best = null;
     const available = [];
+    let unread = 0;                    // radares cujos arquivos falharam ao baixar
     const ids = [...byRadar.keys()];
     for (let i = 0; i < ids.length; i += 4) {
       const chunk = ids.slice(i, i + 4);
@@ -2354,11 +2355,16 @@ app.get('/api/cptec-ppivr', async (req, res) => {
         const list = byRadar.get(id);
         const entry = { radarId: id, first: list[0].time, last: list.at(-1).time, frames: list.length, distanceKm: null };
         available.push(entry);
-        if (!info || info.bad) return;
+        if (!info) { unread++; return; }
+        if (info.bad) return;
         const dist = ppivrDistanceKm(station.center, info.center);
         entry.distanceKm = Math.round(dist);
         if (dist <= 150 && (!best || dist < best.dist)) best = { id, dist, info };
       });
+    }
+    if (!best && unread) {
+      // Falha temporária não prova que o radar não está na pasta.
+      return res.status(502).json({ error: `Falha ao ler os arquivos de ${unread} radar(es) da pasta ppivr do CPTEC.` });
     }
     if (!best) {
       return res.status(404).json({
