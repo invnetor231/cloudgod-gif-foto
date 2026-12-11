@@ -465,6 +465,77 @@ app.get('/api/ecmwf-temperature', async (_req,res)=>{
 });
 
 
+
+// Busca de imagens de radar com DNS de contingência, redirecionamentos e nova tentativa.
+// Reaproveita cptecLookup (resolvedor do sistema + 1.1.1.1/8.8.8.8), que é genérico por hostname.
+const RADAR_ALLOWED_HOSTS = new Set(['api-redemet.decea.mil.br']);
+const radarHttpsAgent = new https.Agent({ keepAlive: true, maxSockets: 8, maxFreeSockets: 4 });
+
+function radarGetOnce(urlObj, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const request = https.request(urlObj, {
+      method: 'GET',
+      headers: {
+        Accept: 'image/png,image/*;q=0.9,application/octet-stream;q=0.8,*/*;q=0.5',
+        'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD-Radar-Proxy/1.1)',
+        Referer: 'https://api-redemet.decea.mil.br/',
+        'Accept-Encoding': 'identity'
+      },
+      lookup: cptecLookup,
+      agent: radarHttpsAgent,
+      servername: urlObj.hostname,
+      timeout: timeoutMs
+    }, (response) => {
+      const chunks = [];
+      let size = 0;
+      response.on('data', (chunk) => {
+        size += chunk.length;
+        if (size > 12 * 1024 * 1024) { request.destroy(new Error('Imagem excede o limite de 12 MB.')); return; }
+        chunks.push(Buffer.from(chunk));
+      });
+      response.on('error', reject);
+      response.on('end', () => resolve({
+        status: response.statusCode || 0,
+        headers: response.headers,
+        body: Buffer.concat(chunks)
+      }));
+    });
+    request.on('timeout', () => {
+      const error = new Error('Tempo limite ao buscar imagem REDEMET.');
+      error.name = 'AbortError';
+      request.destroy(error);
+    });
+    request.on('error', reject);
+    request.end();
+  });
+}
+
+async function fetchRadarImage(startUrl, timeoutMs = 25000) {
+  let current = new URL(startUrl.href);
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      for (let hop = 0; hop < 4; hop++) {
+        if (current.protocol !== 'https:' || !RADAR_ALLOWED_HOSTS.has(current.hostname) || (current.port && current.port !== '443')) {
+          throw new Error('Redirecionamento para host não permitido.');
+        }
+        const result = await radarGetOnce(current, timeoutMs);
+        if ([301, 302, 303, 307, 308].includes(result.status) && result.headers.location) {
+          current = new URL(result.headers.location, current);
+          continue;
+        }
+        return result;
+      }
+      throw new Error('Redirecionamentos demais na REDEMET.');
+    } catch (error) {
+      lastError = error;
+      current = new URL(startUrl.href);
+      if (attempt < 3) await new Promise((r) => setTimeout(r, 400 * attempt));
+    }
+  }
+  throw lastError || new Error('Falha ao buscar imagem REDEMET.');
+}
+
 // Proxy de imagens de radar REDEMET: usado pelo index.html para raster/CORS
 // Endpoint: /api/radar-image?url=<URL da imagem oficial>
 app.route('/api/radar-image').get(async (req, res) => {
@@ -490,21 +561,14 @@ app.route('/api/radar-image').get(async (req, res) => {
   }
 
   try {
-    const upstream = await fetchWithTimeout(target.href, {
-      headers: {
-        Accept: 'image/*, application/octet-stream;q=0.9, */*;q=0.5',
-        'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD-Radar-Proxy/1.0)',
-        Referer: 'https://api-redemet.decea.mil.br/'
-      },
-      cache: 'no-store'
-    }, 25000);
+    const upstream = await fetchRadarImage(target, 25000);
 
-    if (!upstream.ok) {
+    if (upstream.status < 200 || upstream.status >= 300) {
       return res.status(502).type('text/plain').send(`REDEMET respondeu HTTP ${upstream.status}.`);
     }
 
-    const upstreamType = (upstream.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
-    const bytes = Buffer.from(await upstream.arrayBuffer());
+    const upstreamType = String(upstream.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    const bytes = upstream.body;
     if (!bytes.length) return res.status(502).type('text/plain').send('Imagem REDEMET vazia.');
     if (bytes.length > 12 * 1024 * 1024) {
       return res.status(413).type('text/plain').send('Imagem excede o limite de 12 MB.');
@@ -542,7 +606,7 @@ app.route('/api/radar-image').get(async (req, res) => {
     console.error('[CLOUDGOD] Falha no proxy REDEMET:', error?.message || error);
     return res.status(502).type('text/plain').send(timeout
       ? 'Tempo limite ao buscar imagem REDEMET.'
-      : 'Não foi possível conectar à REDEMET.');
+      : 'Não foi possível conectar à REDEMET (' + (error?.code || error?.message || 'erro desconhecido') + ').');
   }
 });
 
