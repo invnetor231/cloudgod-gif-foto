@@ -1544,8 +1544,11 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 <div class="pg-list" id="productGroups">
 <details class="pg has-active" data-group="redemet" open>
-<summary><span class="pg-ico">⌁</span><span class="pg-name">RADARES REDEMET</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">⌁</span><span class="pg-name">RADARES REDEMET</span><span class="pg-count">4</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
+<div class="product" data-product="mosaico_sr" onclick="selectProduct('mosaico_sr')">
+<div><strong>MOSAICO BRASIL SR</strong><small>Mapa preto e branco · super resolução</small></div><div class="dot"></div>
+</div>
 <div class="product active" data-product="maxcappi" onclick="selectProduct('maxcappi')">
 <div><strong>MAXCAPPI</strong><small>Reflectividade máxima</small></div><div class="dot"></div>
 </div>
@@ -4403,10 +4406,7 @@ function cptecShowRange(station){
  const o={color:"#38bdf8",weight:2,interactive:false};
  cptecRangeRing=L.layerGroup([
   L.circle(station.center,Object.assign({radius:station.rangeKm*1000,dashArray:"6 6",fill:false},o)),
-  station.kind!=="refl"
-   // Velocidade/largura: "buraco" preto no centro (marca visual, 5% do alcance).
-   ?L.circle(station.center,{radius:station.rangeKm*50,stroke:false,fillColor:"#000",fillOpacity:1,interactive:false})
-   :L.circleMarker(station.center,Object.assign({radius:4,fillOpacity:1},o))
+  L.circleMarker(station.center,Object.assign({radius:4,fillOpacity:1},o))
  ]).addTo(map);
 }
 function cptecSelectProduct(product){
@@ -11923,6 +11923,173 @@ $("vrPlay").onclick=()=>{
  timer=setInterval(()=>{const s=$("vrSlider");s.value=(+s.value+1)%frames.length;show(+s.value);},900);
 };
 $("vrOff").onclick=()=>{stop();req++;if(layer)map.removeLayer(layer);layer=null;say("Camada removida.");};
+})();
+</script>
+<style>.cg-bw .leaflet-tile-pane{filter:grayscale(1) contrast(1.15)}</style>
+<script>
+/* RADAR MOSAICO SR */
+(function(){
+ const map=window.map,previous=window.selectProduct;
+ if(!map||!previous)return;
+ const KEY="mosaico_sr";
+ /* escala visual: nível 0..1 estimado pela cor do raster (não é dBZ calibrado) */
+ const PAL=[[0,236,236],[1,160,246],[0,0,246],[0,255,0],[0,200,0],[0,144,0],[255,255,0],[231,192,0],[255,144,0],[255,0,0],[214,0,0],[192,0,0],[255,0,255],[153,85,201]];
+ let open=false,frames=[],i=0,timer=null,refresh=null,overlay=null,playing=true,smooth=true,job=0;
+ const decoded=new Map(),rendered=new Map();
+ function level(r,g,b,a){
+  const max=Math.max(r,g,b),d=max-Math.min(r,g,b);
+  if(a<40||max<60||d/max<.35)return 0; /* fundo, contornos e anéis cinza */
+  let h=max===r?(g-b)/d:max===g?2+(b-r)/d:4+(r-g)/d;h=(h*60+360)%360;
+  if(h>330)return .82;
+  if(h>250)return h>285?.92:1;
+  return .08+(250-h)/250*.7;
+ }
+ const wx=lon=>(lon+180)/360;
+ const wy=lat=>.5-Math.log(Math.tan(Math.PI/4+lat*Math.PI/360))/(2*Math.PI);
+ /* rotas para ler os pixels: a primeira que funcionar passa a ser a preferida */
+ const enc=encodeURIComponent;
+ const ROUTES=[radarImageProxyUrl,u=>"/api/radar-image?url="+enc(u),u=>u,u=>"https://corsproxy.io/?url="+enc(u),u=>"https://api.allorigins.win/raw?url="+enc(u)];
+ let best=0,direct=false;
+ const groups=new Map();
+ function tryImg(src){return new Promise((ok,no)=>{
+  const img=new Image(),t=setTimeout(()=>no(new Error("tempo esgotado")),12000);
+  img.crossOrigin="anonymous";
+  img.onload=()=>{clearTimeout(t);ok(img);};img.onerror=()=>{clearTimeout(t);no(new Error("falhou"));};
+  img.src=src;
+ });}
+ async function fetchImg(url){
+  const first=best;
+  for(let n=0;n<ROUTES.length;n++){
+   const k=(first+n)%ROUTES.length;
+   try{const img=await tryImg(ROUTES[k](url));best=k;return img;}catch(e){}
+  }
+  return null;
+ }
+ /* plano B: mostra as imagens originais (não precisa ler os pixels) */
+ function showDirect(f,opacity){
+  if(overlay){map.removeLayer(overlay);overlay=null;}
+  if(!groups.has(i))groups.set(i,L.layerGroup(f.images.map(im=>L.imageOverlay(im.url,im.bounds,{opacity:0,interactive:false})
+   .on("error",()=>{label.textContent="Algumas imagens da REDEMET não abriram.";}))).addTo(map));
+  groups.forEach((g,k)=>g.eachLayer(l=>l.setOpacity(k===i?opacity:0)));
+ }
+ function clearGroups(){groups.forEach(g=>map.removeLayer(g));groups.clear();}
+ function decode(image){
+  if(!decoded.has(image.url))decoded.set(image.url,fetchImg(image.url).then(img=>new Promise(done=>{
+    if(!img){decoded.delete(image.url);return done(null);}
+    try{
+     const c=document.createElement("canvas"),w=c.width=img.naturalWidth,h=c.height=img.naturalHeight;
+     const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(img,0,0);
+     const p=x.getImageData(0,0,w,h).data,v=new Float32Array(w*h);
+     for(let k=0;k<v.length;k++)v[k]=level(p[4*k],p[4*k+1],p[4*k+2],p[4*k+3]);
+     const [[s,we],[n,e]]=image.bounds;
+     done({v,w,h,x0:wx(we),x1:wx(e),y0:wy(n),y1:wy(s)});
+    }catch(err){done(null);}
+  })));
+  return decoded.get(image.url);
+ }
+ async function render(frame){
+  const rasters=(await Promise.all(frame.images.map(decode))).filter(Boolean);
+  if(!rasters.length)return null;
+  const size=map.getSize(),k=Math.min(window.devicePixelRatio||1,2,Math.sqrt(1600000/(size.x*size.y)));
+  const W=Math.round(size.x*k),H=Math.round(size.y*k),bounds=map.getBounds();
+  const L0=wx(bounds.getWest()),R=wx(bounds.getEast()),T=wy(bounds.getNorth()),B=wy(bounds.getSouth());
+  const out=new Float32Array(W*H);
+  rasters.forEach(r=>{
+   const xa=Math.max(0,Math.floor((r.x0-L0)/(R-L0)*W)),xb=Math.min(W,Math.ceil((r.x1-L0)/(R-L0)*W));
+   const ya=Math.max(0,Math.floor((r.y0-T)/(B-T)*H)),yb=Math.min(H,Math.ceil((r.y1-T)/(B-T)*H));
+   for(let y=ya;y<yb;y++){
+    const sy=(T+(y+.5)/H*(B-T)-r.y0)/(r.y1-r.y0)*r.h-.5;
+    for(let x=xa;x<xb;x++){
+     const sx=(L0+(x+.5)/W*(R-L0)-r.x0)/(r.x1-r.x0)*r.w-.5;
+     let value=0;
+     if(smooth){
+      const px=Math.floor(sx),py=Math.floor(sy),fx=sx-px,fy=sy-py;let sum=0,cover=0;
+      for(let n=0;n<4;n++){
+       const cx=px+(n&1),cy=py+(n>>1);if(cx<0||cy<0||cx>=r.w||cy>=r.h)continue;
+       const q=r.v[cy*r.w+cx];if(!q)continue;
+       const weight=(n&1?fx:1-fx)*(n>>1?fy:1-fy);sum+=q*weight;cover+=weight;
+      }
+      if(cover>=.5)value=sum/cover;
+     }else{
+      const cx=Math.round(sx),cy=Math.round(sy);
+      if(cx>=0&&cy>=0&&cx<r.w&&cy<r.h)value=r.v[cy*r.w+cx];
+     }
+     if(value>out[y*W+x])out[y*W+x]=value; /* mosaico: vale o eco mais forte */
+    }
+   }
+  });
+  const c=document.createElement("canvas");c.width=W;c.height=H;
+  const ctx=c.getContext("2d"),data=ctx.createImageData(W,H);
+  for(let n=0;n<out.length;n++){
+   if(!out[n])continue;
+   const col=PAL[Math.min(PAL.length-1,Math.floor(out[n]*PAL.length))];
+   data.data.set([col[0],col[1],col[2],255],n*4);
+  }
+  ctx.putImageData(data,0,0);
+  return {url:c.toDataURL(),bounds,count:rasters.length};
+ }
+ const box=document.createElement("div");
+ box.style.cssText="position:absolute;left:8px;right:8px;bottom:22px;z-index:1000;display:none;background:#fff;color:#111;border-radius:10px;box-shadow:0 3px 14px #0005;padding:8px 10px;font-size:11px";
+ box.innerHTML='<div style="display:flex;gap:8px;align-items:center"><button type="button" class="primary" data-play>Pausar</button><input data-time type="range" min="0" max="0" value="0" aria-label="Quadro" style="flex:1;min-width:50px"><label style="margin:0"><input data-sr type="checkbox" checked> Super resolução</label></div><div data-label style="margin:4px 0"></div><div class="legend" style="margin:0">'+PAL.map(c=>'<i style="background:rgb('+c+')"></i>').join("")+'</div><div style="display:flex;justify-content:space-between"><span>fraco</span><span>extremo (escala estimada pela cor)</span></div>';
+ map.getContainer().appendChild(box);
+ L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);
+ const q=n=>box.querySelector("[data-"+n+"]"),label=q("label"),time=q("time");
+ async function show(n){
+  if(!open||!frames.length)return;
+  clearTimeout(timer);
+  const mine=++job;i=(n+frames.length)%frames.length;time.value=i;
+  try{
+   const f=frames[i];
+   if(!direct&&!rendered.has(i)){
+    const made=await render(f);
+    if(mine!==job||!open)return;
+    if(made)rendered.set(i,made);else direct=true;
+   }
+   const r=rendered.get(i),opacity=Number(document.getElementById("opacity")?.value||90)/100;
+   q("sr").disabled=direct;
+   if(direct)showDirect(f,opacity);
+   else if(overlay){overlay.setBounds(r.bounds);overlay.setUrl(r.url);overlay.setOpacity(opacity);}
+   else overlay=L.imageOverlay(r.url,r.bounds,{opacity,interactive:false}).addTo(map);
+   label.textContent=f.time+" · "+(i+1)+"/"+frames.length+" · "+(direct?"imagens originais, sem super resolução":r.count+" de "+f.images.length+" radares");
+   if(playing&&frames.length>1)timer=setTimeout(()=>show(i+1),i===frames.length-1?1500:600);
+  }catch(err){if(mine===job)label.textContent="Falha ao montar o mosaico: "+err.message;}
+ }
+ async function load(){
+  label.textContent="Montando o mosaico…";
+  try{
+   const hour=utcHour(),res=await fetch(API.maxcappi+"?"+new URLSearchParams({api_key:API_KEY,data:hour,anima:"8"}),{cache:"no-store"});
+   if(!res.ok)throw new Error("HTTP "+res.status);
+   const parsed=parseRadarResponse(await res.json(),hour);
+   if(!open)return;
+   if(!parsed.frames.length)throw new Error("sem quadros agora");
+   frames=parsed.frames.sort((a,b)=>String(a.time).localeCompare(String(b.time)));
+   updateRadarStations(parsed.stations);
+   decoded.clear();rendered.clear();clearGroups();direct=false;time.max=frames.length-1;
+   show(frames.length-1);
+  }catch(err){label.textContent="REDEMET indisponível: "+err.message;}
+ }
+ function redraw(){if(open){rendered.clear();show(i);}}
+ map.on("moveend resize",redraw);
+ q("play").onclick=()=>{playing=!playing;q("play").textContent=playing?"Pausar":"Animar";show(i);};
+ time.oninput=()=>{playing=false;q("play").textContent="Animar";show(+time.value);};
+ q("sr").onchange=e=>{smooth=e.target.checked;redraw();};
+ function close(){
+  if(!open)return;
+  open=false;job++;clearTimeout(timer);clearInterval(refresh);
+  if(overlay)map.removeLayer(overlay);overlay=null;clearGroups();
+  box.style.display="none";map.getContainer().classList.remove("cg-bw");radarGroup.addTo(map);
+ }
+ window.selectProduct=function(product){
+  close();
+  if(product!==KEY)return previous.apply(this,arguments);
+  previous.call(this,"maxcappi"); /* desliga as outras camadas */
+  pauseLoop();map.removeLayer(radarGroup);
+  document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===KEY));
+  const sub=document.getElementById("subtitle");if(sub)sub.textContent="MOSAICO DE RADAR · SUPER RESOLUÇÃO";
+  open=true;playing=true;q("play").textContent="Pausar";box.style.display="block";
+  map.getContainer().classList.add("cg-bw");
+  load();refresh=setInterval(load,300000);
+ };
 })();
 </script>
 </body>
