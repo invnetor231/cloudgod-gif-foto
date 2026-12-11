@@ -1816,6 +1816,22 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
  <button type="button" class="primary instability-refresh" id="capeGfsRefresh" onclick="loadCapeGFS(true)">ATUALIZAR ÍNDICE CAPE</button>
  <small style="display:block;margin-top:6px;color:#91a5ba">CAPE de superfície (J/kg) lido direto do GRIB2 oficial do NOAA GFS (AWS, Google, Azure ou NOMADS), sem intermediários, para a América do Sul. A RESOLUÇÃO ESPACIAL é a grade nativa do GFS (1,00°, 0,50° ou 0,25°); a suavização do mapa é só interpolação gráfica. Toque no mapa para ver o valor do ponto. Não é observação nem alerta oficial.</small>
 </div>
+<div class="product" data-product="ozone_gfs" onclick="selectProduct('ozone_gfs')">
+<div><strong>OZONE LAYER · NOAA GFS</strong><small>Camada de ozônio · coluna total · América do Sul · DU</small></div><div class="dot"></div>
+</div>
+<div id="ozoneGfsPanel" class="bt-legend" style="display:none;margin:10px 0 12px">
+ <h4>OZONE LAYER · NOAA GFS</h4>
+ <label for="ozoneGfsRes" style="display:block;font-size:10px;font-weight:700;margin:8px 0 2px">RESOLUÇÃO ESPACIAL</label>
+ <select id="ozoneGfsRes" onchange="loadOzoneGFS(false)" style="width:100%;margin:2px 0 8px;padding:8px;border-radius:8px;background:#0c1b30;color:#e8f2ff;border:1px solid #284566;font-size:12px"><option value="1p00">Baixa · GFS 1,00° (~110 km) · rápida</option><option value="0p50" selected>Média · GFS 0,50° (~55 km)</option><option value="0p25">Alta · GFS 0,25° (~28 km) · mais pesada</option></select>
+ <label for="ozoneGfsHour" style="display:block;font-size:10px;font-weight:700;margin:8px 0 2px">HORÁRIO DA PREVISÃO (UTC)</label>
+ <select id="ozoneGfsHour" onchange="renderOzoneGFS()" style="width:100%;margin:2px 0 8px;padding:8px;border-radius:8px;background:#0c1b30;color:#e8f2ff;border:1px solid #284566;font-size:12px"><option value="">Aguardando dados do GFS…</option></select>
+ <div style="display:flex;gap:5px;align-items:center;font-size:10px;color:#d9e8f6;margin:8px 0 2px"><span>150</span><span style="flex:1;min-width:120px;height:9px;border-radius:5px;background:linear-gradient(90deg,#5b2a9e,#3b4fc4,#2a8fe0,#3ec6d6,#4cc76a,#c4dc3c,#f5e146,#f5a028,#e0522d,#a01c3c)"></span><span>550 DU</span></div>
+ <div style="display:flex;justify-content:space-between;font-size:9px;color:#9db2c9;margin:0 0 8px"><span>150</span><span>220</span><span>300</span><span>350</span><span>400</span><span>450</span><span>550</span></div>
+ <button type="button" class="primary" id="ozoneGlobeBtn" onclick="ozoneGlobeOpen()" style="width:100%;margin:2px 0 8px">🌍 OZÔNIO NO GLOBO 3D</button>
+ <div id="ozoneGfsStatus" style="font-size:10px;line-height:1.5;color:#9db2c9">Camada desligada. Ative para consultar o NOAA GFS.</div>
+ <button type="button" class="primary instability-refresh" id="ozoneGfsRefresh" onclick="loadOzoneGFS(true)">ATUALIZAR CAMADA DE OZÔNIO</button>
+ <small style="display:block;margin-top:6px;color:#91a5ba">Ozônio total da coluna atmosférica (TOZNE, em unidades Dobson) lido direto do GRIB2 oficial do NOAA GFS, para a América do Sul. Valores abaixo de ~220 DU indicam região de baixo ozônio (referência usada para o "buraco"). A RESOLUÇÃO ESPACIAL é a grade nativa do GFS; a suavização do mapa é só interpolação gráfica. Toque no mapa para ver o valor do ponto. Previsão de modelo, não é observação de satélite.</small>
+</div>
 </div>
 </details>
 </div>
@@ -2507,6 +2523,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button id="menu-brightness" onclick="selectProduct('brightness');closeEconomyMenu()">TEMPERATURA DE BRILHO · GOES-19</button>
 <button id="menu-temperature_gfs" onclick="selectProduct('temperature_gfs');closeEconomyMenu()">TEMPERATURE GLOBAL · ECMWF / NOAA GFS 0,25°</button>
 <button id="menu-cape_gfs" onclick="selectProduct('cape_gfs');closeEconomyMenu()">ÍNDICE CAPE · NOAA GFS</button>
+<button id="menu-ozone_gfs" onclick="selectProduct('ozone_gfs');closeEconomyMenu()">OZONE LAYER · NOAA GFS</button>
 <button id="menu-stsc" onclick="toggleSTSC();closeEconomyMenu()">ATIVAR / DESATIVAR TSC</button>
 <hr style="border:0;border-top:1px solid #e7edf5;margin:10px 0"/>
 <button class="secondary" onclick="toggleEconomy()">SAIR DO MODO ECONOMIA</button>
@@ -5100,13 +5117,216 @@ function deactivateCapeGFS(){
  map.off("click",capeMapClick);
 }
 
+// ============================================
+// OZONE LAYER · NOAA GFS (GRIB2 oficial) · América do Sul
+// Baixa só a mensagem TOZNE (ozônio total da coluna, DU) do arquivo GFS (.idx + Range).
+// Reaproveita o decodificador GRIB2, as fontes e o recorte do módulo CAPE.
+// ============================================
+let ozoneOverlay=null,ozoneBusy=false,ozoneAbort=null,ozoneToken=0,ozoneField=null,ozoneFieldInfo=null;
+let ozoneRun=null;
+const ozoneFields=new Map();
+// [DU, R, G, B, opacidade]
+const OZONE_STOPS=[
+ [100,70,20,130,.85],[150,91,42,158,.82],[200,59,79,196,.78],[220,42,143,224,.74],
+ [260,62,198,214,.68],[300,76,199,106,.66],[340,196,220,60,.66],[380,245,225,70,.70],
+ [420,245,160,40,.74],[480,224,82,45,.78],[550,160,28,60,.82]
+];
+function ozoneColor(v){
+ if(!Number.isFinite(v)||v<=0)return [0,0,0,0];
+ const S=OZONE_STOPS;
+ if(v<=S[0][0])return [S[0][1],S[0][2],S[0][3],S[0][4]];
+ if(v>=S[S.length-1][0]){const l=S[S.length-1];return [l[1],l[2],l[3],l[4]];}
+ for(let i=0;i<S.length-1;i++){
+  const a=S[i],b=S[i+1];
+  if(v>=a[0]&&v<=b[0]){
+   const t=(v-a[0])/(b[0]-a[0]);
+   return [a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t,a[4]+(b[4]-a[4])*t];
+  }
+ }
+ return [0,0,0,0];
+}
+function ozoneRes(){const r=document.getElementById("ozoneGfsRes");return (r&&r.value)||"0p50";}
+function ozoneSanity(f){
+ const V=f.values;let mn=1e12,mx=-1e12;
+ for(let i=0;i<V.length;i+=7){const v=V[i];if(!Number.isFinite(v))throw new Error("valor inválido no campo");if(v<mn)mn=v;if(v>mx)mx=v;}
+ if(mn<20||mx>900||mx<=0)throw new Error("decodificação inconsistente (mín "+Math.round(mn)+", máx "+Math.round(mx)+" DU)");
+}
+// Grade GLOBAL (lat -90..90, lon 0..360) a partir do GRIB2 inteiro, p/ o globo 3D (passo mínimo 0,5°)
+function ozoneBuildGlobal(f){
+ const stride=Math.max(1,Math.round(0.5/f.di)),step=f.di*stride;
+ const rows=Math.round(180/step)+1,cols=Math.round(360/step);
+ const vals=new Float32Array(rows*cols);
+ for(let i=0;i<rows;i++){
+  const lat=-90+i*step,r=Math.round((f.lat1-lat)/f.dj);
+  for(let j=0;j<cols;j++){
+   const lon=j*step,c=Math.round((lon-f.lon1)/f.di),cc=((c%f.ni)+f.ni)%f.ni;
+   const v=(r>=0&&r<f.nj)?f.values[r*f.ni+cc]:NaN;
+   vals[i*cols+j]=Number.isFinite(v)?Math.max(0,v):0;
+  }
+ }
+ return {rows,cols,step,vals};
+}
+// Lê só a mensagem TOZNE (via .idx + Range) e decodifica o GRIB2
+async function ozoneLoadField(run,res,fhh,signal){
+ const key=res+"|"+run.ymd+run.hh+"|"+fhh;
+ if(ozoneFields.has(key))return ozoneFields.get(key);
+ const errors=[];
+ for(const src of capeSourcesOrdered()){
+  try{
+   const url=capeUrl(src,run,res,fhh);
+   const ix=await capeHttp(url+".idx",{},15000,signal);
+   if(!ix.ok)throw new Error("índice HTTP "+ix.status);
+   const lines=(await ix.text()).split(/\r?\n/).filter(l=>l.trim());
+   let k=-1;
+   for(let i=0;i<lines.length;i++){const p=lines[i].split(":");if(p[3]==="TOZNE"&&/entire atmosphere/i.test(p[4]||"")){k=i;break;}}
+   if(k<0)throw new Error("TOZNE (ozônio total) não encontrado no índice");
+   const off=Number(lines[k].split(":")[1]),next=lines[k+1]?Number(lines[k+1].split(":")[1]):NaN;
+   if(!Number.isFinite(off))throw new Error("índice GFS ilegível");
+   const g=await capeHttp(url,{headers:{Range:"bytes="+off+"-"+(Number.isFinite(next)?(next-1):"")}},60000,signal);
+   if(g.status!==206){try{g._ctl.abort();}catch(_){}throw new Error("GRIB HTTP "+g.status+(g.status===200?" (servidor ignorou o Range)":""));}
+   const field=parseGrib2Field(await g.arrayBuffer());
+   ozoneSanity(field);
+   const out=capeCrop(field);
+   try{out.global=ozoneBuildGlobal(field);}catch(_){out.global=null;}
+   out.src=src.id;
+   capePreferred=src.id;
+   ozoneFields.set(key,out);
+   while(ozoneFields.size>30)ozoneFields.delete(ozoneFields.keys().next().value);
+   return out;
+  }catch(e){
+   if(e.name==="AbortError")throw e;
+   errors.push(src.id+": "+(e&&e.message||e));
+  }
+ }
+ const all404=errors.length&&errors.every(e=>/HTTP 404|HTTP 403/.test(e));
+ throw new Error(all404?"este horário ainda não foi publicado pela NOAA nesta resolução. Escolha outro horário ou aguarde.":errors.slice(0,3).join(" | ")+(errors.some(e=>/Failed to fetch|NetworkError|Load failed/i.test(e))?" (provável bloqueio de CORS/rede no navegador)":""));
+}
+function ozoneBegin(){
+ if(ozoneAbort){try{ozoneAbort.abort();}catch(_){}}
+ ozoneAbort=new AbortController();
+ return {token:++ozoneToken,signal:ozoneAbort.signal};
+}
+function ozoneSetBusy(b){
+ ozoneBusy=b;
+ const button=document.getElementById("ozoneGfsRefresh");
+ if(button){button.disabled=b;button.textContent=b?"CARREGANDO NOAA GFS…":"ATUALIZAR CAMADA DE OZÔNIO";}
+}
+function ozoneFillHours(){
+ const sel=document.getElementById("ozoneGfsHour");
+ if(!ozoneRun||!sel)return;
+ const H=3600000,prevOpt=sel.options[sel.selectedIndex],prevT=prevOpt&&prevOpt.dataset?prevOpt.dataset.t:"";
+ const start=Math.max(0,Math.floor((Date.now()-ozoneRun.time)/(3*H))*3);
+ sel.innerHTML="";
+ for(let k=0;k<=72&&start+k<=384;k+=3){
+  const fhh=start+k,valid=ozoneRun.time+fhh*H,o=document.createElement("option");
+  o.value=String(fhh);o.dataset.t=String(valid);
+  o.textContent=capeHourLabel(valid)+(k===0?" · agora":" · +"+k+" h");
+  sel.appendChild(o);
+ }
+ if(prevT){const m=[...sel.options].find(o=>o.dataset.t===prevT);if(m)sel.value=m.value;}
+}
+async function loadOzoneGFS(force){
+ const status=document.getElementById("ozoneGfsStatus");
+ if(force){ozoneRun=null;ozoneFields.clear();}
+ if(!ozoneRun||Date.now()-ozoneRun.found>20*60*1000){
+  const {token,signal}=ozoneBegin();
+  ozoneSetBusy(true);
+  try{
+   if(status)status.textContent="Procurando a rodada mais recente do NOAA GFS…";
+   const run=await capeFindRun(ozoneRes(),signal);
+   if(token!==ozoneToken)return;
+   ozoneRun=run;
+   ozoneSetBusy(false);
+  }catch(e){
+   if(e.name!=="AbortError"&&token===ozoneToken){
+    ozoneSetBusy(false);
+    if(status)status.textContent="Falha ao consultar o NOAA GFS: "+e.message;
+   }
+   return;
+  }
+ }
+ ozoneFillHours();
+ await renderOzoneGFS();
+}
+async function renderOzoneGFS(){
+ if(currentProduct!=="ozone_gfs"||!ozoneRun)return;
+ const sel=document.getElementById("ozoneGfsHour"),status=document.getElementById("ozoneGfsStatus");
+ if(!sel||sel.value==="")return;
+ const fhh=parseInt(sel.value,10),res=ozoneRes(),run=ozoneRun;
+ if(!Number.isFinite(fhh))return;
+ const {token,signal}=ozoneBegin();
+ ozoneSetBusy(true);
+ try{
+  if(status)status.textContent="Baixando o ozônio total do NOAA GFS "+capeResLabel(res)+" · f"+capeFH(fhh)+" (GRIB2 oficial)…";
+  const field=await ozoneLoadField(run,res,fhh,signal);
+  if(token!==ozoneToken||currentProduct!=="ozone_gfs")return;
+  ozoneField=field;
+  ozoneFieldInfo={res,fhh,run,valid:run.time+fhh*3600000};
+  ozoneDraw(field,ozoneFieldInfo);
+ }catch(e){
+  if(e.name!=="AbortError"&&token===ozoneToken&&status)status.textContent="Falha ao ler o NOAA GFS: "+e.message;
+ }finally{
+  if(token===ozoneToken)ozoneSetBusy(false);
+ }
+}
+function ozoneDraw(f,info){
+ const status=document.getElementById("ozoneGfsStatus");
+ const D=CAPE_DOM;
+ const W=Math.max(544,Math.min(1152,Math.round((D.east-D.west)/f.step*5)));
+ const yN=capeMerc(D.north),yS=capeMerc(D.south);
+ const H=Math.round(W*(yN-yS)/((D.east-D.west)*Math.PI/180));
+ const canvas=document.createElement("canvas");
+ canvas.width=W;canvas.height=H;
+ const ctx=canvas.getContext("2d");
+ const image=ctx.createImageData(W,H),px=image.data;
+ for(let y=0;y<H;y++){
+  const lat=capeUnMerc(yN-(y+.5)/H*(yN-yS));
+  for(let x=0;x<W;x++){
+   const lon=D.west+(x+.5)/W*(D.east-D.west);
+   const c=ozoneColor(capeSample(f,lat,lon));
+   const edge=Math.min(lat-D.south,D.north-lat,lon-D.west,D.east-lon);
+   const fade=Math.max(0,Math.min(1,edge/2));
+   const k=(y*W+x)*4;
+   px[k]=c[0];px[k+1]=c[1];px[k+2]=c[2];px[k+3]=Math.round(255*c[3]*fade);
+  }
+ }
+ ctx.putImageData(image,0,0);
+ let min=1e9,max=0;
+ for(let n=0;n<f.vals.length;n++){const v=f.vals[n];if(v>0&&v<min)min=v;if(v>max)max=v;}
+ const overlay=L.imageOverlay(canvas.toDataURL("image/png"),[[D.south,D.west],[D.north,D.east]],{opacity:.9,interactive:false});
+ overlay.addTo(map);
+ if(ozoneOverlay&&map.hasLayer(ozoneOverlay))map.removeLayer(ozoneOverlay);
+ ozoneOverlay=overlay;
+ map.off("click",ozoneMapClick);map.on("click",ozoneMapClick);
+ try{if(window.ozoneGlobeUpdate&&f.global)window.ozoneGlobeUpdate(f.global,info);}catch(_){}
+ const label=capeHourLabel(info.valid),rl=capeResLabel(info.res);
+ if(status)status.textContent="OZONE LAYER · NOAA GFS "+rl+" · rodada "+info.run.ymd+" "+info.run.hh+"Z · f"+capeFH(info.fhh)+" · válido "+label+" · mín "+Math.round(min)+" DU · máx "+Math.round(max)+" DU · GRIB2 oficial da NOAA ("+f.src+")";
+ document.getElementById("subtitle").textContent="NOAA GFS "+rl+" · OZONE LAYER · AMÉRICA DO SUL · DU";
+ document.querySelector(".loop h3").textContent="NOAA GFS · OZONE LAYER";
+ document.getElementById("message").textContent="Ozônio total previsto pelo NOAA GFS "+rl+" para "+label+". Toque no mapa para ler o valor do ponto.";
+}
+function ozoneMapClick(e){
+ if(!ozoneOverlay||!ozoneField||!ozoneFieldInfo||currentProduct!=="ozone_gfs")return;
+ const v=capeSample(ozoneField,e.latlng.lat,e.latlng.lng);
+ if(!Number.isFinite(v))return;
+ L.popup().setLatLng(e.latlng).setContent("<b>Ozônio total</b> "+Math.round(v)+" DU<br><small>NOAA GFS "+capeResLabel(ozoneFieldInfo.res)+" · "+capeHourLabel(ozoneFieldInfo.valid)+"</small>").openOn(map);
+}
+function deactivateOzoneGFS(){
+ try{if(window.ozoneGlobeClose)window.ozoneGlobeClose();}catch(_){}
+ ozoneToken++;ozoneBusy=false;
+ if(ozoneAbort){try{ozoneAbort.abort();}catch(_){}ozoneAbort=null;}
+ {const b=document.getElementById("ozoneGfsRefresh");if(b){b.disabled=false;b.textContent="ATUALIZAR CAMADA DE OZÔNIO";}}
+ if(ozoneOverlay&&map.hasLayer(ozoneOverlay))map.removeLayer(ozoneOverlay);
+ map.off("click",ozoneMapClick);
+}
+
 function selectProduct(product){
  pauseLoop();
  currentProduct=product;
  document.querySelectorAll(".product").forEach(el=>{
   el.classList.toggle("active",el.dataset.product===product);
  });
- ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs"].forEach(id=>{
+ ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(id=>{
   const button=document.getElementById("menu-"+id);
   if(button)button.classList.toggle("selected",id===product);
  });
@@ -5115,11 +5335,22 @@ function selectProduct(product){
  if(product!=="temperature_gfs")deactivateGFSTemperature();
  const capePanel=document.getElementById("capeGfsPanel");if(capePanel)capePanel.style.display=product==="cape_gfs"?"block":"none";
  if(product!=="cape_gfs")deactivateCapeGFS();
+ const ozonePanel=document.getElementById("ozoneGfsPanel");if(ozonePanel)ozonePanel.style.display=product==="ozone_gfs"?"block":"none";
+ if(product!=="ozone_gfs")deactivateOzoneGFS();
  if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto","cg_vel_macae","cg_vel_ararangua","cg_vel_gama","cg_vel_morroigreja","cg_vel_picocouto","cptec_sw_macae","cg_sw_macae","cptec_sw_picocouto","cg_sw_picocouto","cptec_sw_ararangua","cg_sw_ararangua","cptec_sw_morroigreja","cg_sw_morroigreja","cptec_sw_gama","cg_sw_gama"].includes(product)||/^cg_(vel|sw)_stac_[a-z0-9]+$/.test(product)){
   cptecSelectProduct(product);
   return;
  }
  cptecDeactivate();
+  if(product==="ozone_gfs"){
+  frames=[];currentFrame=0;
+  document.getElementById("subtitle").textContent="NOAA GFS · OZONE LAYER · AMÉRICA DO SUL · DU";
+  document.querySelector(".loop h3").textContent="NOAA GFS · OZONE LAYER";
+  document.getElementById("message").textContent="Consultando o ozônio total previsto pelo NOAA GFS…";
+  map.fitBounds(SOUTH_AMERICA_BOUNDS,{padding:[10,10],maxZoom:4});
+  loadOzoneGFS();
+  return;
+ }
   if(product==="cape_gfs"){
   frames=[];currentFrame=0;
   document.getElementById("subtitle").textContent="NOAA GFS · ÍNDICE CAPE · AMÉRICA DO SUL · J/kg";
@@ -5541,9 +5772,9 @@ function prepareRadarRaster(sourceUrl){
     ctx.drawImage(img,0,0,canvas.width,canvas.height);
     processRadarPixels(canvas,profile);
     resolve(canvas.toDataURL("image/png"));
-   }catch(error){console.warn("Raster sem processamento de pixels (CORS/memória):",error);radarRasterCache.delete(cacheKey);resolve(sourceUrl);}
+   }catch(error){console.warn("Raster sem processamento de pixels (CORS/memória):",error);resolve(sourceUrl);}
   };
-  img.onerror=()=>{radarRasterCache.delete(cacheKey);resolve(sourceUrl);};
+  img.onerror=()=>resolve(sourceUrl);
   img.src=sourceUrl;
  });
  radarRasterCache.set(cacheKey,task);
@@ -6493,55 +6724,6 @@ function downloadBlob(blob,filename){
  document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
-// Carrega um raster em <img>; só pede CORS quando a origem é remota.
-function loadRadarElement(src,timeoutMs=30000){
- return new Promise((resolve,reject)=>{
-  const img=new Image();
-  const text=String(src||"");
-  if(!/^(data|blob):/i.test(text))img.crossOrigin="anonymous";
-  const timer=setTimeout(()=>reject(new Error("Raster não carregou (tempo esgotado)")),timeoutMs);
-  img.onload=()=>{clearTimeout(timer);resolve(img);};
-  img.onerror=()=>{clearTimeout(timer);reject(new Error("Raster não carregou"));};
-  img.src=text;
- });
-}
-// Plano B da exportação: baixa os bytes com fetch (mostra o HTTP/erro real do proxy)
-// e converte em blob local, que nunca contamina o canvas. Tenta o proxy Render
-// e, se ele falhar, proxies públicos de CORS.
-async function loadRadarRasterFallback(originalUrl){
- const enc=encodeURIComponent;
- let absolute;
- try{absolute=new URL(String(originalUrl||""),"https://api-redemet.decea.mil.br").href;}
- catch(_){throw new Error("URL do raster inválida.");}
- const routes=[
-  ["proxy Render",radarImageProxyUrl(absolute)],
-  ["proxy local","/api/radar-image?url="+enc(absolute)],
-  ["corsproxy.io","https://corsproxy.io/?url="+enc(absolute)],
-  ["allorigins","https://api.allorigins.win/raw?url="+enc(absolute)]
- ];
- const errors=[];
- for(const [name,url] of routes){
-  if(!url)continue;
-  const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(),35000);
-  try{
-   const response=await fetch(url,{cache:"no-store",signal:controller.signal});
-   if(!response.ok){
-    let detail="";
-    try{detail=(await response.text()).replace(/\s+/g," ").slice(0,140);}catch(_){}
-    throw new Error("HTTP "+response.status+(detail?" – "+detail:""));
-   }
-   const blob=await response.blob();
-   if(!blob.size)throw new Error("resposta vazia");
-   const objectUrl=URL.createObjectURL(blob);
-   setTimeout(()=>URL.revokeObjectURL(objectUrl),120000);
-   return await loadRadarElement(objectUrl);
-  }catch(error){
-   errors.push(name+": "+(error&&error.name==="AbortError"?"tempo esgotado":(error&&error.message||error)));
-  }finally{clearTimeout(timer);}
- }
- throw new Error(errors.join(" | ")||"nenhuma rota respondeu");
-}
 async function renderMapCanvas(scale=3){
  if(typeof html2canvas!=="function")throw new Error("Biblioteca de captura não carregou. Verifique a conexão.");
  const node=document.getElementById("map");
@@ -6568,9 +6750,9 @@ async function renderMapCanvas(scale=3){
    try{
     const safeUrl=radarExportSafeUrl(radarImage.url);
     const src=await prepareRadarRaster(safeUrl);
-    let img;
-    try{img=await loadRadarElement(src);}
-    catch(_first){img=await loadRadarRasterFallback(radarImage.url);}
+    const img=new Image();
+    if(!src.startsWith("data:"))img.crossOrigin="anonymous";
+    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("Raster não carregou"));img.src=src;});
     const bounds=radarDisplayBounds(radarImage.bounds);
     if(!Array.isArray(bounds)||!Array.isArray(bounds[0])||!Array.isArray(bounds[1]))continue;
     const nw=map.latLngToContainerPoint([bounds[1][0],bounds[0][1]]);
@@ -9827,9 +10009,9 @@ function cgCptecRequestLocation(){
   try{pauseLoop();}catch(_){}
   try{currentProduct=product;}catch(_){}
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===product));
-  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
+  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
   const bt=$("btColorLegend");if(bt)bt.classList.remove("open");
-  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";const capeP=$("capeGfsPanel");if(capeP)capeP.style.display="none";try{deactivateCapeGFS();}catch(_){}
+  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";const capeP=$("capeGfsPanel");if(capeP)capeP.style.display="none";try{deactivateCapeGFS();}catch(_){}const ozP=$("ozoneGfsPanel");if(ozP)ozP.style.display="none";try{deactivateOzoneGFS();}catch(_){}
   try{deactivateGFSTemperature();}catch(_){}
   try{cptecDeactivate();}catch(_){}
   try{radarGroup.clearLayers();}catch(_){}
@@ -10042,15 +10224,17 @@ function cgCptecRequestLocation(){
   if(typeof window.cemadenDeactivate==="function")window.cemadenDeactivate();
   try{if(typeof cptecDeactivate==="function")cptecDeactivate();}catch(_){}
   try{if(typeof deactivateGFSTemperature==="function")deactivateGFSTemperature();}catch(_){}
+  try{if(typeof deactivateCapeGFS==="function")deactivateCapeGFS();}catch(_){}
+  try{if(typeof deactivateOzoneGFS==="function")deactivateOzoneGFS();}catch(_){}
   try{radarGroup.clearLayers();}catch(_){}
   try{if(typeof goes13Layer!=="undefined"&&goes13Layer&&map.hasLayer(goes13Layer))map.removeLayer(goes13Layer);}catch(_){}
   try{if(typeof goes13Enabled!=="undefined")goes13Enabled=false;}catch(_){}
   try{if(typeof goes13RefreshTimer!=="undefined"){clearInterval(goes13RefreshTimer);goes13RefreshTimer=null;}}catch(_){}
 
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===PRODUCT));
-  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
+  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
   const bt=$("btColorLegend");if(bt)bt.classList.remove("open");
-  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";const capeP=$("capeGfsPanel");if(capeP)capeP.style.display="none";try{deactivateCapeGFS();}catch(_){}
+  const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";const capeP=$("capeGfsPanel");if(capeP)capeP.style.display="none";try{deactivateCapeGFS();}catch(_){}const ozP=$("ozoneGfsPanel");if(ozP)ozP.style.display="none";try{deactivateOzoneGFS();}catch(_){}
 
   const subtitle=$("subtitle");
   if(subtitle){savedSubtitle=subtitle.textContent;subtitle.textContent="CBERS-4 · WFI NÍVEL 2 DN · INPE/BDC · 64 m";}
@@ -10717,7 +10901,7 @@ function initPane(){
  function kind(){
   if(cur.indexOf("cemaden_")===0)return "cemaden";
   if(cur.indexOf("cptec_")===0)return "cptec";
-  if(cur==="cbers2b_wfi"||cur==="brightness"||cur==="temperature_gfs"||cur==="cape_gfs")return "static";
+  if(cur==="cbers2b_wfi"||cur==="brightness"||cur==="temperature_gfs"||cur==="cape_gfs"||cur==="ozone_gfs")return "static";
   return "redemet";
  }
  function txt(id){var el=$(id);return el?(el.textContent||"").trim():"";}
@@ -11907,10 +12091,10 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
  window.selectProduct=function(product){
   close();
   if(product!=="simepar_msc")return previous.apply(this,arguments);
-  [()=>pauseLoop(),()=>cptecDeactivate(),()=>deactivateGFSTemperature(),()=>deactivateCapeGFS(),
+  [()=>pauseLoop(),()=>cptecDeactivate(),()=>deactivateGFSTemperature(),()=>deactivateCapeGFS(),()=>deactivateOzoneGFS(),
    ()=>{if(goes13Layer)map.removeLayer(goes13Layer);goes13Enabled=false;clearInterval(goes13RefreshTimer);}
   ].forEach(f=>{try{f();}catch(e){}});
-  ["gfsTemperaturePanel","capeGfsPanel"].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display="none";});
+  ["gfsTemperaturePanel","capeGfsPanel","ozoneGfsPanel"].forEach(id=>{const el=document.getElementById(id);if(el)el.style.display="none";});
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===product));
   const sub=document.getElementById("subtitle");
   if(sub)sub.textContent="SIMEPAR · MOSAICO DE RADAR · PARANÁ";
@@ -12140,6 +12324,518 @@ $("vrOff").onclick=()=>{stop();req++;if(layer)map.removeLayer(layer);layer=null;
   load();refresh=setInterval(load,300000);
  };
 })();
+</script>
+<script id="cg-ozone-globe">
+// ============================================
+// OZONE LAYER · GLOBO 3D
+// Planeta Terra em 3D (Three.js) com o ozônio total global do NOAA GFS.
+// A camada é uma casca esférica cujo relevo (altura) e cor = ozônio total (DU),
+// com exagero vertical ajustável.
+// ============================================
+(function(){
+"use strict";
+var THREE_URL="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js";
+var TEX_URLS=[
+ "https://unpkg.com/three-globe@2.31.0/example/img/earth-blue-marble.jpg",
+ "https://cdn.jsdelivr.net/npm/three-globe@2.31.0/example/img/earth-blue-marble.jpg",
+ "https://threejs.org/examples/textures/planets/earth_atmos_2048.jpg"
+];
+var D2R=Math.PI/180;
+var isOpen=false,built=false,G=null,GI=null,EX=5,raf=0,statusTimer=null,needRadii=false;
+var R={},OZ={},M=null;
+var V={lon:-55,lat:-14,dist:3.6},vel={x:0,y:0},tw=null,ptrs=new Map(),pinchD=0,pinchDist0=0,down=null,auto=true;
+var LUT=null;
+var L={slots:[],frames:[],idx:0,playing:false,timer:0,loading:false,token:0,abort:null,wantPlay:false,shown:false,res:"",runKey:""};
+
+function $(id){return document.getElementById(id);}
+
+function css(){
+ if($("ozgStyle"))return;
+ var st=document.createElement("style");st.id="ozgStyle";
+ st.textContent=[
+ "#ozgModal{position:fixed;inset:0;z-index:100001;background:#02060d;display:none;flex-direction:column;color:#e8f2ff;font-family:Arial,sans-serif}",
+ "#ozgModal.open{display:flex}",
+ "#ozgModal *{box-sizing:border-box}",
+ ".ozg-head{display:flex;align-items:center;gap:10px;padding:10px 14px;background:linear-gradient(110deg,#0b2948,#123c61);flex-shrink:0}",
+ ".ozg-head strong{font-size:12px;letter-spacing:1px}",
+ ".ozg-head small{display:block;color:#a9c6dc;font-size:9px;margin-top:3px}",
+ "#ozgModal .ozg-x{margin-left:auto;background:#ffffff18;border:1px solid #ffffff33;color:#fff;border-radius:9px;padding:8px 12px;font-size:11px;cursor:pointer}",
+ ".ozg-stage{position:relative;flex:1;min-height:0;overflow:hidden;background:#02060d;touch-action:none}",
+ "#ozgCanvas{position:absolute;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}",
+ "#ozgCanvas:active{cursor:grabbing}",
+ ".ozg-card{position:absolute;left:10px;top:10px;max-width:min(280px,70%);background:#06121fcc;border:1px solid #ffffff26;border-radius:10px;padding:8px 11px;font-size:11px;line-height:1.5;color:#dcebf8;pointer-events:none}",
+ ".ozg-card b{font-size:18px;color:#8cdbff}",
+ ".ozg-legend{position:absolute;left:10px;bottom:10px;width:min(260px,62%);background:#06121fcc;border:1px solid #ffffff26;border-radius:10px;padding:7px 10px;pointer-events:none}",
+ ".ozg-bar{height:9px;border-radius:5px}",
+ ".ozg-ticks{display:flex;justify-content:space-between;font-size:9px;color:#b5cada;margin-top:4px}",
+ ".ozg-msg{position:absolute;left:50%;top:12px;transform:translateX(-50%);max-width:min(92%,620px);font-size:11px;line-height:1.45;color:#eaf6ff;background:#0b2a47e6;border:1px solid #4aa3dd;border-radius:10px;padding:8px 12px;text-align:center;display:none;pointer-events:none}",
+ ".ozg-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:9px 14px;background:#0b2035;border-top:1px solid #ffffff18;font-size:10px;flex-shrink:0}",
+ ".ozg-tools .ozg-row{display:flex;align-items:center;gap:7px;flex-wrap:wrap}",
+ ".ozg-tools span.l,.ozg-tools label.l{color:#c7d9e8;font-size:10px;font-weight:700;margin:0;display:inline-flex;align-items:center;gap:5px;letter-spacing:0}",
+ "#ozgEx{width:130px;accent-color:#53c8ff;margin:0}",
+ "#ozgModal .ozg-b{background:#12395f;color:#eaf6ff;border:1px solid #2f6a9c;border-radius:8px;padding:7px 10px;font-size:10px;font-weight:700;cursor:pointer}",
+ "#ozgModal .ozg-b:hover{transform:none;background:#1a4d7e}",
+ ".ozg-time{min-width:112px;text-align:center;color:#8cdbff;font-weight:700;font-size:11px}",
+ ".ozg-status{width:100%;font-size:9px;line-height:1.45;color:#9fb5c8}",
+ "#ozgTl{width:160px;accent-color:#53c8ff;margin:0}",
+ "#ozgModal select{width:auto;margin:0;padding:6px 8px;background:#12395f;color:#eaf6ff;border:1px solid #2f6a9c;border-radius:8px;font-size:10px;font-weight:700}",
+ "#ozgPlay{background:linear-gradient(135deg,#087fbd,#164d83);border-color:#70d5ff;min-width:126px}",
+ "@media(max-width:600px){#ozgEx{width:96px}#ozgTl{width:120px}.ozg-card{font-size:10px}}"
+ ].join("\n");
+ document.head.appendChild(st);
+}
+
+function buildDom(){
+ if($("ozgModal"))return;
+ var d=document.createElement("div");d.id="ozgModal";d.setAttribute("role","dialog");d.setAttribute("aria-label","OZONE LAYER em globo 3D");
+ d.innerHTML=
+ '<div class="ozg-head"><div><strong>OZONE LAYER · GLOBO 3D</strong><small>NOAA GFS · ozônio total da coluna (DU) · relevo vertical exagerado</small></div><button type="button" class="ozg-x" id="ozgClose">FECHAR ✕</button></div>'+
+ '<div class="ozg-stage" id="ozgStage"><canvas id="ozgCanvas"></canvas>'+
+ '<div class="ozg-card" id="ozgCard">Toque ou clique no globo para ler o ozônio de qualquer lugar do planeta.</div>'+
+ '<div class="ozg-legend"><div class="ozg-bar" id="ozgBar"></div><div class="ozg-ticks"><span>100</span><span>220</span><span>300</span><span>400</span><span>550 DU</span></div></div>'+
+ '<div class="ozg-msg" id="ozgMsg"></div></div>'+
+ '<div class="ozg-tools">'+
+ '<div class="ozg-row"><button type="button" class="ozg-b" id="ozgPrev" title="Horário anterior">◀</button><span class="ozg-time" id="ozgTime">—</span><button type="button" class="ozg-b" id="ozgNext" title="Próximo horário">▶</button></div>'+
+ '<div class="ozg-row"><span class="l">EXAGERO VERTICAL</span><input type="range" id="ozgEx" min="1" max="15" step="0.5" value="5"><span class="l" id="ozgExV">×5</span></div>'+
+ '<div class="ozg-row"><label class="l"><input type="checkbox" id="ozgAuto" checked> Girar</label><label class="l"><input type="checkbox" id="ozgGrid" checked> Grade</label><label class="l"><input type="checkbox" id="ozgOz" checked> Ozônio</label></div>'+
+ '<div class="ozg-row"><button type="button" class="ozg-b" id="ozgBr">Brasil</button><button type="button" class="ozg-b" id="ozgAnt">Antártida</button><button type="button" class="ozg-b" id="ozgGl">Global</button></div>'+
+ '<div class="ozg-row"><button type="button" class="ozg-b" id="ozgPlay">▶ ANIMAR LOOP</button><input type="range" id="ozgTl" min="0" max="0" value="0" aria-label="Quadro do loop"><select id="ozgN" title="Quantidade de quadros"><option value="8">8 quadros · 21 h</option><option value="16" selected>16 quadros · 45 h</option><option value="24">24 quadros · 69 h</option></select><select id="ozgSp" title="Velocidade"><option value="1500">Lenta</option><option value="800" selected>Normal</option><option value="350">Rápida</option></select></div>'+
+ '<div class="ozg-status" id="ozgStatus">Carregando…</div></div>';
+ document.body.appendChild(d);
+ // legenda a partir da mesma paleta da camada 2D
+ var st=OZONE_STOPS,parts=st.map(function(s){return "rgb("+s[1]+","+s[2]+","+s[3]+") "+Math.round((s[0]-100)/450*100)+"%";});
+ $("ozgBar").style.background="linear-gradient(90deg,"+parts.join(",")+")";
+ $("ozgClose").onclick=close;
+ $("ozgPrev").onclick=function(){stepHour(-1);};
+ $("ozgNext").onclick=function(){stepHour(1);};
+ $("ozgEx").oninput=function(){EX=Number(this.value)||5;$("ozgExV").textContent="×"+EX;needRadii=true;};
+ $("ozgAuto").onchange=function(){auto=this.checked;};
+ $("ozgGrid").onchange=function(){if(R.grid)R.grid.visible=this.checked;};
+ $("ozgOz").onchange=function(){if(OZ.mesh)OZ.mesh.visible=this.checked;if(R.base)R.base.visible=this.checked;if(M&&R.marker)R.marker.visible=true;};
+ $("ozgBr").onclick=function(){flyTo(-52,-14,viewDist(2.3));};
+ $("ozgAnt").onclick=function(){flyTo(-30,-78,viewDist(2.7));};
+ $("ozgGl").onclick=function(){flyTo(-50,-10,viewDist(3.6));};
+ $("ozgPlay").onclick=function(){
+  if(L.playing){setPlaying(false);L.wantPlay=false;updPlayBtn();return;}
+  if(L.loading){L.wantPlay=!L.wantPlay;updPlayBtn();return;}
+  if(L.frames.length>=2){setPlaying(true);return;}
+  startLoop();
+ };
+ $("ozgTl").oninput=function(){setPlaying(false);L.wantPlay=false;showFrame(+this.value);updPlayBtn();};
+ $("ozgN").onchange=function(){clearLoop();};
+ document.addEventListener("keydown",function(e){if(isOpen&&e.key==="Escape")close();});
+ window.addEventListener("resize",function(){if(isOpen)resize();});
+}
+
+function msg(t){var m=$("ozgMsg");if(!m)return;if(t){m.textContent=t;m.style.display="block";}else m.style.display="none";}
+
+function loadThree(){
+ if(window.THREE)return Promise.resolve();
+ return new Promise(function(ok,no){
+  var s=document.createElement("script");s.src=THREE_URL;s.onload=ok;
+  s.onerror=function(){no(new Error("Three.js não carregou. Verifique a conexão."));};
+  document.head.appendChild(s);
+ });
+}
+
+function makeLut(){
+ var L=new Uint8ClampedArray(601*4);
+ for(var d=0;d<=600;d++){var c=ozoneColor(d);L[d*4]=c[0];L[d*4+1]=c[1];L[d*4+2]=c[2];L[d*4+3]=Math.round(255*c[3]);}
+ return L;
+}
+
+// amostra bilinear do campo global (lat -90..90, lon 0..360 com wrap)
+function gs(g,lat,lon){
+ var fi=(lat+90)/g.step,fj=(((lon%360)+360)%360)/g.step;
+ var i0=Math.max(0,Math.min(g.rows-2,Math.floor(fi))),si=Math.min(1,Math.max(0,fi-i0));
+ var jf=Math.floor(fj),j0=jf%g.cols,j1=(j0+1)%g.cols,sj=fj-jf;
+ var a=g.vals[i0*g.cols+j0],b=g.vals[i0*g.cols+j1],c=g.vals[(i0+1)*g.cols+j0],d=g.vals[(i0+1)*g.cols+j1];
+ return (a*(1-sj)+b*sj)*(1-si)+(c*(1-sj)+d*sj)*si;
+}
+function radius(v){var x=(v>0?Math.max(v,100):100);return 1.008+EX*0.00012*(x-100);}
+
+function buildGrid(nLon,nLat){
+ var T=window.THREE,vc=(nLon+1)*(nLat+1);
+ var pos=new Float32Array(vc*3),dir=new Float32Array(vc*3),uv=new Float32Array(vc*2),lat=new Float32Array(vc),lon=new Float32Array(vc);
+ var k=0,i,j;
+ for(j=0;j<=nLat;j++){
+  var la=-90+180*j/nLat,cl=Math.cos(la*D2R),sl=Math.sin(la*D2R);
+  for(i=0;i<=nLon;i++){
+   var lo=-180+360*i/nLon,x=cl*Math.sin(lo*D2R),z=cl*Math.cos(lo*D2R);
+   dir[3*k]=x;dir[3*k+1]=sl;dir[3*k+2]=z;pos[3*k]=x;pos[3*k+1]=sl;pos[3*k+2]=z;
+   uv[2*k]=i/nLon;uv[2*k+1]=j/nLat;lat[k]=la;lon[k]=lo;k++;
+  }
+ }
+ var idx=new Uint32Array(nLon*nLat*6),n=0;
+ for(j=0;j<nLat;j++)for(i=0;i<nLon;i++){
+  var a=j*(nLon+1)+i,b=a+1,c=a+nLon+1,d=c+1;
+  idx[n++]=a;idx[n++]=b;idx[n++]=c;idx[n++]=b;idx[n++]=d;idx[n++]=c;
+ }
+ var g=new T.BufferGeometry();
+ g.setAttribute("position",new T.BufferAttribute(pos,3));
+ g.setAttribute("uv",new T.BufferAttribute(uv,2));
+ g.setIndex(new T.BufferAttribute(idx,1));
+ return {geo:g,dir:dir,pos:pos,lat:lat,lon:lon,count:vc};
+}
+
+function init(){
+ var T=window.THREE,stage=$("ozgStage"),canvas=$("ozgCanvas");
+ var renderer=new T.WebGLRenderer({canvas:canvas,antialias:true});
+ renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+ renderer.setClearColor(0x02060d,1);
+ var scene=new T.Scene(),camera=new T.PerspectiveCamera(40,1,0.05,200);
+ scene.add(camera);
+ scene.add(new T.AmbientLight(0xffffff,0.5));
+ var sun=new T.DirectionalLight(0xffffff,0.65);sun.position.set(-2,1.5,3);camera.add(sun);
+ R.renderer=renderer;R.scene=scene;R.camera=camera;R.canvas=canvas;R.stage=stage;
+
+ // estrelas
+ var sp=new Float32Array(1800*3);
+ for(var s=0;s<1800;s++){
+  var u=Math.random()*2-1,th=Math.random()*Math.PI*2,rr=60+Math.random()*40,q=Math.sqrt(1-u*u);
+  sp[3*s]=rr*q*Math.cos(th);sp[3*s+1]=rr*u;sp[3*s+2]=rr*q*Math.sin(th);
+ }
+ var sg=new T.BufferGeometry();sg.setAttribute("position",new T.BufferAttribute(sp,3));
+ scene.add(new T.Points(sg,new T.PointsMaterial({color:0xcfe3ff,size:1.4,sizeAttenuation:false})));
+
+ // Terra
+ var E=buildGrid(180,90);
+ E.geo.setAttribute("normal",new T.BufferAttribute(E.dir.slice(),3));
+ var earthMat=new T.MeshPhongMaterial({color:0x2b5f9e,shininess:10,specular:0x1a2a3a});
+ var earth=new T.Mesh(E.geo,earthMat);scene.add(earth);R.earth=earth;R.earthMat=earthMat;
+ loadEarth(0);
+
+ // atmosfera (brilho na borda)
+ var atmo=new T.Mesh(new T.SphereGeometry(1.3,64,64),new T.ShaderMaterial({
+  vertexShader:"varying vec3 vN;void main(){vN=normalize(normalMatrix*normal);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}",
+  fragmentShader:"varying vec3 vN;void main(){float i=pow(max(0.0,0.62-dot(vN,vec3(0.0,0.0,1.0))),3.0);gl_FragColor=vec4(0.3,0.65,1.0,1.0)*i*1.6;}",
+  side:T.BackSide,blending:T.AdditiveBlending,transparent:true,depthWrite:false}));
+ scene.add(atmo);
+
+ // grade de latitude/longitude
+ var gv=[],i,k;
+ for(i=-180;i<180;i+=30){for(k=-90;k<90;k+=3){
+  var a1=k*D2R,a2=(k+3)*D2R,l=i*D2R;
+  gv.push(Math.cos(a1)*Math.sin(l),Math.sin(a1),Math.cos(a1)*Math.cos(l),Math.cos(a2)*Math.sin(l),Math.sin(a2),Math.cos(a2)*Math.cos(l));
+ }}
+ for(i=-60;i<=60;i+=30){for(k=-180;k<180;k+=3){
+  var b1=k*D2R,b2=(k+3)*D2R,la=i*D2R;
+  gv.push(Math.cos(la)*Math.sin(b1),Math.sin(la),Math.cos(la)*Math.cos(b1),Math.cos(la)*Math.sin(b2),Math.sin(la),Math.cos(la)*Math.cos(b2));
+ }}
+ var gg=new T.BufferGeometry();gg.setAttribute("position",new T.Float32BufferAttribute(gv.map(function(x){return x*1.002;}),3));
+ var grid=new T.LineSegments(gg,new T.LineBasicMaterial({color:0xffffff,transparent:true,opacity:0.22}));
+ scene.add(grid);R.grid=grid;
+
+ // casca-base da camada (referência) + casca do ozônio com relevo
+ var base=new T.Mesh(new T.SphereGeometry(1.008,64,48),new T.MeshBasicMaterial({color:0x66ccff,transparent:true,opacity:0.07,depthWrite:false}));
+ scene.add(base);R.base=base;
+ var O=buildGrid(360,180);
+ O.du=new Float32Array(O.count);
+ var cv=document.createElement("canvas");cv.width=1024;cv.height=512;
+ var tex=new T.CanvasTexture(cv);tex.anisotropy=4;
+ var mat=new T.MeshPhongMaterial({map:tex,transparent:true,shininess:28,specular:0x445566,side:T.FrontSide});
+ O.mesh=new T.Mesh(O.geo,mat);O.canvas=cv;O.tex=tex;
+ scene.add(O.mesh);
+ OZ=O;
+ LUT=makeLut();
+
+ var rg=new T.Raycaster();R.ray=rg;R.ndc=new T.Vector2();
+ bindInput(canvas);
+ built=true;
+ resize();
+}
+
+function loadEarth(i){
+ var T=window.THREE;
+ if(i>=TEX_URLS.length){
+  msg("Textura da Terra indisponível agora (sem acesso ao servidor de imagens). Mostrando globo simples com grade.");
+  setTimeout(function(){msg("");},6000);
+  return;
+ }
+ var ld=new T.TextureLoader();ld.setCrossOrigin("anonymous");
+ ld.load(TEX_URLS[i],function(tx){
+  try{tx.anisotropy=Math.min(8,R.renderer.capabilities.getMaxAnisotropy());}catch(_){}
+  R.earthMat.map=tx;R.earthMat.color.set(0xffffff);R.earthMat.needsUpdate=true;
+ },undefined,function(){loadEarth(i+1);});
+}
+
+function viewDist(base){var a=R.camera?R.camera.aspect:1.6;return a<1?base+(1-a)*2.0:base;}
+
+function resize(){
+ if(!built)return;
+ var w=R.stage.clientWidth||window.innerWidth,h=R.stage.clientHeight||window.innerHeight;
+ R.renderer.setSize(w,h,false);R.camera.aspect=w/h;R.camera.updateProjectionMatrix();
+}
+
+function flyTo(lon,lat,dist){
+ tw={t0:performance.now(),dur:1300,from:{lon:V.lon,lat:V.lat,dist:V.dist},to:{lon:lon,lat:lat,dist:dist}};
+ vel.x=vel.y=0;
+}
+
+function bindInput(canvas){
+ canvas.addEventListener("contextmenu",function(e){e.preventDefault();});
+ canvas.addEventListener("wheel",function(e){
+  e.preventDefault();tw=null;
+  V.dist=Math.max(1.35,Math.min(8,V.dist*Math.exp(e.deltaY*0.0012)));
+ },{passive:false});
+ canvas.addEventListener("pointerdown",function(e){
+  try{canvas.setPointerCapture(e.pointerId);}catch(_){}
+  ptrs.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  tw=null;vel.x=vel.y=0;
+  if(ptrs.size===1)down={x:e.clientX,y:e.clientY,t:performance.now(),moved:0};
+  if(ptrs.size===2){var p=Array.from(ptrs.values());pinchDist0=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y);pinchD=V.dist;if(down)down.moved=99;}
+ });
+ canvas.addEventListener("pointermove",function(e){
+  var p=ptrs.get(e.pointerId);if(!p)return;
+  var dx=e.clientX-p.x,dy=e.clientY-p.y;p.x=e.clientX;p.y=e.clientY;
+  if(ptrs.size===2){
+   var a=Array.from(ptrs.values()),d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y);
+   if(pinchDist0>0)V.dist=Math.max(1.35,Math.min(8,pinchD*pinchDist0/d));
+   return;
+  }
+  if(down)down.moved+=Math.abs(dx)+Math.abs(dy);
+  var h=R.stage.clientHeight||600,degPx=57.3*2*Math.tan(20*D2R)*Math.max(0.15,(V.dist-1))/h;
+  V.lon-=dx*degPx;V.lat+=dy*degPx;
+  V.lat=Math.max(-89,Math.min(89,V.lat));
+  vel.x=-dx*degPx;vel.y=dy*degPx;
+ });
+ function up(e){
+  var had=ptrs.has(e.pointerId);ptrs.delete(e.pointerId);
+  if(!had)return;
+  if(ptrs.size===0&&down&&down.moved<6&&performance.now()-down.t<500&&e.type==="pointerup")pick(e.clientX,e.clientY);
+  if(ptrs.size<2)pinchDist0=0;
+  if(ptrs.size===0)down=null;
+ }
+ canvas.addEventListener("pointerup",up);canvas.addEventListener("pointercancel",up);
+}
+
+function pick(cx,cy){
+ var T=window.THREE,rect=R.canvas.getBoundingClientRect();
+ R.ndc.set((cx-rect.left)/rect.width*2-1,-((cy-rect.top)/rect.height)*2+1);
+ R.ray.setFromCamera(R.ndc,R.camera);
+ var targets=[];if(OZ.mesh&&OZ.mesh.visible)targets.push(OZ.mesh);targets.push(R.earth);
+ var hit=R.ray.intersectObjects(targets,false)[0];
+ if(!hit)return;
+ var p=hit.point,len=p.length(),lat=Math.asin(p.y/len)/D2R,lon=Math.atan2(p.x,p.z)/D2R;
+ var v=G?gs(G,lat,lon):NaN;
+ setMarker(lat,lon,v);
+ showReadout(lat,lon,v);
+}
+function showReadout(lat,lon,v){
+ var card=$("ozgCard"),ll=Math.abs(lat).toFixed(1)+"°"+(lat<0?"S":"N")+" · "+Math.abs(lon).toFixed(1)+"°"+(lon<0?"O":"L");
+ if(Number.isFinite(v)&&v>0){
+  var cls=v<220?"⚠ abaixo de 220 DU: região de baixo ozônio":v<300?"ozônio baixo a moderado":v<400?"ozônio típico":"ozônio alto";
+  card.innerHTML="<b>"+Math.round(v)+" DU</b><br>"+ll+"<br><span style='color:"+(v<220?"#ffb3c0":"#9fd2f0")+"'>"+cls+"</span>";
+ }else card.innerHTML=ll+"<br>Sem dado de ozônio aqui (aguarde o carregamento).";
+}
+
+function setMarker(lat,lon,v){
+ var T=window.THREE;
+ if(R.marker){R.scene.remove(R.marker);R.marker.traverse(function(o){if(o.geometry)o.geometry.dispose();});R.marker=null;}
+ M={lat:lat,lon:lon};
+ var cl=Math.cos(lat*D2R),d=[cl*Math.sin(lon*D2R),Math.sin(lat*D2R),cl*Math.cos(lon*D2R)];
+ var r2=radius(v),g=new T.Group();
+ var lg=new T.BufferGeometry();lg.setAttribute("position",new T.Float32BufferAttribute([d[0],d[1],d[2],d[0]*r2,d[1]*r2,d[2]*r2],3));
+ g.add(new T.Line(lg,new T.LineBasicMaterial({color:0xffffff})));
+ var sph=new T.Mesh(new T.SphereGeometry(0.014,12,12),new T.MeshBasicMaterial({color:0xffffff}));
+ sph.position.set(d[0]*r2,d[1]*r2,d[2]*r2);g.add(sph);
+ R.scene.add(g);R.marker=g;
+}
+
+function applyRadii(){
+ var p=OZ.pos,d=OZ.dir,du=OZ.du,n=OZ.count;
+ for(var k=0;k<n;k++){var r=radius(du[k]);p[3*k]=d[3*k]*r;p[3*k+1]=d[3*k+1]*r;p[3*k+2]=d[3*k+2]*r;}
+ OZ.geo.attributes.position.needsUpdate=true;
+ OZ.geo.computeVertexNormals();OZ.geo.computeBoundingSphere();
+ if(M&&G){var mv=gs(G,M.lat,M.lon);setMarker(M.lat,M.lon,mv);showReadout(M.lat,M.lon,mv);}
+}
+
+function makeImage(g){
+ var c=OZ.canvas,ctx=c.getContext("2d"),W=c.width,H=c.height,img=ctx.createImageData(W,H),px=img.data;
+ for(var y=0;y<H;y++){
+  var lat=90-(y+0.5)/H*180;
+  for(var x=0;x<W;x++){
+   var v=gs(g,lat,-180+(x+0.5)/W*360);
+   if(!(v>0))continue;
+   var di=Math.min(600,Math.max(0,Math.round(v)))*4,k=(y*W+x)*4;
+   px[k]=LUT[di];px[k+1]=LUT[di+1];px[k+2]=LUT[di+2];px[k+3]=LUT[di+3];
+  }
+ }
+ return img;
+}
+function paintImage(img){OZ.canvas.getContext("2d").putImageData(img,0,0);OZ.tex.needsUpdate=true;}
+function gridStats(g){
+ var mn=1e9,mx=0,vv=g.vals;
+ for(var n=0;n<vv.length;n+=3){var q=vv[n];if(q>0){if(q<mn)mn=q;if(q>mx)mx=q;}}
+ return {mn:mn,mx:mx};
+}
+function setStatus(mn,mx){
+ var st=$("ozgStatus");
+ if(!GI)return;
+ var extra=L.frames.length>1?" · quadro "+(L.idx+1)+"/"+L.frames.length:"";
+ $("ozgTime").textContent=capeHourLabel(GI.valid)+" · f"+capeFH(GI.fhh);
+ st.textContent="NOAA GFS "+capeResLabel(GI.res)+" · rodada "+GI.run.ymd+" "+GI.run.hh+"Z · válido "+capeHourLabel(GI.valid)+extra+" · global: mín ~"+Math.round(mn)+" DU · máx ~"+Math.round(mx)+" DU · previsão de modelo (GRIB2 oficial NOAA). Altura = ozônio total, exagerada ×"+EX+" só para visualização.";
+}
+
+function applyData(){
+ if(!built||!G)return;
+ for(var k=0;k<OZ.count;k++){var v=gs(G,OZ.lat[k],OZ.lon[k]);OZ.du[k]=v>0?v:0;}
+ applyRadii();paintImage(makeImage(G));needRadii=false;
+ var st=gridStats(G);setStatus(st.mn,st.mx);
+ msg("");
+}
+
+// ---------- LOOP ----------
+function buildFrame(g,info){
+ var du=new Float32Array(OZ.count);
+ for(var k=0;k<OZ.count;k++){var v=gs(g,OZ.lat[k],OZ.lon[k]);du[k]=v>0?v:0;}
+ var st=gridStats(g);
+ return {g:g,info:info,du:du,img:makeImage(g),mn:st.mn,mx:st.mx};
+}
+function showFrame(i){
+ var n=L.frames.length;if(!n||!built)return;
+ i=((i%n)+n)%n;L.idx=i;
+ var fr=L.frames[i];
+ G=fr.g;GI=fr.info;
+ OZ.du.set(fr.du);applyRadii();paintImage(fr.img);needRadii=false;
+ $("ozgTl").max=Math.max(0,n-1);$("ozgTl").value=i;
+ setStatus(fr.mn,fr.mx);
+}
+function updPlayBtn(){
+ var b=$("ozgPlay");if(!b)return;
+ var tot=L.slots.length,got=L.frames.length;
+ if(L.loading){b.textContent=(L.wantPlay?"⏳ ":"⏸ ")+got+"/"+tot+" carregando";$("ozgTl").max=Math.max(0,got-1);}
+ else b.textContent=L.playing?"⏸ PAUSAR":"▶ ANIMAR LOOP";
+}
+function tick(){
+ clearTimeout(L.timer);
+ if(!L.playing||!isOpen)return;
+ var n=L.frames.length;
+ if(n<2){setPlaying(false);return;}
+ showFrame(L.idx+1);
+ var d=Number($("ozgSp").value)||800;
+ L.timer=setTimeout(tick,L.idx===n-1?d*1.8:d);
+}
+function setPlaying(p){
+ L.playing=p;clearTimeout(L.timer);
+ if(p)L.timer=setTimeout(tick,Number($("ozgSp").value)||800);
+ updPlayBtn();
+}
+function clearLoop(){
+ L.token++;
+ if(L.abort){try{L.abort.abort();}catch(_){}L.abort=null;}
+ clearTimeout(L.timer);
+ L.playing=false;L.loading=false;L.wantPlay=false;L.shown=false;L.slots=[];L.frames=[];L.idx=0;
+ var t=$("ozgTl");if(t){t.max=0;t.value=0;}
+ updPlayBtn();
+}
+function note(t,ms){msg(t);setTimeout(function(){msg("");},ms||4000);}
+async function startLoop(){
+ if(!built)return;
+ var sel=$("ozoneGfsHour");
+ if(typeof ozoneRun==="undefined"||!ozoneRun||typeof ozoneLoadField!=="function"||!sel||!sel.options.length||sel.value===""){
+  note("Aguarde: a rodada do NOAA GFS ainda está sendo localizada.");return;
+ }
+ var n=Number($("ozgN").value)||16,list=[];
+ for(var k=0;k<sel.options.length&&list.length<n;k++){var o=sel.options[k];list.push({fhh:+o.value,valid:+o.dataset.t});}
+ clearLoop();
+ var tok=++L.token,run=ozoneRun,res=ozoneRes();
+ L.res=res;L.runKey=run.ymd+run.hh;L.loading=true;L.wantPlay=true;L.abort=new AbortController();L.slots=new Array(list.length);
+ var sig=L.abort.signal,next=0,fail=0;
+ updPlayBtn();
+ async function worker(){
+  while(tok===L.token){
+   var i=next++;if(i>=list.length)return;
+   try{
+    var f=await ozoneLoadField(run,res,list[i].fhh,sig);
+    if(tok!==L.token)return;
+    if(!f.global)throw new Error("sem grade global");
+    L.slots[i]=buildFrame(f.global,{res:res,fhh:list[i].fhh,run:run,valid:list[i].valid});
+   }catch(e){if(tok!==L.token)return;fail++;}
+   if(tok!==L.token)return;
+   L.frames=L.slots.filter(Boolean);
+   if(L.frames.length>=1&&!L.shown){L.shown=true;showFrame(0);}
+   updPlayBtn();
+  }
+ }
+ await Promise.all([worker(),worker(),worker()]);
+ if(tok!==L.token)return;
+ L.loading=false;L.frames=L.slots.filter(Boolean);
+ if(L.frames.length<2){L.wantPlay=false;updPlayBtn();note("Não consegui montar o loop ("+fail+" horário(s) indisponíveis). Tente outra resolução ou mais tarde.",6000);return;}
+ if(fail)note(fail+" horário(s) ainda não publicados pela NOAA foram pulados.",5000);
+ $("ozgTl").max=L.frames.length-1;
+ if(L.wantPlay){L.idx=0;showFrame(0);setPlaying(true);}else updPlayBtn();
+}
+
+function stepHour(dir){
+ if(L.frames.length>1){setPlaying(false);L.wantPlay=false;showFrame(L.idx+dir);updPlayBtn();return;}
+ var s=$("ozoneGfsHour");
+ if(!s||!s.options.length||s.value==="")return;
+ var n=Math.max(0,Math.min(s.options.length-1,s.selectedIndex+dir));
+ if(n===s.selectedIndex)return;
+ s.selectedIndex=n;
+ $("ozgStatus").textContent="Baixando o horário selecionado…";
+ if(typeof renderOzoneGFS==="function")renderOzoneGFS();
+}
+
+function frame(now){
+ if(!isOpen)return;
+ raf=requestAnimationFrame(frame);
+ if(needRadii&&G){applyRadii();}
+ needRadii=false;
+ if(tw){
+  var k=Math.min(1,(now-tw.t0)/tw.dur),e=k<0.5?2*k*k:1-Math.pow(-2*k+2,2)/2;
+  var dl=((tw.to.lon-tw.from.lon+540)%360)-180;
+  V.lon=tw.from.lon+dl*e;V.lat=tw.from.lat+(tw.to.lat-tw.from.lat)*e;V.dist=tw.from.dist+(tw.to.dist-tw.from.dist)*e;
+  if(k>=1)tw=null;
+ }else if(ptrs.size===0){
+  if(Math.abs(vel.x)>0.003||Math.abs(vel.y)>0.003){V.lon+=vel.x;V.lat=Math.max(-89,Math.min(89,V.lat+vel.y));vel.x*=0.93;vel.y*=0.93;}
+  else if(auto)V.lon+=0.06;
+ }
+ var la=V.lat*D2R,lo=V.lon*D2R,c=R.camera;
+ c.position.set(V.dist*Math.cos(la)*Math.sin(lo),V.dist*Math.sin(la),V.dist*Math.cos(la)*Math.cos(lo));
+ c.up.set(0,1,0);c.lookAt(0,0,0);
+ R.renderer.render(R.scene,c);
+}
+
+function open(){
+ css();buildDom();
+ var m=$("ozgModal");m.classList.add("open");isOpen=true;
+ document.body.style.overflow="hidden";
+ msg("Carregando o globo 3D…");
+ loadThree().then(function(){
+  if(!built){try{init();}catch(e){msg("Seu navegador não conseguiu iniciar o WebGL: "+e.message);return;}}
+  resize();
+  var d=viewDist(3.6);V.dist=d;V.lon=-55;V.lat=-14;
+  if(!G&&typeof ozoneField!=="undefined"&&ozoneField&&ozoneField.global){G=ozoneField.global;GI=ozoneFieldInfo;}
+  if(G){applyData();}
+  else{msg("Baixando o ozônio global do NOAA GFS…");}
+  cancelAnimationFrame(raf);raf=requestAnimationFrame(frame);
+  clearInterval(statusTimer);
+  statusTimer=setInterval(function(){
+   if(G){clearInterval(statusTimer);return;}
+   var ps=document.getElementById("ozoneGfsStatus");
+   if(ps&&$("ozgStatus"))$("ozgStatus").textContent=ps.textContent;
+  },700);
+ }).catch(function(e){msg(e.message);});
+}
+
+function close(){
+ isOpen=false;clearLoop();cancelAnimationFrame(raf);clearInterval(statusTimer);
+ var m=$("ozgModal");if(m)m.classList.remove("open");
+ document.body.style.overflow="";
+}
+
+window.ozoneGlobeOpen=open;
+window.ozoneGlobeClose=close;
+window.ozoneGlobeUpdate=function(g,info){
+ if(!g)return;
+ if(L.frames.length&&info&&(info.res!==L.res||info.run.ymd+info.run.hh!==L.runKey))clearLoop();
+ G=g;GI=info;
+ if(isOpen&&built&&!L.frames.length)applyData();
+};
+})();
+
 </script>
 </body>
 </html>
