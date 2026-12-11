@@ -3966,6 +3966,24 @@ async function cptecResolveVelPath(station){
  for(const t of tails){const id=prefix+t;if(await cptecProbeLayer(id)){station.path=id;return true;}}
  return false;
 }
+function cptecApplyPpivr(station,j){
+ station.ppivr={base:(station.ppivr&&station.ppivr.base)||j.station,radarId:j.radarId,bounds:j.bounds,ageMinutes:j.ageMinutes,urls:{}};
+ (j.frames||[]).forEach(f=>{station.ppivr.urls[f.time]=f.url;});
+ return (j.frames||[]).map(f=>f.time);
+}
+async function cptecFetchPpivr(base){
+ const r=await fetch("/api/cptec-ppivr?station="+encodeURIComponent(base),{cache:"no-store"});
+ let j={};try{j=await r.json();}catch(_){}
+ return {ok:r.ok,status:r.status,data:j};
+}
+async function cptecStationTimes(station){
+ if(station.ppivr){
+  const res=await cptecFetchPpivr(station.ppivr.base);
+  if(!res.ok)throw new Error(res.data.error||("HTTP "+res.status));
+  return cptecApplyPpivr(station,res.data);
+ }
+ return cptecExtractTimes(await cptecFetchJson(cptecTimesPath(station)));
+}
 function cptecTimesPath(station){
  return "/paths/radar/layers/"+station.path+"/times";
 }
@@ -3999,11 +4017,13 @@ function cptecCloudgodVelUrl(station,time){
 function cptecFrameUrl(station,time){
  if(station.kind==="cgvel")return cptecCloudgodVelUrl(station,time);
  if(station.kind==="cgsw")return cptecCloudgodVelUrl(station,time)+"&moment=width";
+ if(station.ppivr&&station.ppivr.urls[time])return station.ppivr.urls[time];
  return cptecProxyUrl(cptecFramePath(station,time));
 }
 function cptecDirectFrameUrl(station,time){
  if(station.kind==="cgvel")return cptecCloudgodVelUrl(station,time);
  if(station.kind==="cgsw")return cptecCloudgodVelUrl(station,time)+"&moment=width";
+ if(station.ppivr&&station.ppivr.urls[time])return station.ppivr.urls[time];
  return cptecDirectUrl(cptecFramePath(station,time));
 }
 function cptecExtractTimes(payload){
@@ -4045,6 +4065,7 @@ function cptecSetStatus(message){
 }
 cptecSetStatus("Aguardando seleção e carregamento do radar.");
 function cptecRadarBounds(station){
+ if(station.ppivr&&station.ppivr.bounds)return station.ppivr.bounds;
  const lat=station.center[0], lon=station.center[1], dLat=station.rangeKm/111.32;
  const dLon=station.rangeKm/(111.32*Math.cos(lat*Math.PI/180));
  return [[lat-dLat,lon-dLon],[lat+dLat,lon+dLon]];
@@ -4167,6 +4188,10 @@ async function cptecLoadLegend(key,request){
  const station=CPTEC_RADAR_CONFIG[key];
  const target=document.getElementById("cptecRadarLegendContent");
  if(!station||!target)return;
+ if(station.ppivr){
+  target.textContent="O FTP do CPTEC não publica legenda separada: use a escala de cores desenhada no próprio PPI. Convenção usual: tons verdes/azuis = aproximando do radar; vermelhos/amarelos = afastando.";
+  return;
+ }
  if(station.kind==="cgsw"){
   target.replaceChildren();
   [["15+","#ff78dc","extremamente desorganizado"],["12","#e61919","muito turbulento / cisalhamento forte"],["10","#ff8700","turbulento"],["8","#f0dc00","moderado"],["6","#00be50","leve"],["4","#00aacd","fraco"],["2","#285ac8","fluxo uniforme"],["0","#5f5f6e","sem espalhamento"]].forEach(function(e){
@@ -4227,8 +4252,7 @@ async function cptecPollLatestFrames(){
  if(!station||cptecRadarLiveBusy)return;
  cptecRadarLiveBusy=true;
  try{
-  const payload=await cptecFetchJson(cptecTimesPath(station));
-  const fresh=cptecExtractTimes(payload);
+  const fresh=await cptecStationTimes(station);
   if(!fresh.length)throw new Error("A API não retornou horários reconhecíveis.");
   if(key!==cptecRadarActiveKey)return;
   const oldTime=cptecRadarFrames[cptecRadarIndex]||null;
@@ -4267,37 +4291,49 @@ async function cptecLoadStation(key){
  cptecRemoveOverlay();
  if(label)label.textContent="Carregando…";
  cptecSetStatus("Consultando horários disponíveis no Nowcasting/CPTEC…");
- if((station.kind==="vrad"||station.kind==="sw")&&!station.path){
-  let found=false;
-  if(!station.velMissing){
-   cptecSetStatus("Procurando a camada de "+(station.kind==="sw"?"largura espectral":"velocidade radial")+" de "+station.label+" no Nowcasting/CPTEC…");
-   found=await cptecResolveVelPath(station);
-   if(request!==cptecRadarRequest)return;
-   if(!found)station.velMissing=true;
-  }
+ if((station.kind==="vrad"||station.kind==="sw")&&!station.path&&!station.ppivr){
   const isSw=station.kind==="sw";
   const base=key.replace(isSw?/_sw$/:/_vel$/,"");
+  const what=isSw?"largura espectral":"velocidade radial";
+  let found=false;
+  // 1) camada do Nowcasting/CPTEC
+  if(!station.nowcastMissing){
+   cptecSetStatus("Procurando a camada de "+what+" de "+station.label+" no Nowcasting/CPTEC…");
+   found=await cptecResolveVelPath(station);
+   if(request!==cptecRadarRequest)return;
+   if(!found)station.nowcastMissing=true;
+  }
+  // 2) PPI de velocidade Doppler do FTP do CPTEC (pasta nowcasting/radar/ppivr)
+  if(!found&&!isSw&&!station.ppivrMissing){
+   cptecSetStatus("Procurando o PPI de velocidade Doppler de "+station.label+" no FTP do CPTEC…");
+   try{
+    const res=await cptecFetchPpivr(base);
+    if(request!==cptecRadarRequest)return;
+    if(res.ok&&res.data.frames&&res.data.frames.length){
+     station.ppivr={base:base};cptecApplyPpivr(station,res.data);found=true;
+     const desc=document.getElementById("cptecRadarCardDesc");
+     if(desc)desc.textContent="Velocidade radial Doppler MEDIDA pelo radar, do PPI publicado no FTP do CPTEC/INPE (radar "+res.data.radarId+"). Imagem original, sem nenhum pixel estimado.";
+     map.fitBounds(station.ppivr.bounds,{padding:[18,18],maxZoom:7});
+    }else if(res.status===404){station.ppivrMissing=true;}
+    else{station.ppivrError=(res.data&&res.data.error)||("HTTP "+res.status);}
+   }catch(e){station.ppivrError=e.message;}
+  }
+  station.velMissing=!found&&(isSw||station.ppivrMissing)?true:false;
   if(!found&&CPTEC_RADAR_CONFIG[base+(isSw?"_cgsw":"_cgvel")]){
-   // O CPTEC não publica este momento Doppler: mostra a versão CLOUDGOD, avisando que é estimada.
+   // Nenhuma fonte Doppler do CPTEC para este radar: mostra a CLOUDGOD, avisando que é estimada.
    (window.selectProduct||selectProduct)((isSw?"cg_sw_":"cg_vel_")+base);
    cptecShowFallbackNote(isSw
     ?"O CPTEC não publica a largura espectral Doppler de "+station.label+". Mostrando a largura espectral CLOUDGOD deste radar, estimada pelo espalhamento do movimento dos ecos (não é Doppler medido)."
-    :"O CPTEC não publica a velocidade Doppler de "+station.label+". Mostrando a velocidade radial CLOUDGOD deste radar, que é estimada pelo movimento dos ecos (não é Doppler medido).");
-   return;
-  }
-  if(!found){
-   cptecRadarFrames=[];
-   if(label)label.textContent="— / —";
-   if(slider){slider.max="0";slider.value="0";}
-   cptecSetStatus("Não encontrei uma camada de velocidade radial publicada para "+station.label+" no Nowcasting/CPTEC (ou a rede bloqueou a consulta). Se você souber o id da camada, preencha CPTEC_VEL_OVERRIDE no código. Nada foi estimado.");
+    :(station.ppivrMissing
+      ?"O CPTEC não publica a velocidade Doppler de "+station.label+" (nem no Nowcasting nem no FTP ppivr). Mostrando a velocidade radial CLOUDGOD deste radar, que é estimada pelo movimento dos ecos (não é Doppler medido)."
+      :"Não consegui acessar o FTP do CPTEC agora ("+(station.ppivrError||"falha de rede")+"). Mostrando a velocidade radial CLOUDGOD, que é estimada (não é Doppler medido). Toque em DOPPLER de novo para tentar outra vez."));
    return;
   }
  }
  cptecLoadLegend(key,request);
  let times=[];
  try{
-  const payload=await cptecFetchJson(cptecTimesPath(station));
-  const apiTimes=cptecExtractTimes(payload);
+  const apiTimes=await cptecStationTimes(station);
   if(apiTimes.length)times=apiTimes;
   else throw new Error("A API não retornou horários reconhecíveis.");
   cptecSetStatus("Horários carregados do endpoint oficial /times.");
@@ -4323,7 +4359,10 @@ async function cptecLoadStation(key){
   cptecSetStatus("Horários encontrados, mas a imagem do radar não carregou. Tente atualizar ou selecionar outro horário.");
   return;
  }
- cptecSetStatus("AO VIVO · "+times.length+" quadros disponíveis · "+cptecKindInfo(station).short+" · atualização automática a cada 60 s.");
+ if(station.ppivr){
+  const age=Math.round((Date.now()-Date.UTC(+times.at(-1).slice(0,4),+times.at(-1).slice(4,6)-1,+times.at(-1).slice(6,8),+times.at(-1).slice(8,10),+times.at(-1).slice(10,12)))/60000);
+  cptecSetStatus((age>120?"ARQUIVO, NÃO É AO VIVO (último PPI há "+Math.round(age/60)+" h)":"AO VIVO")+" · "+times.length+" quadros · Doppler medido · PPI FTP CPTEC/INPE ("+station.ppivr.radarId+") · consulta a cada 60 s.");
+ }else cptecSetStatus("AO VIVO · "+times.length+" quadros disponíveis · "+cptecKindInfo(station).short+" · atualização automática a cada 60 s.");
  cptecStartLivePolling();
 }
 function cptecRefresh(){

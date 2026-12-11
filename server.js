@@ -550,7 +550,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature',
-    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity'],
+    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr'],
     cptec: {
       upstream: 'https://nowcasting.cptec.inpe.br/api/v1',
       dnsFallback: ['1.1.1.1', '8.8.8.8'],
@@ -1914,6 +1914,169 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
     console.warn('[CLOUDGOD ' + (moment === 'width' ? 'LARGURA ESPECTRAL' : 'VELOCIDADE') + ']', stationKey, time || 'latest', error?.message || error);
     if (asJson) return res.status(status).json({ error: error?.message || 'Falha ao calcular a velocidade radial.' });
     return res.status(status).type('text/plain').send(error?.message || 'Falha ao calcular a velocidade radial.');
+  }
+});
+
+// ============================================================================
+// DOPPLER MEDIDO · PPI DE VELOCIDADE RADIAL DO FTP CPTEC/INPE (nowcasting/radar/ppivr)
+// ----------------------------------------------------------------------------
+// /api/cptecftp?f=<arquivo>      proxy restrito à pasta ppivr (listagem, .png e .pgw)
+// /api/cptec-ppivr?station=macae  acha qual radar Rnnn da pasta é a estação pedida
+//                                 (pelo centro do PGW) e devolve horários e limites.
+// ============================================================================
+const httpPpivr = require('node:http');
+const PPIVR_HOST = 'ftp.cptec.inpe.br';
+const PPIVR_DIR = '/nowcasting/radar/ppivr/';
+const PPIVR_FILE_RE = /^R\d{1,6}_\d{12}\.(png|pgw)$/;
+const ppivrCache = new Map();          // arquivo -> { status, type, body, expiresAt }
+const ppivrRadarInfo = new Map();      // Rnnn -> { center, bounds, expiresAt } | { bad: true }
+
+function ppivrGetOnce(proto, file, timeoutMs) {
+  return new Promise((resolve, reject) => {
+    const lib = proto === 'https:' ? https : httpPpivr;
+    const req = lib.request({
+      protocol: proto, host: PPIVR_HOST, path: PPIVR_DIR + file, method: 'GET', timeout: timeoutMs,
+      headers: { 'User-Agent': 'CLOUDGOD-Doppler/1.0', Accept: '*/*' }
+    }, (res) => {
+      const chunks = [];
+      let size = 0;
+      res.on('data', (c) => {
+        size += c.length;
+        if (size > 25 * 1024 * 1024) { req.destroy(new Error('Arquivo grande demais.')); return; }
+        chunks.push(Buffer.from(c));
+      });
+      res.on('end', () => resolve({ status: res.statusCode || 502, type: res.headers['content-type'] || '', body: Buffer.concat(chunks) }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('Tempo esgotado no FTP do CPTEC.')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+
+async function ppivrGet(file) {
+  const hit = ppivrCache.get(file);
+  if (hit && hit.expiresAt > Date.now()) return hit;
+  let result = null, lastError = null;
+  for (const proto of ['https:', 'http:']) {
+    try {
+      result = await ppivrGetOnce(proto, file, 20000);
+      if (result.status === 200) break;
+    } catch (error) { lastError = error; }
+  }
+  if (!result) throw lastError || new Error('FTP do CPTEC indisponível.');
+  if (result.status === 200) {
+    const ttl = file === '' ? 60 * 1000 : 30 * 60 * 1000;
+    cgCachePut(ppivrCache, file, { ...result, expiresAt: Date.now() + ttl }, 300);
+  }
+  return result;
+}
+
+function ppivrListFrames(html) {
+  const byRadar = new Map();
+  for (const name of new Set(String(html).match(/R\d{1,6}_\d{12}(?=\.png)/g) || [])) {
+    const [id, time] = name.split('_');
+    if (!byRadar.has(id)) byRadar.set(id, []);
+    byRadar.get(id).push({ name, time });
+  }
+  for (const list of byRadar.values()) list.sort((a, b) => a.time.localeCompare(b.time));
+  return byRadar;
+}
+
+function ppivrPngSize(buf) {
+  if (!buf || buf.length < 24 || buf.toString('ascii', 12, 16) !== 'IHDR') return null;
+  return { width: buf.readUInt32BE(16), height: buf.readUInt32BE(20) };
+}
+
+async function ppivrLocate(id, latestName) {
+  const known = ppivrRadarInfo.get(id);
+  if (known && (known.bad || known.expiresAt > Date.now())) return known;
+  try {
+    const [pgw, png] = await Promise.all([ppivrGet(latestName + '.pgw'), ppivrGet(latestName + '.png')]);
+    if (pgw.status !== 200 || png.status !== 200) throw new Error('arquivo ausente');
+    const v = pgw.body.toString('utf8').trim().split(/\s+/).map(Number);
+    const size = ppivrPngSize(png.body);
+    const [a, d, b, e, c, f] = v;
+    if (v.length !== 6 || v.some(Number.isNaN) || d || b || Math.abs(c) > 180 || Math.abs(f) > 90 || !size) {
+      const bad = { bad: true };
+      ppivrRadarInfo.set(id, bad);
+      return bad;
+    }
+    const west = c - a / 2, north = f - e / 2;
+    const south = north + e * size.height, east = west + a * size.width;
+    const info = {
+      bounds: [[Math.min(south, north), Math.min(west, east)], [Math.max(south, north), Math.max(west, east)]],
+      center: [(south + north) / 2, (west + east) / 2],
+      expiresAt: Date.now() + 6 * 60 * 60 * 1000
+    };
+    ppivrRadarInfo.set(id, info);
+    return info;
+  } catch (_error) {
+    return null;
+  }
+}
+
+function ppivrDistanceKm(a, b) {
+  const rad = Math.PI / 180;
+  const dLat = (b[0] - a[0]) * rad, dLon = (b[1] - a[1]) * rad;
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a[0] * rad) * Math.cos(b[0] * rad) * Math.sin(dLon / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(h));
+}
+
+app.options(['/api/cptecftp', '/api/cptec-ppivr'], (_req, res) => {
+  applyRadarImageCors(res);
+  res.status(204).end();
+});
+
+app.get('/api/cptecftp', async (req, res) => {
+  applyRadarImageCors(res);
+  const file = typeof req.query.f === 'string' ? req.query.f.trim() : '';
+  if (file !== '' && !PPIVR_FILE_RE.test(file)) return res.status(400).type('text/plain').send('Arquivo não permitido.');
+  try {
+    const result = await ppivrGet(file);
+    if (result.status !== 200) return res.status(result.status === 404 ? 404 : 502).type('text/plain').send('O FTP do CPTEC respondeu HTTP ' + result.status + '.');
+    const type = file.endsWith('.png') ? 'image/png' : file.endsWith('.pgw') ? 'text/plain; charset=utf-8' : 'text/html; charset=utf-8';
+    res.set({ 'Content-Type': type, 'Cache-Control': file ? 'public, max-age=1800' : 'no-store', 'X-Content-Type-Options': 'nosniff' });
+    return res.status(200).send(result.body);
+  } catch (error) {
+    return res.status(502).type('text/plain').send('Não consegui acessar o FTP do CPTEC: ' + (error?.message || error));
+  }
+});
+
+app.get('/api/cptec-ppivr', async (req, res) => {
+  applyRadarImageCors(res);
+  res.set('Cache-Control', 'no-store');
+  const stationKey = String(req.query.station || '').toLowerCase();
+  const station = CG_VEL_STATIONS[stationKey];
+  if (!station) return res.status(400).json({ error: 'Radar inválido.', stations: Object.keys(CG_VEL_STATIONS) });
+  try {
+    const listing = await ppivrGet('');
+    if (listing.status !== 200) throw new Error('O FTP do CPTEC respondeu HTTP ' + listing.status + '.');
+    const byRadar = ppivrListFrames(listing.body.toString('utf8'));
+    if (!byRadar.size) return res.status(404).json({ error: 'A pasta ppivr do CPTEC não tem quadros agora.' });
+    let best = null;
+    const ids = [...byRadar.keys()];
+    for (let i = 0; i < ids.length; i += 4) {
+      const chunk = ids.slice(i, i + 4);
+      const infos = await Promise.all(chunk.map((id) => ppivrLocate(id, byRadar.get(id).at(-1).name)));
+      chunk.forEach((id, k) => {
+        const info = infos[k];
+        if (!info || info.bad) return;
+        const dist = ppivrDistanceKm(station.center, info.center);
+        if (dist <= 150 && (!best || dist < best.dist)) best = { id, dist, info };
+      });
+    }
+    if (!best) return res.status(404).json({ error: `Nenhum PPI de velocidade do ${station.label} na pasta ppivr do CPTEC.` });
+    const frames = byRadar.get(best.id).slice(-150);
+    const latest = frames.at(-1).time;
+    const ageMin = Math.round((Date.now() - cgTimeToMs(latest)) / 60000);
+    return res.json({
+      station: stationKey, radarId: best.id, distanceKm: Math.round(best.dist),
+      bounds: best.info.bounds, ageMinutes: ageMin,
+      frames: frames.map((fr) => ({ time: fr.time, url: '/api/cptecftp?f=' + fr.name + '.png' }))
+    });
+  } catch (error) {
+    return res.status(502).json({ error: 'Não consegui ler a pasta ppivr do CPTEC: ' + (error?.message || error) });
   }
 });
 
