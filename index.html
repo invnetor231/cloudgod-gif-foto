@@ -5541,9 +5541,9 @@ function prepareRadarRaster(sourceUrl){
     ctx.drawImage(img,0,0,canvas.width,canvas.height);
     processRadarPixels(canvas,profile);
     resolve(canvas.toDataURL("image/png"));
-   }catch(error){console.warn("Raster sem processamento de pixels (CORS/memória):",error);resolve(sourceUrl);}
+   }catch(error){console.warn("Raster sem processamento de pixels (CORS/memória):",error);radarRasterCache.delete(cacheKey);resolve(sourceUrl);}
   };
-  img.onerror=()=>resolve(sourceUrl);
+  img.onerror=()=>{radarRasterCache.delete(cacheKey);resolve(sourceUrl);};
   img.src=sourceUrl;
  });
  radarRasterCache.set(cacheKey,task);
@@ -6493,6 +6493,55 @@ function downloadBlob(blob,filename){
  document.body.appendChild(a);a.click();a.remove();
  setTimeout(()=>URL.revokeObjectURL(url),30000);
 }
+// Carrega um raster em <img>; só pede CORS quando a origem é remota.
+function loadRadarElement(src,timeoutMs=30000){
+ return new Promise((resolve,reject)=>{
+  const img=new Image();
+  const text=String(src||"");
+  if(!/^(data|blob):/i.test(text))img.crossOrigin="anonymous";
+  const timer=setTimeout(()=>reject(new Error("Raster não carregou (tempo esgotado)")),timeoutMs);
+  img.onload=()=>{clearTimeout(timer);resolve(img);};
+  img.onerror=()=>{clearTimeout(timer);reject(new Error("Raster não carregou"));};
+  img.src=text;
+ });
+}
+// Plano B da exportação: baixa os bytes com fetch (mostra o HTTP/erro real do proxy)
+// e converte em blob local, que nunca contamina o canvas. Tenta o proxy Render
+// e, se ele falhar, proxies públicos de CORS.
+async function loadRadarRasterFallback(originalUrl){
+ const enc=encodeURIComponent;
+ let absolute;
+ try{absolute=new URL(String(originalUrl||""),"https://api-redemet.decea.mil.br").href;}
+ catch(_){throw new Error("URL do raster inválida.");}
+ const routes=[
+  ["proxy Render",radarImageProxyUrl(absolute)],
+  ["proxy local","/api/radar-image?url="+enc(absolute)],
+  ["corsproxy.io","https://corsproxy.io/?url="+enc(absolute)],
+  ["allorigins","https://api.allorigins.win/raw?url="+enc(absolute)]
+ ];
+ const errors=[];
+ for(const [name,url] of routes){
+  if(!url)continue;
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),35000);
+  try{
+   const response=await fetch(url,{cache:"no-store",signal:controller.signal});
+   if(!response.ok){
+    let detail="";
+    try{detail=(await response.text()).replace(/\s+/g," ").slice(0,140);}catch(_){}
+    throw new Error("HTTP "+response.status+(detail?" – "+detail:""));
+   }
+   const blob=await response.blob();
+   if(!blob.size)throw new Error("resposta vazia");
+   const objectUrl=URL.createObjectURL(blob);
+   setTimeout(()=>URL.revokeObjectURL(objectUrl),120000);
+   return await loadRadarElement(objectUrl);
+  }catch(error){
+   errors.push(name+": "+(error&&error.name==="AbortError"?"tempo esgotado":(error&&error.message||error)));
+  }finally{clearTimeout(timer);}
+ }
+ throw new Error(errors.join(" | ")||"nenhuma rota respondeu");
+}
 async function renderMapCanvas(scale=3){
  if(typeof html2canvas!=="function")throw new Error("Biblioteca de captura não carregou. Verifique a conexão.");
  const node=document.getElementById("map");
@@ -6519,9 +6568,9 @@ async function renderMapCanvas(scale=3){
    try{
     const safeUrl=radarExportSafeUrl(radarImage.url);
     const src=await prepareRadarRaster(safeUrl);
-    const img=new Image();
-    if(!src.startsWith("data:"))img.crossOrigin="anonymous";
-    await new Promise((resolve,reject)=>{img.onload=resolve;img.onerror=()=>reject(new Error("Raster não carregou"));img.src=src;});
+    let img;
+    try{img=await loadRadarElement(src);}
+    catch(_first){img=await loadRadarRasterFallback(radarImage.url);}
     const bounds=radarDisplayBounds(radarImage.bounds);
     if(!Array.isArray(bounds)||!Array.isArray(bounds[0])||!Array.isArray(bounds[1]))continue;
     const nw=map.latLngToContainerPoint([bounds[1][0],bounds[0][1]]);
