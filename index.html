@@ -4403,7 +4403,10 @@ function cptecShowRange(station){
  const o={color:"#38bdf8",weight:2,interactive:false};
  cptecRangeRing=L.layerGroup([
   L.circle(station.center,Object.assign({radius:station.rangeKm*1000,dashArray:"6 6",fill:false},o)),
-  L.circleMarker(station.center,Object.assign({radius:4,fillOpacity:1},o))
+  station.kind!=="refl"
+   // Velocidade/largura: "buraco" preto no centro (marca visual, 5% do alcance).
+   ?L.circle(station.center,{radius:station.rangeKm*50,stroke:false,fillColor:"#000",fillOpacity:1,interactive:false})
+   :L.circleMarker(station.center,Object.assign({radius:4,fillOpacity:1},o))
  ]).addTo(map);
 }
 function cptecSelectProduct(product){
