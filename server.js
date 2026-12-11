@@ -1148,7 +1148,8 @@ app.get('/api/lightning', async (req, res) => {
 // CPTEC/INPE (rastreamento por correlação, método TREC), obtém um campo de
 // vento de movimento (u, v) e projeta esse vetor na linha de visada do radar:
 //   vr = (u·ΔE + v·ΔN) / r     (negativo = aproximando, positivo = afastando)
-// Rota: GET /api/cloudgod-velocity?station=macae&time=202612101230[&format=json]
+// Rota: GET /api/cloudgod-velocity?station=macae&time=202612101230[&moment=width][&format=json]
+// moment=width -> LARGURA ESPECTRAL CLOUDGOD (estimada), mesma base de rastreamento.
 // ============================================================================
 const zlibCg = require('zlib');
 
@@ -1445,6 +1446,7 @@ function cgTrec(A, B, gw, gh, R) {
   const nx = xs.length, ny = ys.length;
   const du = new Float32Array(nx * ny).fill(NaN);
   const dv = new Float32Array(nx * ny).fill(NaN);
+  const cc = new Float32Array(nx * ny).fill(NaN);
   const side = 2 * half + 1;
   const blockA = new Float32Array(side * side);
   const corr = new Float32Array((2 * R + 1) * (2 * R + 1));
@@ -1476,11 +1478,11 @@ function cgTrec(A, B, gw, gh, R) {
       const at = (dx, dy) => corr[(dy + R) * (2 * R + 1) + dx + R];
       const sx = bx + cgParabola(at(bx - 1, by), best, at(bx + 1, by));
       const sy = by + cgParabola(at(bx, by - 1), best, at(bx, by + 1));
-      du[j * nx + i] = sx; dv[j * nx + i] = sy;
+      du[j * nx + i] = sx; dv[j * nx + i] = sy; cc[j * nx + i] = best;
       valid++;
     }
   }
-  return { xs, ys, nx, ny, du, dv, valid };
+  return { xs, ys, nx, ny, du, dv, cc, valid };
 }
 
 // Deslocamento único do campo inteiro (quando há poucos blocos válidos).
@@ -1596,6 +1598,82 @@ function cgVelColor(vr) {
   return [255, 255, 255];
 }
 
+// Paleta da largura espectral (m/s): cinza/azul = fluxo uniforme, vermelho/rosa = muito desorganizado.
+const CG_SW_MAX = 15;
+const CG_SW_STOPS = [
+  [0, [95, 95, 110]], [2, [40, 90, 200]], [4, [0, 170, 205]], [6, [0, 190, 80]],
+  [8, [240, 220, 0]], [10, [255, 135, 0]], [12, [230, 25, 25]], [15, [255, 120, 220]]
+];
+function cgSwColor(w) {
+  const s = CG_SW_STOPS;
+  if (w <= s[0][0]) return s[0][1];
+  if (w >= s[s.length - 1][0]) return s[s.length - 1][1];
+  for (let i = 0; i < s.length - 1; i++) {
+    const [a, ca] = s[i], [b, cb] = s[i + 1];
+    if (w >= a && w <= b) {
+      const t = (w - a) / (b - a);
+      return [0, 1, 2].map((k) => Math.round(ca[k] + (cb[k] - ca[k]) * t));
+    }
+  }
+  return [255, 255, 255];
+}
+
+// LARGURA ESPECTRAL CLOUDGOD (estimada): espalhamento do movimento radial dos ecos.
+// Em cada bloco: desvio-padrão da componente radial dos vetores brutos vizinhos (3×3)
+// combinado com a perda de correlação do rastreamento (eco que se deforma/turbulento).
+function cgSpectralWidthGrid(grid, toMs, radialAt) {
+  const { nx, ny, du, dv, cc } = grid;
+  const out = new Float32Array(nx * ny).fill(NaN);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const k = j * nx + i;
+    const [re, rn] = radialAt(i, j);
+    const vals = [];
+    let corrSum = 0, corrN = 0;
+    for (let y = j - 1; y <= j + 1; y++) for (let x = i - 1; x <= i + 1; x++) {
+      if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
+      const q = y * nx + x;
+      if (!Number.isFinite(du[q])) continue;
+      const [e, n] = toMs(du[q], dv[q]);
+      vals.push(e * re + n * rn);
+      corrSum += cc[q]; corrN++;
+    }
+    if (vals.length < 3) continue;
+    const med = cgMedian(vals);
+    const spread = Math.sqrt(vals.reduce((a, v) => a + Math.min(25, Math.abs(v - med)) ** 2, 0) / vals.length);
+    const decor = 15 * Math.max(0, 1 - corrSum / corrN);
+    out[k] = Math.min(CG_SW_MAX, Math.hypot(spread, decor));
+  }
+  // preenche lacunas e suaviza
+  let w = out;
+  for (let pass = 0; pass < Math.max(nx, ny); pass++) {
+    let missing = 0;
+    const f = Float32Array.from(w);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+      const k = j * nx + i;
+      if (Number.isFinite(w[k])) continue;
+      const nb = [];
+      for (let y = j - 1; y <= j + 1; y++) for (let x = i - 1; x <= i + 1; x++) {
+        if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
+        if (Number.isFinite(w[y * nx + x])) nb.push(w[y * nx + x]);
+      }
+      if (nb.length) f[k] = cgMedian(nb); else missing++;
+    }
+    w = f;
+    if (!missing) break;
+  }
+  const sm = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    let a = 0, n = 0;
+    for (let y = j - 1; y <= j + 1; y++) for (let x = i - 1; x <= i + 1; x++) {
+      if (x < 0 || y < 0 || x >= nx || y >= ny) continue;
+      const v = w[y * nx + x];
+      if (Number.isFinite(v)) { a += v; n++; }
+    }
+    sm[j * nx + i] = n ? a / n : 0;
+  }
+  return sm;
+}
+
 function cgTimeToMs(t) {
   return Date.UTC(+t.slice(0, 4), +t.slice(4, 6) - 1, +t.slice(6, 8), +t.slice(8, 10), +t.slice(10, 12));
 }
@@ -1658,7 +1736,8 @@ async function cgEchoFrame(station, time, legend) {
   return echo;
 }
 
-async function cgComputeVelocity(stationKey, requestedTime) {
+async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity') {
+  const isWidth = moment === 'width';
   const station = CG_VEL_STATIONS[stationKey];
   const times = cgExtractTimes(await cgCptecJson(`/paths/radar/layers/${station.path}/times`));
   if (times.length < 2) throw Object.assign(new Error('O CPTEC não publicou quadros suficientes para calcular o movimento.'), { status: 404 });
@@ -1687,9 +1766,13 @@ async function cgComputeVelocity(stationKey, requestedTime) {
   const outScale = Math.max(1, Math.max(width, height) / CG_VEL_OUT_MAX);
   const outW = Math.max(1, Math.round(width / outScale)), outH = Math.max(1, Math.round(height / outScale));
   const meta = {
-    product: 'VELOCIDADE RADIAL CLOUDGOD (estimada por rastreamento de ecos, não é Doppler)',
+    product: isWidth
+      ? 'LARGURA ESPECTRAL CLOUDGOD (estimada pelo espalhamento do movimento dos ecos, não é Doppler)'
+      : 'VELOCIDADE RADIAL CLOUDGOD (estimada por rastreamento de ecos, não é Doppler)',
+    moment: isWidth ? 'width' : 'velocity',
     station: stationKey, label: station.label, time, pair: [earlier, later], dtSeconds: dtSec,
-    sign: 'negativo = aproximando do radar; positivo = afastando', scaleMs: [-CG_VEL_MAX_RANGE, CG_VEL_MAX_RANGE],
+    sign: isWidth ? 'valores altos = movimento desorganizado/turbulento ou cisalhamento' : 'negativo = aproximando do radar; positivo = afastando',
+    scaleMs: isWidth ? [0, CG_SW_MAX] : [-CG_VEL_MAX_RANGE, CG_VEL_MAX_RANGE],
     quality: 'sem-ecos', vectors: 0, meanU: 0, meanV: 0, field: []
   };
 
@@ -1704,7 +1787,7 @@ async function cgComputeVelocity(stationKey, requestedTime) {
   const R = Math.max(2, Math.min(20, Math.ceil(CG_VEL_MAX_SPEED * dtSec / 1000 / kmPerCell)));
   const grid = cgTrec(A.field, B.field, gw, gh, R);
 
-  let u, v, nx = grid.nx, ny = grid.ny, xs = grid.xs, ys = grid.ys;
+  let u, v, widthGrid = null, nx = grid.nx, ny = grid.ny, xs = grid.xs, ys = grid.ys;
   const toMs = (dxCells, dyCells) => [
     dxCells * (width / gw) * kmX * 1000 / dtSec,      // leste
     -dyCells * (height / gh) * kmY * 1000 / dtSec     // norte (y da imagem cresce para baixo)
@@ -1716,6 +1799,14 @@ async function cgComputeVelocity(stationKey, requestedTime) {
     for (let k = 0; k < nx * ny; k++) { const [e, n] = toMs(clean.u[k], clean.v[k]); u[k] = e; v[k] = n; }
     meta.quality = 'trec';
     meta.vectors = grid.valid;
+    if (isWidth) {
+      const radialAt = (i, j) => {
+        const sx = (xs[i] + 0.5) * (width / gw), sy = (ys[j] + 0.5) * (height / gh);
+        const e = (sx - width / 2) * kmX, n = -(sy - height / 2) * kmY, r = Math.hypot(e, n) || 1;
+        return [e / r, n / r];
+      };
+      widthGrid = cgSpectralWidthGrid(grid, toMs, radialAt);
+    }
   } else {
     const g = cgGlobalShift(A.field, B.field, gw, gh, R);
     if (g.corr < 0.35) throw Object.assign(new Error('Ecos fracos ou mudando rápido demais para rastrear com segurança neste horário.'), { status: 422 });
@@ -1724,6 +1815,7 @@ async function cgComputeVelocity(stationKey, requestedTime) {
     u = new Float32Array(4).fill(e); v = new Float32Array(4).fill(n);
     meta.quality = 'global';
     meta.vectors = 1;
+    if (isWidth) widthGrid = new Float32Array(4).fill(Math.min(CG_SW_MAX, 15 * Math.max(0, 1 - g.corr)));
   }
   meta.meanU = +(u.reduce((a, b) => a + b, 0) / u.length).toFixed(1);
   meta.meanV = +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1);
@@ -1736,7 +1828,8 @@ async function cgComputeVelocity(stationKey, requestedTime) {
     const eKm = (sx - width / 2) * kmX, nKm = -(sy - height / 2) * kmY;
     meta.field.push({
       lat: +(station.center[0] + nKm / latKm).toFixed(4), lon: +(station.center[1] + eKm / lonKm).toFixed(4),
-      u: +u[k].toFixed(1), v: +v[k].toFixed(1)
+      u: +u[k].toFixed(1), v: +v[k].toFixed(1),
+      ...(widthGrid ? { w: +widthGrid[k].toFixed(1) } : {})
     });
   }
 
@@ -1753,9 +1846,13 @@ async function cgComputeVelocity(stationKey, requestedTime) {
       const r = Math.hypot(eKm, nKm);
       if (r < 1) continue;
       const fx = (sx / (width / gw) - xs[0]) / stepX, fy = (sy / (height / gh) - ys[0]) / stepY;
-      const ue = cgBilinear(u, nx, ny, fx, fy), vn = cgBilinear(v, nx, ny, fx, fy);
-      const vr = (ue * eKm + vn * nKm) / r;
-      const [cr, cg, cb] = cgVelColor(vr);
+      let cr, cg, cb;
+      if (widthGrid) {
+        [cr, cg, cb] = cgSwColor(cgBilinear(widthGrid, nx, ny, fx, fy));
+      } else {
+        const ue = cgBilinear(u, nx, ny, fx, fy), vn = cgBilinear(v, nx, ny, fx, fy);
+        [cr, cg, cb] = cgVelColor((ue * eKm + vn * nKm) / r);
+      }
       const o = (oy * outW + ox) * 4;
       rgba[o] = cr; rgba[o + 1] = cg; rgba[o + 2] = cb; rgba[o + 3] = 235;
     }
@@ -1773,6 +1870,7 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
   const stationKey = String(req.query.station || '').toLowerCase();
   const time = typeof req.query.time === 'string' ? req.query.time.trim() : '';
   const asJson = req.query.format === 'json';
+  const moment = req.query.moment === 'width' ? 'width' : 'velocity';
   if (!CG_VEL_STATIONS[stationKey]) {
     return res.status(400).json({ error: 'Radar inválido.', stations: Object.keys(CG_VEL_STATIONS) });
   }
@@ -1784,7 +1882,7 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
     const headers = {
       'Cache-Control': 'public, max-age=300',
       'X-Content-Type-Options': 'nosniff',
-      'X-CloudGod-Product': 'radial-velocity-estimated',
+      'X-CloudGod-Product': moment === 'width' ? 'spectral-width-estimated' : 'radial-velocity-estimated',
       'X-CloudGod-Quality': result.meta.quality,
       'X-CloudGod-Pair': result.meta.pair.join(','),
       'X-CloudGod-Dt': String(result.meta.dtSeconds),
@@ -1797,23 +1895,23 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
     return res.status(200).send(result.png);
   };
 
-  const key = stationKey + '|' + (time || 'latest');
+  const key = stationKey + '|' + moment + '|' + (time || 'latest');
   const cached = time ? cgVelCache.get(key) : null;
   if (cached && cached.expiresAt > Date.now()) return send(cached.result);
 
   try {
     let job = cgVelInflight.get(key);
     if (!job) {
-      job = cgVelSlot(() => cgComputeVelocity(stationKey, time || null));
+      job = cgVelSlot(() => cgComputeVelocity(stationKey, time || null, moment));
       cgVelInflight.set(key, job);
       job.finally(() => cgVelInflight.delete(key)).catch(() => {});
     }
     const result = await job;
-    cgCachePut(cgVelCache, stationKey + '|' + result.meta.time, { result, expiresAt: Date.now() + CG_VEL_CACHE_MS }, CG_VEL_CACHE_MAX);
+    cgCachePut(cgVelCache, stationKey + '|' + moment + '|' + result.meta.time, { result, expiresAt: Date.now() + CG_VEL_CACHE_MS }, CG_VEL_CACHE_MAX);
     return send(result);
   } catch (error) {
     const status = error?.status || 502;
-    console.warn('[CLOUDGOD VELOCIDADE]', stationKey, time || 'latest', error?.message || error);
+    console.warn('[CLOUDGOD ' + (moment === 'width' ? 'LARGURA ESPECTRAL' : 'VELOCIDADE') + ']', stationKey, time || 'latest', error?.message || error);
     if (asJson) return res.status(status).json({ error: error?.message || 'Falha ao calcular a velocidade radial.' });
     return res.status(status).type('text/plain').send(error?.message || 'Falha ao calcular a velocidade radial.');
   }

@@ -1599,16 +1599,21 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </details>
 <details class="pg" data-group="velocidade">
-<summary><span class="pg-ico">⇄</span><span class="pg-name">VELOCIDADE RADIAL</span><span class="pg-count">11</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">⇄</span><span class="pg-name">DOPPLER · VELOCIDADE E LARGURA</span><span class="pg-count">21</span><i class="pg-chev"></i></summary>
 <div class="pg-body" id="vrGroupBody">
 <div class="cem-picker vr-picker">
+<label>PRODUTO</label>
+<div class="vr-seg vr-seg-moment" role="group" aria-label="Produto Doppler">
+<button type="button" class="vr-mom-btn vr-seg-btn on" data-mom="vel" aria-pressed="true">VELOCIDADE<small>radial · m/s</small></button>
+<button type="button" class="vr-mom-btn vr-seg-btn" data-mom="sw" aria-pressed="false">LARGURA<small>espectral · m/s</small></button>
+</div>
 <label>FONTE</label>
-<div class="vr-seg" role="group" aria-label="Fonte da velocidade radial">
-<button type="button" class="vr-seg-btn on" data-src="cptec_vel_" aria-pressed="true">DOPPLER<small>CPTEC/INPE · medida</small></button>
-<button type="button" class="vr-seg-btn" data-src="cg_vel_" aria-pressed="false">CLOUDGOD<small>estimada por ecos</small></button>
+<div class="vr-seg vr-seg-source" role="group" aria-label="Fonte do produto Doppler">
+<button type="button" class="vr-seg-btn on" data-src="cptec" aria-pressed="true">DOPPLER<small>CPTEC/INPE · medida</small></button>
+<button type="button" class="vr-seg-btn" data-src="cg" aria-pressed="false">CLOUDGOD<small>estimada por ecos</small></button>
 </div>
 <label for="vrRadarPicker">RADAR</label>
-<select id="vrRadarPicker" aria-label="Selecionar radar de velocidade radial">
+<select id="vrRadarPicker" aria-label="Selecionar radar Doppler">
 <option value="">Escolha um radar…</option>
 <optgroup label="Sudeste">
 <option value="macae">Macaé · RJ (INEA)</option>
@@ -1622,7 +1627,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <option value="gama">Gama · DF (DECEA)</option>
 </optgroup>
 </select>
-<small class="cem-hint" id="vrPickerHint">Escolha a fonte e o radar · 5 radares</small>
+<small class="cem-hint" id="vrPickerHint">Escolha produto, fonte e radar · 5 radares</small>
 </div>
 <div class="vr-hidden-products" hidden>
 <div class="product" data-product="cptec_vel_macae" onclick="selectProduct('cptec_vel_macae')">
@@ -1654,6 +1659,36 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 <div class="product" data-product="cg_vel_gama" onclick="selectProduct('cg_vel_gama')">
 <div><strong>CLOUDGOD · GAMA (DF)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_sw_macae" onclick="selectProduct('cptec_sw_macae')">
+<div><strong>LARGURA ESPECTRAL CPTEC · MACAÉ (RJ)</strong><small>Largura espectral Doppler · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_sw_picocouto" onclick="selectProduct('cptec_sw_picocouto')">
+<div><strong>LARGURA ESPECTRAL CPTEC · PICO DO COUTO (RJ)</strong><small>Largura espectral Doppler · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_sw_ararangua" onclick="selectProduct('cptec_sw_ararangua')">
+<div><strong>LARGURA ESPECTRAL CPTEC · ARARANGUÁ (SC)</strong><small>Largura espectral Doppler · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_sw_morroigreja" onclick="selectProduct('cptec_sw_morroigreja')">
+<div><strong>LARGURA ESPECTRAL CPTEC · MORRO DA IGREJA (SC)</strong><small>Largura espectral Doppler · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_sw_gama" onclick="selectProduct('cptec_sw_gama')">
+<div><strong>LARGURA ESPECTRAL CPTEC · GAMA (DF)</strong><small>Largura espectral Doppler · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_sw_macae" onclick="selectProduct('cg_sw_macae')">
+<div><strong>LARGURA CLOUDGOD · MACAÉ (RJ)</strong><small>Largura espectral estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_sw_picocouto" onclick="selectProduct('cg_sw_picocouto')">
+<div><strong>LARGURA CLOUDGOD · PICO DO COUTO (RJ)</strong><small>Largura espectral estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_sw_ararangua" onclick="selectProduct('cg_sw_ararangua')">
+<div><strong>LARGURA CLOUDGOD · ARARANGUÁ (SC)</strong><small>Largura espectral estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_sw_morroigreja" onclick="selectProduct('cg_sw_morroigreja')">
+<div><strong>LARGURA CLOUDGOD · MORRO DA IGREJA (SC)</strong><small>Largura espectral estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_sw_gama" onclick="selectProduct('cg_sw_gama')">
+<div><strong>LARGURA CLOUDGOD · GAMA (DF)</strong><small>Largura espectral estimada · CLOUDGOD</small></div><div class="dot"></div>
 </div>
 </div>
 <div class="vr-sub">ARQUIVO PPI · FTP CPTEC/INPE</div>
@@ -3858,6 +3893,8 @@ const CPTEC_RADAR_CONFIG = {
 // O id exato da camada de velocidade no Nowcasting/CPTEC é descoberto em tempo de execução.
 // Se você souber o id, preencha aqui (ex.: macae:"inea~macae~ppi~velocidade"):
 const CPTEC_VEL_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto:""};
+// LARGURA ESPECTRAL (DOPPLER): mesmo esquema; id da camada, se você souber (ex.: macae:"inea~macae~ppi~largura").
+const CPTEC_SW_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto:""};
 (function(){
  Object.keys(CPTEC_RADAR_CONFIG).forEach(function(k){
   const s=CPTEC_RADAR_CONFIG[k];
@@ -3866,6 +3903,8 @@ const CPTEC_VEL_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto
   const m=s.path.split("~");
   CPTEC_RADAR_CONFIG[k+"_vel"]=Object.assign({},s,{kind:"vrad",path:CPTEC_VEL_OVERRIDE[k]||null,org:m[0],slug:m[1],times:[]});
   CPTEC_RADAR_CONFIG[k+"_cgvel"]=Object.assign({},s,{kind:"cgvel",base:k,label:s.label+" · CLOUDGOD",times:[]});
+  CPTEC_RADAR_CONFIG[k+"_sw"]=Object.assign({},s,{kind:"sw",path:CPTEC_SW_OVERRIDE[k]||null,org:m[0],slug:m[1],times:[]});
+  CPTEC_RADAR_CONFIG[k+"_cgsw"]=Object.assign({},s,{kind:"cgsw",base:k,label:s.label+" · CLOUDGOD",times:[]});
  });
 })();
 const CPTEC_RADAR_LIVE_POLL_MS=60000;
@@ -3896,6 +3935,8 @@ async function cptecFetchJson(apiPath){
  throw lastError||new Error("Não foi possível consultar o Nowcasting/CPTEC.");
 }
 function cptecKindInfo(station){
+ if(station&&station.kind==="cgsw")return {short:"Largura espectral CLOUDGOD",sub:"LARGURA ESPECTRAL CLOUDGOD (ESTIMADA)",legend:"LEGENDA · LARGURA ESPECTRAL CLOUDGOD · m/s"};
+ if(station&&station.kind==="sw")return {short:"Largura espectral",sub:"LARGURA ESPECTRAL (DOPPLER)",legend:"LEGENDA DE LARGURA ESPECTRAL · m/s"};
  if(station&&station.kind==="cgvel")return {short:"Velocidade radial CLOUDGOD",sub:"VELOCIDADE RADIAL CLOUDGOD (ESTIMADA)",legend:"LEGENDA · VELOCIDADE RADIAL CLOUDGOD · m/s"};
  return station&&station.kind==="vrad"
   ?{short:"Velocidade radial",sub:"VELOCIDADE RADIAL (DOPPLER)",legend:"LEGENDA DE VELOCIDADE RADIAL · m/s"}
@@ -3907,7 +3948,8 @@ async function cptecProbeLayer(id){
 async function cptecResolveVelPath(station){
  if(station.path)return true;
  const prefix=station.org+"~"+station.slug+"~";
- const hint=/vel|vrad|radial|doppler|dopp/i;
+ const isSw=station.kind==="sw";
+ const hint=isSw?/largura|espectral|spectral|width|wrad|(^|~)sw($|~)/i:/vel|vrad|radial|doppler|dopp/i;
  try{ // 1) procura na listagem de camadas do próprio CPTEC
   const list=await cptecFetchJson("/paths/radar/layers");
   const ids=[];
@@ -3920,7 +3962,7 @@ async function cptecResolveVelPath(station){
   for(const id of ids){if(await cptecProbeLayer(id)){station.path=id;return true;}}
  }catch(e){}
  // 2) tentativas de nomes usuais
- const tails=["ppi~velocidade","ppi~velocity","ppi~vrad","velocidade~velocidade","vrad~vrad"];
+ const tails=isSw?["ppi~largura","ppi~larguraespectral","ppi~spectralwidth","ppi~width","ppi~sw","ppi~wrad","largura~largura","wrad~wrad"]:["ppi~velocidade","ppi~velocity","ppi~vrad","velocidade~velocidade","vrad~vrad"];
  for(const t of tails){const id=prefix+t;if(await cptecProbeLayer(id)){station.path=id;return true;}}
  return false;
 }
@@ -3956,10 +3998,12 @@ function cptecCloudgodVelUrl(station,time){
 }
 function cptecFrameUrl(station,time){
  if(station.kind==="cgvel")return cptecCloudgodVelUrl(station,time);
+ if(station.kind==="cgsw")return cptecCloudgodVelUrl(station,time)+"&moment=width";
  return cptecProxyUrl(cptecFramePath(station,time));
 }
 function cptecDirectFrameUrl(station,time){
  if(station.kind==="cgvel")return cptecCloudgodVelUrl(station,time);
+ if(station.kind==="cgsw")return cptecCloudgodVelUrl(station,time)+"&moment=width";
  return cptecDirectUrl(cptecFramePath(station,time));
 }
 function cptecExtractTimes(payload){
@@ -4123,6 +4167,16 @@ async function cptecLoadLegend(key,request){
  const station=CPTEC_RADAR_CONFIG[key];
  const target=document.getElementById("cptecRadarLegendContent");
  if(!station||!target)return;
+ if(station.kind==="cgsw"){
+  target.replaceChildren();
+  [["15+","#ff78dc","extremamente desorganizado"],["12","#e61919","muito turbulento / cisalhamento forte"],["10","#ff8700","turbulento"],["8","#f0dc00","moderado"],["6","#00be50","leve"],["4","#00aacd","fraco"],["2","#285ac8","fluxo uniforme"],["0","#5f5f6e","sem espalhamento"]].forEach(function(e){
+   const row=document.createElement("div");row.className="cptec-legend-row";
+   const sw=document.createElement("span");sw.className="cptec-legend-swatch";sw.style.background=e[1];
+   const lb=document.createElement("span");lb.textContent=e[0]+" m/s · "+e[2];
+   row.append(sw,lb);target.append(row);
+  });
+  return;
+ }
  if(station.kind==="cgvel"){
   target.replaceChildren();
   [["+40","#ff96c8","afastando forte"],["+20","#cd1414","afastando"],["+5","#7a3c3c","afastando fraco"],["0","#7d7d7d","perpendicular ao feixe"],["−5","#466e50","aproximando fraco"],["−20","#00aa28","aproximando"],["−40","#00ffa0","aproximando forte"]].forEach(function(e){
@@ -4213,19 +4267,22 @@ async function cptecLoadStation(key){
  cptecRemoveOverlay();
  if(label)label.textContent="Carregando…";
  cptecSetStatus("Consultando horários disponíveis no Nowcasting/CPTEC…");
- if(station.kind==="vrad"&&!station.path){
+ if((station.kind==="vrad"||station.kind==="sw")&&!station.path){
   let found=false;
   if(!station.velMissing){
-   cptecSetStatus("Procurando a camada de velocidade radial de "+station.label+" no Nowcasting/CPTEC…");
+   cptecSetStatus("Procurando a camada de "+(station.kind==="sw"?"largura espectral":"velocidade radial")+" de "+station.label+" no Nowcasting/CPTEC…");
    found=await cptecResolveVelPath(station);
    if(request!==cptecRadarRequest)return;
    if(!found)station.velMissing=true;
   }
-  if(!found&&CPTEC_RADAR_CONFIG[key.replace(/_vel$/,"")+"_cgvel"]){
-   // O CPTEC não publica o Doppler deste radar: mostra a CLOUDGOD, avisando que é estimada.
-   const base=key.replace(/_vel$/,"");
-   (window.selectProduct||selectProduct)("cg_vel_"+base);
-   cptecShowFallbackNote("O CPTEC não publica a velocidade Doppler de "+station.label+". Mostrando a velocidade radial CLOUDGOD deste radar, que é estimada pelo movimento dos ecos (não é Doppler medido).");
+  const isSw=station.kind==="sw";
+  const base=key.replace(isSw?/_sw$/:/_vel$/,"");
+  if(!found&&CPTEC_RADAR_CONFIG[base+(isSw?"_cgsw":"_cgvel")]){
+   // O CPTEC não publica este momento Doppler: mostra a versão CLOUDGOD, avisando que é estimada.
+   (window.selectProduct||selectProduct)((isSw?"cg_sw_":"cg_vel_")+base);
+   cptecShowFallbackNote(isSw
+    ?"O CPTEC não publica a largura espectral Doppler de "+station.label+". Mostrando a largura espectral CLOUDGOD deste radar, estimada pelo espalhamento do movimento dos ecos (não é Doppler medido)."
+    :"O CPTEC não publica a velocidade Doppler de "+station.label+". Mostrando a velocidade radial CLOUDGOD deste radar, que é estimada pelo movimento dos ecos (não é Doppler medido).");
    return;
   }
   if(!found){
@@ -4289,7 +4346,17 @@ function cptecSelectProduct(product){
   cg_vel_ararangua:"ararangua_cgvel",
   cg_vel_gama:"gama_cgvel",
   cg_vel_morroigreja:"morroigreja_cgvel",
-  cg_vel_picocouto:"picocouto_cgvel"
+  cg_vel_picocouto:"picocouto_cgvel",
+  cptec_sw_macae:"macae_sw",
+  cg_sw_macae:"macae_cgsw",
+  cptec_sw_picocouto:"picocouto_sw",
+  cg_sw_picocouto:"picocouto_cgsw",
+  cptec_sw_ararangua:"ararangua_sw",
+  cg_sw_ararangua:"ararangua_cgsw",
+  cptec_sw_morroigreja:"morroigreja_sw",
+  cg_sw_morroigreja:"morroigreja_cgsw",
+  cptec_sw_gama:"gama_sw",
+  cg_sw_gama:"gama_cgsw"
  };
  const key=stationKeys[product];
  if(!key||!CPTEC_RADAR_CONFIG[key])return;
@@ -4307,6 +4374,14 @@ function cptecSelectProduct(product){
  const setTxt=(id,t)=>{const el=document.getElementById(id);if(el)el.textContent=t;};
  setTxt("cptecRadarCardTitle",vrad?"VELOCIDADE RADIAL DOPPLER · CPTEC/INPE":"CAMADA RADAR · CPTEC/INPE");
  setTxt("cptecRadarCardDesc",vrad?"Velocidade radial Doppler sobre o mapa ativo, na resolução original entregue pelo CPTEC. Mostra só o movimento ao longo da linha de visada do radar; nenhum pixel é fabricado ou estimado.":"Reflectividade CAPPI 3 km sobre o mapa ativo. A imagem é exibida na resolução original entregue pelo CPTEC; o TURBO acelera a renderização, sem fabricar pixels meteorológicos. A camada acompanha o mapa-base OpenStreetMap ou Esri.");
+ if(station.kind==="sw"){
+  setTxt("cptecRadarCardTitle","LARGURA ESPECTRAL DOPPLER · CPTEC/INPE");
+  setTxt("cptecRadarCardDesc","Largura espectral Doppler publicada pelo CPTEC: mede o quanto as velocidades variam dentro de cada volume do feixe. Valores altos indicam turbulência, cisalhamento do vento ou rotação; valores baixos, fluxo uniforme.");
+ }
+ if(station.kind==="cgsw"){
+  setTxt("cptecRadarCardTitle","LARGURA ESPECTRAL CLOUDGOD · ESTIMADA");
+  setTxt("cptecRadarCardDesc","Produto próprio do CLOUDGOD: o servidor rastreia os ecos entre dois quadros seguidos do CAPPI 3 km do CPTEC/INPE e mede o quanto o movimento radial varia entre blocos vizinhos, somado à deformação do eco entre os quadros. Valores altos = movimento desorganizado ou cisalhamento entre células. É uma estimativa em escala de quilômetros, não a largura espectral Doppler medida dentro do feixe.");
+ }
  if(station.kind==="cgvel"){
   setTxt("cptecRadarCardTitle","VELOCIDADE RADIAL CLOUDGOD · ESTIMADA");
   setTxt("cptecRadarCardDesc","Produto próprio do CLOUDGOD: o servidor mede o deslocamento dos ecos entre dois quadros seguidos do CAPPI 3 km do CPTEC/INPE e projeta esse movimento na linha de visada do radar. Verde = aproximando do radar; vermelho = afastando. É uma estimativa do movimento das células, não a velocidade Doppler medida, e não detecta rotação dentro da tempestade.");
@@ -4957,7 +5032,7 @@ function selectProduct(product){
  if(product!=="temperature_gfs")deactivateGFSTemperature();
  const capePanel=document.getElementById("capeGfsPanel");if(capePanel)capePanel.style.display=product==="cape_gfs"?"block":"none";
  if(product!=="cape_gfs")deactivateCapeGFS();
- if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto","cg_vel_macae","cg_vel_ararangua","cg_vel_gama","cg_vel_morroigreja","cg_vel_picocouto"].includes(product)){
+ if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto","cg_vel_macae","cg_vel_ararangua","cg_vel_gama","cg_vel_morroigreja","cg_vel_picocouto","cptec_sw_macae","cg_sw_macae","cptec_sw_picocouto","cg_sw_picocouto","cptec_sw_ararangua","cg_sw_ararangua","cptec_sw_morroigreja","cg_sw_morroigreja","cptec_sw_gama","cg_sw_gama"].includes(product)){
   cptecSelectProduct(product);
   return;
  }
@@ -10311,36 +10386,49 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  const picker=document.getElementById("vrRadarPicker");
  const hint=document.getElementById("vrPickerHint");
  const card=document.getElementById("cptecRadarProduct");
- const ftpCard=document.getElementById("vrFtp");
  const pickerBox=body&&body.querySelector(".vr-picker");
  const cptecBody=document.querySelector('details.pg[data-group="cptec"] .pg-body');
  if(!body||!picker||!card||!cptecBody)return;
- const btns=[...body.querySelectorAll(".vr-seg-btn")];
+ const momBtns=[...body.querySelectorAll(".vr-mom-btn")];
+ const srcBtns=[...body.querySelectorAll(".vr-seg-source .vr-seg-btn")];
  const NAMES={macae:"Macaé · RJ",picocouto:"Pico do Couto · RJ",ararangua:"Araranguá · SC",morroigreja:"Morro da Igreja · SC",gama:"Gama · DF"};
- let source="cptec_vel_";
+ const PREFIX={vel:{cptec:"cptec_vel_",cg:"cg_vel_"},sw:{cptec:"cptec_sw_",cg:"cg_sw_"}};
+ const LABEL={vel:"Velocidade radial",sw:"Largura espectral"};
+ let moment="vel",source="cptec";
+ function cfgMissing(radar){
+  if(typeof CPTEC_RADAR_CONFIG==="undefined"||!radar)return false;
+  const c=CPTEC_RADAR_CONFIG[radar+(moment==="sw"?"_sw":"_vel")];
+  return !!(c&&c.velMissing);
+ }
  function paint(){
-  btns.forEach(b=>{const on=b.dataset.src===source;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");});
+  momBtns.forEach(b=>{const on=b.dataset.mom===moment;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");});
+  srcBtns.forEach(b=>{const on=b.dataset.src===source;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");});
+  const dop=srcBtns.find(b=>b.dataset.src==="cptec");
+  if(dop){
+   const missing=cfgMissing(picker.value);
+   const sm=dop.querySelector("small");if(sm)sm.textContent=missing?"indisponível neste radar":"CPTEC/INPE · medida";
+   dop.classList.toggle("vr-off",missing);
+  }
  }
  function go(){
-  if(picker.value&&typeof window.selectProduct==="function")window.selectProduct(source+picker.value);
+  if(picker.value&&typeof window.selectProduct==="function")window.selectProduct(PREFIX[moment][source]+picker.value);
  }
- btns.forEach(b=>b.addEventListener("click",()=>{source=b.dataset.src;paint();go();}));
- picker.addEventListener("change",go);
+ momBtns.forEach(b=>b.addEventListener("click",()=>{moment=b.dataset.mom;paint();go();}));
+ srcBtns.forEach(b=>b.addEventListener("click",()=>{source=b.dataset.src;paint();go();}));
+ picker.addEventListener("change",()=>{paint();go();});
  function sync(product){
   const p=String(product||"");
-  const m=p.match(/^(cptec_vel_|cg_vel_)([a-z]+)$/);
+  const m=p.match(/^(cptec|cg)_(vel|sw)_([a-z]+)$/);
   if(m){
-   source=m[1];paint();
-   const dop=btns.find(b=>b.dataset.src==="cptec_vel_");
-   const vel=(typeof CPTEC_RADAR_CONFIG!=="undefined")&&CPTEC_RADAR_CONFIG[m[2]+"_vel"];
-   if(dop){const sm=dop.querySelector("small");if(sm)sm.textContent=vel&&vel.velMissing?"indisponível neste radar":"CPTEC/INPE · medida";dop.classList.toggle("vr-off",!!(vel&&vel.velMissing));}
-   picker.value=m[2];picker.classList.add("is-active");
-   if(hint){hint.textContent="● "+(m[1]==="cg_vel_"?"CLOUDGOD (estimada)":"Doppler CPTEC/INPE")+" · "+(NAMES[m[2]]||m[2]);hint.classList.add("on");}
+   source=m[1];moment=m[2];
+   picker.value=m[3];picker.classList.add("is-active");
+   paint();
+   if(hint){hint.textContent="● "+LABEL[moment]+" · "+(source==="cg"?"CLOUDGOD (estimada)":"Doppler CPTEC/INPE")+" · "+(NAMES[m[3]]||m[3]);hint.classList.add("on");}
    if(card.parentNode!==body||card.previousElementSibling!==pickerBox)pickerBox.after(card);
    return;
   }
-  picker.value="";picker.classList.remove("is-active");
-  if(hint){hint.textContent="Escolha a fonte e o radar · 5 radares";hint.classList.remove("on");}
+  picker.value="";picker.classList.remove("is-active");paint();
+  if(hint){hint.textContent="Escolha produto, fonte e radar · 5 radares";hint.classList.remove("on");}
   if(card.parentNode!==cptecBody)cptecBody.append(card);
  }
  const previous=window.selectProduct;
