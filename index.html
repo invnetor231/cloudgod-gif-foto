@@ -3966,6 +3966,17 @@ async function cptecResolveVelPath(station){
  for(const t of tails){const id=prefix+t;if(await cptecProbeLayer(id)){station.path=id;return true;}}
  return false;
 }
+function cptecFmtUtc(t){return t?t.slice(6,8)+"/"+t.slice(4,6)+"/"+t.slice(0,4)+" "+t.slice(8,10)+":"+t.slice(10,12)+" UTC":"—";}
+function cptecDopplerReason(station,isSw){
+ if(isSw)return "O CPTEC não publica largura espectral Doppler de "+station.label+".";
+ if(station.ppivrError)return "Não consegui consultar o FTP do CPTEC ("+station.ppivrError+").";
+ const av=station.ppivrAvailable||[];
+ let txt="O CPTEC não publica velocidade Doppler de "+station.label+": não há camada no Nowcasting e a pasta pública ppivr não tem esse radar.";
+ if(av.length){
+  txt+=" Ela só tem "+av.map(a=>a.radarId+" ("+cptecFmtUtc(a.first).slice(0,10)+(a.first.slice(0,8)!==a.last.slice(0,8)?" a "+cptecFmtUtc(a.last).slice(0,10):"")+(a.distanceKm!=null?", a "+a.distanceKm+" km daqui":"")+")").join(", ")+".";
+ }
+ return txt;
+}
 function cptecApplyPpivr(station,j){
  station.ppivr={base:(station.ppivr&&station.ppivr.base)||j.station,radarId:j.radarId,bounds:j.bounds,ageMinutes:j.ageMinutes,urls:{}};
  (j.frames||[]).forEach(f=>{station.ppivr.urls[f.time]=f.url;});
@@ -3977,6 +3988,12 @@ async function cptecFetchPpivr(base){
  return {ok:r.ok,status:r.status,data:j};
 }
 async function cptecStationTimes(station){
+ if((station.kind==="cgvel"||station.kind==="cgsw")&&station.base){
+  const r=await fetch("/api/cloudgod-times?station="+encodeURIComponent(station.base),{cache:"no-store"});
+  let j={};try{j=await r.json();}catch(_){}
+  if(!r.ok)throw new Error(j.error||("HTTP "+r.status));
+  return j.times||[];
+ }
  if(station.ppivr){
   const res=await cptecFetchPpivr(station.ppivr.base);
   if(!res.ok)throw new Error(res.data.error||("HTTP "+res.status));
@@ -4065,6 +4082,7 @@ function cptecSetStatus(message){
 }
 cptecSetStatus("Aguardando seleção e carregamento do radar.");
 function cptecRadarBounds(station){
+ if(station.bbox)return [[station.bbox[1],station.bbox[0]],[station.bbox[3],station.bbox[2]]];
  if(station.ppivr&&station.ppivr.bounds)return station.ppivr.bounds;
  const lat=station.center[0], lon=station.center[1], dLat=station.rangeKm/111.32;
  const dLon=station.rangeKm/(111.32*Math.cos(lat*Math.PI/180));
@@ -4204,7 +4222,7 @@ async function cptecLoadLegend(key,request){
  }
  if(station.kind==="cgvel"){
   target.replaceChildren();
-  [["+40","#ff96c8","afastando forte"],["+20","#cd1414","afastando"],["+5","#7a3c3c","afastando fraco"],["0","#7d7d7d","perpendicular ao feixe"],["−5","#466e50","aproximando fraco"],["−20","#00aa28","aproximando"],["−40","#00ffa0","aproximando forte"]].forEach(function(e){
+  [["+40","#ffff3c","afastando muito forte"],["+32","#ff9696","afastando forte"],["+16","#dc0000","afastando"],["+8","#a00000","afastando moderado"],["+2","#641919","afastando fraco"],["0","#767676","perpendicular ao feixe"],["−2","#145f1e","aproximando fraco"],["−8","#009600","aproximando moderado"],["−16","#00d700","aproximando"],["−32","#00aaff","aproximando forte"],["−40","#1e3cff","aproximando muito forte"]].forEach(function(e){
    const row=document.createElement("div");row.className="cptec-legend-row";
    const sw=document.createElement("span");sw.className="cptec-legend-swatch";sw.style.background=e[1];
    const lb=document.createElement("span");lb.textContent=e[0]+" m/s · "+e[2];
@@ -4297,35 +4315,41 @@ async function cptecLoadStation(key){
   const what=isSw?"largura espectral":"velocidade radial";
   let found=false;
   // 1) camada do Nowcasting/CPTEC
-  if(!station.nowcastMissing){
+  const RECHECK=10*60*1000;
+  if(!station.nowcastMissing||Date.now()-station.nowcastMissing>RECHECK){
    cptecSetStatus("Procurando a camada de "+what+" de "+station.label+" no Nowcasting/CPTEC…");
    found=await cptecResolveVelPath(station);
    if(request!==cptecRadarRequest)return;
-   if(!found)station.nowcastMissing=true;
+   station.nowcastMissing=found?0:Date.now();
   }
   // 2) PPI de velocidade Doppler do FTP do CPTEC (pasta nowcasting/radar/ppivr)
-  if(!found&&!isSw&&!station.ppivrMissing){
+  if(!found&&!isSw&&(!station.ppivrMissing||Date.now()-station.ppivrMissing>RECHECK)){
    cptecSetStatus("Procurando o PPI de velocidade Doppler de "+station.label+" no FTP do CPTEC…");
    try{
     const res=await cptecFetchPpivr(base);
     if(request!==cptecRadarRequest)return;
     if(res.ok&&res.data.frames&&res.data.frames.length){
-     station.ppivr={base:base};cptecApplyPpivr(station,res.data);found=true;
+     station.ppivr={base:base};cptecApplyPpivr(station,res.data);found=true;station.ppivrMissing=0;station.ppivrError="";
      const desc=document.getElementById("cptecRadarCardDesc");
      if(desc)desc.textContent="Velocidade radial Doppler MEDIDA pelo radar, do PPI publicado no FTP do CPTEC/INPE (radar "+res.data.radarId+"). Imagem original, sem nenhum pixel estimado.";
      map.fitBounds(station.ppivr.bounds,{padding:[18,18],maxZoom:7});
-    }else if(res.status===404){station.ppivrMissing=true;}
-    else{station.ppivrError=(res.data&&res.data.error)||("HTTP "+res.status);}
+    }else if(res.status===404&&res.data&&res.data.notFound){
+     station.ppivrMissing=Date.now();station.ppivrError="";
+     station.ppivrAvailable=res.data.available||[];
+    }else if(res.status===404){
+     station.ppivrError="o servidor ainda não tem a rota /api/cptec-ppivr — publique o server.js novo";
+    }else{station.ppivrError=(res.data&&res.data.error)||("HTTP "+res.status);}
    }catch(e){station.ppivrError=e.message;}
   }
-  station.velMissing=!found&&(isSw||station.ppivrMissing)?true:false;
+  station.velMissing=!found&&(isSw||!!station.ppivrMissing)?Date.now():0;
+  station.dopplerReason=found?"":cptecDopplerReason(station,isSw);
   if(!found&&CPTEC_RADAR_CONFIG[base+(isSw?"_cgsw":"_cgvel")]){
    // Nenhuma fonte Doppler do CPTEC para este radar: mostra a CLOUDGOD, avisando que é estimada.
    (window.selectProduct||selectProduct)((isSw?"cg_sw_":"cg_vel_")+base);
    cptecShowFallbackNote(isSw
     ?"O CPTEC não publica a largura espectral Doppler de "+station.label+". Mostrando a largura espectral CLOUDGOD deste radar, estimada pelo espalhamento do movimento dos ecos (não é Doppler medido)."
     :(station.ppivrMissing
-      ?"O CPTEC não publica a velocidade Doppler de "+station.label+" (nem no Nowcasting nem no FTP ppivr). Mostrando a velocidade radial CLOUDGOD deste radar, que é estimada pelo movimento dos ecos (não é Doppler medido)."
+      ?station.dopplerReason+" Mostrando a velocidade radial CLOUDGOD deste radar, que é estimada pelo movimento dos ecos (não é Doppler medido)."
       :"Não consegui acessar o FTP do CPTEC agora ("+(station.ppivrError||"falha de rede")+"). Mostrando a velocidade radial CLOUDGOD, que é estimada (não é Doppler medido). Toque em DOPPLER de novo para tentar outra vez."));
    return;
   }
@@ -4397,7 +4421,8 @@ function cptecSelectProduct(product){
   cptec_sw_gama:"gama_sw",
   cg_sw_gama:"gama_cgsw"
  };
- const key=stationKeys[product];
+ let key=stationKeys[product];
+ if(!key){const dm=/^cg_(vel|sw)_([a-z0-9_]+)$/.exec(product);if(dm)key=dm[2]+(dm[1]==="vel"?"_cgvel":"_cgsw");}
  if(!key||!CPTEC_RADAR_CONFIG[key])return;
  const panel=document.getElementById("cptecRadarProduct");
  if(panel)panel.hidden=false;
@@ -4423,7 +4448,7 @@ function cptecSelectProduct(product){
  }
  if(station.kind==="cgvel"){
   setTxt("cptecRadarCardTitle","VELOCIDADE RADIAL CLOUDGOD · ESTIMADA");
-  setTxt("cptecRadarCardDesc","Produto próprio do CLOUDGOD: o servidor mede o deslocamento dos ecos entre dois quadros seguidos do CAPPI 3 km do CPTEC/INPE e projeta esse movimento na linha de visada do radar. Verde = aproximando do radar; vermelho = afastando. É uma estimativa do movimento das células, não a velocidade Doppler medida, e não detecta rotação dentro da tempestade.");
+  setTxt("cptecRadarCardDesc","Produto próprio do CLOUDGOD: o servidor mede o deslocamento dos ecos entre dois quadros seguidos do CAPPI 3 km (CPTEC/INPE ou CEMADEN via INPE/BDC), primeiro numa grade grossa e depois numa grade fina guiada, e projeta esse movimento na linha de visada do radar em cada pixel. Verde = aproximando do radar; vermelho = afastando. É uma estimativa do movimento das células, não a velocidade Doppler medida: mostra rotação só quando ela é grande (dezenas de km); a rotação de um tornado (poucos km) não aparece.");
  }
  setTxt("cptecRadarLegendTitle",cptecKindInfo(station).legend);
  setTxt("cptecRadarStationLabel",station.label);
@@ -5071,7 +5096,7 @@ function selectProduct(product){
  if(product!=="temperature_gfs")deactivateGFSTemperature();
  const capePanel=document.getElementById("capeGfsPanel");if(capePanel)capePanel.style.display=product==="cape_gfs"?"block":"none";
  if(product!=="cape_gfs")deactivateCapeGFS();
- if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto","cg_vel_macae","cg_vel_ararangua","cg_vel_gama","cg_vel_morroigreja","cg_vel_picocouto","cptec_sw_macae","cg_sw_macae","cptec_sw_picocouto","cg_sw_picocouto","cptec_sw_ararangua","cg_sw_ararangua","cptec_sw_morroigreja","cg_sw_morroigreja","cptec_sw_gama","cg_sw_gama"].includes(product)){
+ if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto","cg_vel_macae","cg_vel_ararangua","cg_vel_gama","cg_vel_morroigreja","cg_vel_picocouto","cptec_sw_macae","cg_sw_macae","cptec_sw_picocouto","cg_sw_picocouto","cptec_sw_ararangua","cg_sw_ararangua","cptec_sw_morroigreja","cg_sw_morroigreja","cptec_sw_gama","cg_sw_gama"].includes(product)||/^cg_(vel|sw)_stac_[a-z0-9]+$/.test(product)){
   cptecSelectProduct(product);
   return;
  }
@@ -10437,7 +10462,8 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  function cfgMissing(radar){
   if(typeof CPTEC_RADAR_CONFIG==="undefined"||!radar)return false;
   const c=CPTEC_RADAR_CONFIG[radar+(moment==="sw"?"_sw":"_vel")];
-  return !!(c&&c.velMissing);
+  if(!c)return true;
+  return !!(c&&c.velMissing&&Date.now()-c.velMissing<10*60*1000);
  }
  function paint(){
   momBtns.forEach(b=>{const on=b.dataset.mom===moment;b.classList.toggle("on",on);b.setAttribute("aria-pressed",on?"true":"false");});
@@ -10445,19 +10471,31 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const dop=srcBtns.find(b=>b.dataset.src==="cptec");
   if(dop){
    const missing=cfgMissing(picker.value);
-   const sm=dop.querySelector("small");if(sm)sm.textContent=missing?"indisponível neste radar":"CPTEC/INPE · medida";
+   const sm=dop.querySelector("small");if(sm)sm.textContent=missing?(moment==="sw"?"sem largura no CPTEC":"sem dados do CPTEC"):"CPTEC/INPE · medida";
    dop.classList.toggle("vr-off",missing);
+   dop.title=missing?"O CPTEC não publica este produto Doppler para o radar escolhido. Toque para ver o motivo.":"";
   }
  }
+ function hasDoppler(radar){return typeof CPTEC_RADAR_CONFIG!=="undefined"&&!!CPTEC_RADAR_CONFIG[radar+(moment==="sw"?"_sw":"_vel")];}
  function go(){
-  if(picker.value&&typeof window.selectProduct==="function")window.selectProduct(PREFIX[moment][source]+picker.value);
+  if(!picker.value||typeof window.selectProduct!=="function")return;
+  if(source==="cptec"&&!hasDoppler(picker.value)){source="cg";paint();}
+  window.selectProduct(PREFIX[moment][source]+picker.value);
  }
  momBtns.forEach(b=>b.addEventListener("click",()=>{moment=b.dataset.mom;paint();go();}));
- srcBtns.forEach(b=>b.addEventListener("click",()=>{source=b.dataset.src;paint();go();}));
+ srcBtns.forEach(b=>b.addEventListener("click",()=>{
+  if(b.dataset.src==="cptec"&&cfgMissing(picker.value)){
+   const c=CPTEC_RADAR_CONFIG[picker.value+(moment==="sw"?"_sw":"_vel")];
+   if(typeof cptecShowFallbackNote==="function")cptecShowFallbackNote(c?(c.dopplerReason||"O CPTEC não publica este produto Doppler para este radar."):"Este radar só tem a versão CLOUDGOD: nenhuma fonte pública publica Doppler dele.");
+   if(hint){hint.textContent="DOPPLER sem dados públicos neste radar · nova verificação automática em até 10 min";hint.classList.add("on");}
+   return;
+  }
+  source=b.dataset.src;paint();go();
+ }));
  picker.addEventListener("change",()=>{paint();go();});
  function sync(product){
   const p=String(product||"");
-  const m=p.match(/^(cptec|cg)_(vel|sw)_([a-z]+)$/);
+  const m=p.match(/^(cptec|cg)_(vel|sw)_([a-z0-9_]+)$/);
   if(m){
    source=m[1];moment=m[2];
    picker.value=m[3];picker.classList.add("is-active");
@@ -10467,7 +10505,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    return;
   }
   picker.value="";picker.classList.remove("is-active");paint();
-  if(hint){hint.textContent="Escolha produto, fonte e radar · 5 radares";hint.classList.remove("on");}
+  if(hint){hint.textContent="Escolha produto, fonte e radar · "+picker.querySelectorAll("option[value]:not([value=''])").length+" radares";hint.classList.remove("on");}
   if(card.parentNode!==cptecBody)cptecBody.append(card);
  }
  const previous=window.selectProduct;
@@ -10478,6 +10516,41 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    return result;
   };
  }
+
+ // Radares extras da CLOUDGOD (CEMADEN via INPE/BDC), descobertos pelo servidor.
+ const hiddenBox=body.querySelector(".vr-hidden-products");
+ async function loadExtraRadars(){
+  if(typeof CPTEC_RADAR_CONFIG==="undefined")return;
+  let data;
+  try{const r=await fetch("/api/cloudgod-radars",{cache:"no-store"});if(!r.ok)return;data=await r.json();}catch(_){return;}
+  const extra=(data.radars||[]).filter(x=>x.source==="stac"&&/^stac_[a-z0-9]+$/.test(x.key));
+  if(!extra.length)return;
+  let group=picker.querySelector('optgroup[data-cg="stac"]');
+  if(!group){group=document.createElement("optgroup");group.label="CEMADEN · só CLOUDGOD";group.dataset.cg="stac";picker.append(group);}
+  extra.sort((a,b)=>a.label.localeCompare(b.label,"pt-BR")).forEach(x=>{
+   if(CPTEC_RADAR_CONFIG[x.key+"_cgvel"])return;
+   const halfKm=x.bbox?Math.max((x.bbox[3]-x.bbox[1])*111.32,(x.bbox[2]-x.bbox[0])*111.32*Math.cos(x.center[0]*Math.PI/180))/2:250;
+   const baseCfg={label:x.label,center:x.center,bbox:x.bbox,rangeKm:Math.round(halfKm),base:x.key,times:[]};
+   CPTEC_RADAR_CONFIG[x.key+"_cgvel"]=Object.assign({},baseCfg,{kind:"cgvel",label:x.label+" · CLOUDGOD"});
+   CPTEC_RADAR_CONFIG[x.key+"_cgsw"]=Object.assign({},baseCfg,{kind:"cgsw",label:x.label+" · CLOUDGOD"});
+   NAMES[x.key]=x.label.replace(/^CEMADEN · /,"");
+   const opt=document.createElement("option");opt.value=x.key;opt.textContent=NAMES[x.key]+" (CEMADEN)";group.append(opt);
+   if(hiddenBox){
+    ["vel","sw"].forEach(mo=>{
+     const d=document.createElement("div");d.className="product";d.dataset.product="cg_"+mo+"_"+x.key;
+     d.setAttribute("onclick","selectProduct('cg_"+mo+"_"+x.key+"')");
+     const inner=document.createElement("div"),st=document.createElement("strong"),sm=document.createElement("small");
+     st.textContent=(mo==="vel"?"CLOUDGOD · ":"LARGURA CLOUDGOD · ")+NAMES[x.key].toUpperCase();
+     sm.textContent=(mo==="vel"?"Velocidade radial estimada":"Largura espectral estimada")+" · CEMADEN";
+     inner.append(st,sm);const dot=document.createElement("div");dot.className="dot";d.append(inner,dot);hiddenBox.append(d);
+    });
+   }
+  });
+  const count=picker.querySelectorAll("option[value]:not([value=''])").length;
+  const cnt=document.querySelector('details.pg[data-group="velocidade"] .pg-count');if(cnt)cnt.textContent=String(count);
+  if(hint&&!hint.classList.contains("on"))hint.textContent="Escolha produto, fonte e radar · "+count+" radares";
+ }
+ loadExtraRadars();
 })();
 </script>
 <div id="cgSplit" role="dialog" aria-modal="true" aria-label="Dividir tela">

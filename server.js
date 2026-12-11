@@ -6,6 +6,7 @@ const os = require('os');
 const fs = require('fs/promises');
 const dns = require('node:dns');
 const https = require('node:https');
+const httpPpivr = require('node:http');
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -1162,7 +1163,8 @@ const CG_VEL_STATIONS = {
 };
 
 const CG_VEL_WORK_SIZE = 200;      // grade de trabalho (lado maior, px)
-const CG_VEL_OUT_MAX = 900;        // lado maior do PNG final
+const CG_VEL_OUT_MAX = 1600;       // lado maior do PNG final (resolução cheia)
+const CG_VEL_FINE_SIZE = 400;      // grade fina do rastreamento guiado
 const CG_VEL_BLOCK_HALF = 7;       // bloco TREC 15×15
 const CG_VEL_BLOCK_STEP = 10;      // espaçamento entre blocos
 const CG_VEL_MAX_SPEED = 55;       // m/s, limite físico da busca
@@ -1580,9 +1582,11 @@ function cgBilinear(arr, nx, ny, fx, fy) {
 
 // Paleta de velocidade radial: verde = aproximando, vermelho = afastando.
 const CG_VEL_STOPS = [
-  [-40, [0, 255, 160]], [-30, [0, 220, 80]], [-20, [0, 170, 40]], [-10, [0, 110, 30]], [-3, [70, 110, 80]],
-  [0, [125, 125, 125]],
-  [3, [120, 70, 70]], [10, [140, 15, 15]], [20, [205, 20, 20]], [30, [255, 70, 70]], [40, [255, 150, 200]]
+  // aproximando (negativo): verde-escuro -> verde -> verde vivo -> ciano -> azul
+  [-40, [30, 60, 255]], [-32, [0, 170, 255]], [-25, [0, 255, 120]], [-16, [0, 215, 0]], [-8, [0, 150, 0]], [-2, [20, 95, 30]],
+  [0, [118, 118, 118]],
+  // afastando (positivo): vermelho-escuro -> vermelho -> vermelho vivo -> rosa -> amarelo
+  [2, [100, 25, 25]], [8, [160, 0, 0]], [16, [220, 0, 0]], [25, [255, 40, 40]], [32, [255, 150, 150]], [40, [255, 255, 60]]
 ];
 function cgVelColor(vr) {
   const s = CG_VEL_STOPS;
@@ -1736,14 +1740,230 @@ async function cgEchoFrame(station, time, legend) {
   return echo;
 }
 
+// ---------- Fontes de quadros: CPTEC Nowcasting e catálogo STAC do INPE/BDC (CEMADEN) ----------
+const CG_STAC_ROOT = 'https://data.inpe.br/bdc/stac/v1';
+const CG_STAC_COLLECTION = 'br-weather-radar-cappi-1';
+// Radares CEMADEN já conhecidos (bbox = [oeste, sul, leste, norte] dos itens do INPE).
+const CG_STAC_KNOWN = {
+  saofrancisco: { label: 'CEMADEN · São Francisco (MG)', uf: 'MG', bbox: [-47.0193, -18.2258, -42.3478, -13.7396] },
+  natal:        { label: 'CEMADEN · Natal (RN)',         uf: 'RN', bbox: [-37.5154, -8.1296, -33.0014, -3.6432] },
+  petrolina:    { label: 'CEMADEN · Petrolina (PE)',     uf: 'PE', bbox: [-42.8473, -11.5894, -38.2966, -7.1030] },
+  salvador:     { label: 'CEMADEN · Salvador (BA)',      uf: 'BA', bbox: [-40.6230, -15.1220, -36.0165, -10.6358] },
+  santatereza:  { label: 'CEMADEN · Santa Tereza (ES)',  uf: 'ES', bbox: [-42.9488, -22.2023, -38.1704, -17.7163] }
+};
+const cgStacStations = new Map();   // 'stac_<radar>' -> estação
+const cgStacTimes = new Map();      // key -> { list:[{time,url}], expiresAt }
+let cgStacDiscovery = { at: 0, promise: null };
+
+function cgNorm(s) {
+  return String(s == null ? '' : s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/g, '');
+}
+function cgStacStationFrom(radar, bbox, label, uf) {
+  const [w, s, e, n] = bbox;
+  const lat = (s + n) / 2, lon = (w + e) / 2;
+  return {
+    source: 'stac', radar, label: label || ('CEMADEN · ' + radar), uf: uf || '', bbox,
+    center: [lat, lon],
+    widthKm: (e - w) * 111.32 * Math.cos(lat * Math.PI / 180),
+    heightKm: (n - s) * 111.32
+  };
+}
+Object.entries(CG_STAC_KNOWN).forEach(([radar, s]) => cgStacStations.set('stac_' + radar, cgStacStationFrom(radar, s.bbox, s.label, s.uf)));
+
+function cgHttpsGet(url, accept, timeoutMs = 25000, redirects = 2) {
+  return new Promise((resolve, reject) => {
+    const target = new URL(url);
+    if (!['data.inpe.br'].includes(target.hostname) || !/^https?:$/.test(target.protocol)) {
+      return reject(new Error('Destino não permitido.'));
+    }
+    const lib = target.protocol === 'https:' ? https : httpPpivr;
+    const req = lib.request(target, { method: 'GET', timeout: timeoutMs, headers: { Accept: accept || '*/*', 'User-Agent': 'CLOUDGOD/1.0' } }, (res) => {
+      if ([301, 302, 303, 307, 308].includes(res.statusCode) && res.headers.location && redirects > 0) {
+        res.resume();
+        return resolve(cgHttpsGet(new URL(res.headers.location, target).href, accept, timeoutMs, redirects - 1));
+      }
+      const chunks = []; let size = 0;
+      res.on('data', (c) => { size += c.length; if (size > 30 * 1024 * 1024) { req.destroy(new Error('Resposta grande demais.')); return; } chunks.push(Buffer.from(c)); });
+      res.on('end', () => resolve({ status: res.statusCode || 502, body: Buffer.concat(chunks) }));
+      res.on('error', reject);
+    });
+    req.on('timeout', () => req.destroy(new Error('Tempo esgotado no INPE/BDC.')));
+    req.on('error', reject);
+    req.end();
+  });
+}
+async function cgStacJson(url) {
+  const r = await cgHttpsGet(url, 'application/geo+json, application/json');
+  if (r.status !== 200) throw new Error('O catálogo INPE/BDC respondeu HTTP ' + r.status + '.');
+  return JSON.parse(r.body.toString('utf8'));
+}
+function cgIsoToCompact(iso) {
+  const d = new Date(iso);
+  if (isNaN(d)) return null;
+  const p = (n) => String(n).padStart(2, '0');
+  return d.getUTCFullYear() + p(d.getUTCMonth() + 1) + p(d.getUTCDate()) + p(d.getUTCHours()) + p(d.getUTCMinutes());
+}
+function cgStacThumb(f) {
+  const assets = f.assets || {};
+  let t = assets.thumbnail;
+  if (!t) t = Object.values(assets).find((x) => x && ((x.roles || []).includes('thumbnail') || /\.png(\?|$)/i.test(x.href || '')));
+  return t && t.href ? String(t.href).replace(/^http:\/\//i, 'https://') : null;
+}
+function cgStacRadarOf(f) {
+  const p = f.properties || {};
+  if (p.radar) return cgNorm(p.radar);
+  const m = /^cemaden([a-z]+?)(\d{8,})/.exec(cgNorm(f.id));
+  return m ? m[1] : null;
+}
+
+// Descobre todos os radares presentes no catálogo nas últimas horas.
+async function cgDiscoverStac() {
+  if (cgStacDiscovery.promise) return cgStacDiscovery.promise;
+  if (Date.now() - cgStacDiscovery.at < 30 * 60 * 1000) return;
+  cgStacDiscovery.promise = (async () => {
+    try {
+      const end = new Date(Date.now() + 15 * 60000), start = new Date(end.getTime() - 3 * 3600 * 1000);
+      const iso = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+      let url = `${CG_STAC_ROOT}/collections/${CG_STAC_COLLECTION}/items?limit=100&datetime=${iso(start)}/${iso(end)}`;
+      for (let page = 0; page < 10 && url; page++) {
+        const payload = await cgStacJson(url);
+        for (const f of payload.features || []) {
+          const radar = cgStacRadarOf(f);
+          if (!radar || !Array.isArray(f.bbox) || f.bbox.length < 4) continue;
+          const key = 'stac_' + radar;
+          if (!cgStacStations.has(key)) {
+            const name = String((f.properties || {}).radar || radar);
+            cgStacStations.set(key, cgStacStationFrom(radar, f.bbox.slice(0, 4), 'CEMADEN · ' + name.charAt(0).toUpperCase() + name.slice(1)));
+          }
+        }
+        const next = (payload.links || []).find((l) => l.rel === 'next');
+        url = next && next.href ? new URL(next.href, url).href : null;
+      }
+    } catch (error) {
+      console.warn('[CLOUDGOD STAC] descoberta falhou:', error?.message || error);
+    } finally {
+      cgStacDiscovery = { at: Date.now(), promise: null };
+    }
+  })();
+  return cgStacDiscovery.promise;
+}
+
+async function cgStacFrameList(key, station) {
+  const hit = cgStacTimes.get(key);
+  if (hit && hit.expiresAt > Date.now()) return hit.list;
+  const [w, s, e, n] = station.bbox;
+  const lon = (w + e) / 2, lat = (s + n) / 2, d = 0.05;
+  const bb = [lon - d, lat - d, lon + d, lat + d].map((x) => x.toFixed(4)).join(',');
+  const found = new Map();
+  for (const hours of [3, 12, 48]) {
+    const end = new Date(Date.now() + 15 * 60000), start = new Date(end.getTime() - hours * 3600 * 1000);
+    const iso = (x) => x.toISOString().replace(/\.\d{3}Z$/, 'Z');
+    let url = `${CG_STAC_ROOT}/collections/${CG_STAC_COLLECTION}/items?limit=100&bbox=${bb}&datetime=${iso(start)}/${iso(end)}`;
+    for (let page = 0; page < 6 && url; page++) {
+      const payload = await cgStacJson(url);
+      for (const f of payload.features || []) {
+        if (cgStacRadarOf(f) !== station.radar) continue;
+        const href = cgStacThumb(f);
+        const time = cgIsoToCompact((f.properties || {}).datetime || (f.properties || {}).start_datetime);
+        if (href && time) found.set(time, { time, url: href });
+      }
+      const next = (payload.links || []).find((l) => l.rel === 'next');
+      url = next && next.href ? new URL(next.href, url).href : null;
+    }
+    if (found.size >= 4) break;
+  }
+  const list = [...found.values()].sort((a, b) => a.time.localeCompare(b.time)).slice(-60);
+  cgStacTimes.set(key, { list, expiresAt: Date.now() + 90 * 1000 });
+  return list;
+}
+
+async function cgGetStation(key) {
+  if (CG_VEL_STATIONS[key]) {
+    const s = CG_VEL_STATIONS[key];
+    return Object.assign({ source: 'cptec', widthKm: 2 * s.rangeKm, heightKm: 2 * s.rangeKm }, s);
+  }
+  if (key.startsWith('stac_')) {
+    if (!cgStacStations.has(key)) await cgDiscoverStac();
+    return cgStacStations.get(key) || null;
+  }
+  return null;
+}
+
+async function cgStationTimes(key, station) {
+  if (station.source === 'stac') return (await cgStacFrameList(key, station)).map((f) => f.time);
+  return cgExtractTimes(await cgCptecJson(`/paths/radar/layers/${station.path}/times`));
+}
+
+async function cgEchoFrameAny(key, station, time, legend) {
+  if (station.source !== 'stac') return cgEchoFrame(station, time, legend);
+  const cacheKey = key + '|' + time;
+  const hit = cgFieldCache.get(cacheKey);
+  if (hit) return hit;
+  const frame = (await cgStacFrameList(key, station)).find((f) => f.time === time);
+  if (!frame) throw Object.assign(new Error('Quadro não encontrado no catálogo INPE/BDC.'), { status: 404 });
+  const r = await cgHttpsGet(frame.url, 'image/png,image/*');
+  if (r.status !== 200) throw new Error('O INPE/BDC respondeu HTTP ' + r.status + ' para o quadro ' + time + '.');
+  if (detectImageType(r.body) !== 'image/png') throw new Error('O quadro do INPE/BDC não veio em PNG; não é possível rastrear os ecos.');
+  const echo = cgEchoField(cgDecodePng(r.body), null);
+  cgCachePut(cgFieldCache, cacheKey, echo, 60);
+  return echo;
+}
+
+// ---------- TREC fino guiado (alta resolução) ----------
+// Repete o rastreamento numa grade 2× mais fina, com blocos menores, procurando
+// só perto do vetor já achado na grade grossa. Resultado: vetores a cada ~4 células.
+function cgTrecGuided(A, B, gw, gh, guess, r, half, step, minCorr) {
+  const xs = [], ys = [];
+  for (let x = half; x < gw - half; x += step) xs.push(x);
+  for (let y = half; y < gh - half; y += step) ys.push(y);
+  const nx = xs.length, ny = ys.length;
+  const du = new Float32Array(nx * ny).fill(NaN), dv = new Float32Array(nx * ny).fill(NaN), cc = new Float32Array(nx * ny).fill(NaN);
+  const side = 2 * half + 1;
+  const blockA = new Float32Array(side * side);
+  const W = 2 * r + 1;
+  const corr = new Float32Array(W * W);
+  let valid = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const cx = xs[i], cy = ys[j];
+    let sum = 0, sum2 = 0, echoes = 0, k = 0;
+    for (let y = -half; y <= half; y++) for (let x = -half; x <= half; x++, k++) {
+      const v = A[(cy + y) * gw + cx + x];
+      blockA[k] = v; sum += v; sum2 += v * v; if (v > 0) echoes++;
+    }
+    if (echoes < 0.3 * side * side) continue;
+    const meanA = sum / k, varA = sum2 / k - meanA * meanA;
+    if (varA < 4e-4) continue;
+    const sdA = Math.sqrt(varA);
+    const [gx, gy] = guess(cx, cy);
+    const ox = Math.round(gx), oy = Math.round(gy);
+    let best = -2, bx = 0, by = 0;
+    corr.fill(-2);
+    for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+      const sx = ox + dx, sy = oy + dy;
+      if (cx + sx - half < 0 || cx + sx + half >= gw || cy + sy - half < 0 || cy + sy + half >= gh) continue;
+      const c = cgNcc(A, B, gw, cx, cy, half, sx, sy, blockA, meanA, sdA);
+      corr[(dy + r) * W + dx + r] = c;
+      if (c > best) { best = c; bx = dx; by = dy; }
+    }
+    if (best < minCorr || Math.abs(bx) === r || Math.abs(by) === r) continue;
+    const at = (dx, dy) => corr[(dy + r) * W + dx + r];
+    du[j * nx + i] = ox + bx + cgParabola(at(bx - 1, by), best, at(bx + 1, by));
+    dv[j * nx + i] = oy + by + cgParabola(at(bx, by - 1), best, at(bx, by + 1));
+    cc[j * nx + i] = best;
+    valid++;
+  }
+  return { xs, ys, nx, ny, du, dv, cc, valid };
+}
+
 async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity') {
   const isWidth = moment === 'width';
-  const station = CG_VEL_STATIONS[stationKey];
-  const times = cgExtractTimes(await cgCptecJson(`/paths/radar/layers/${station.path}/times`));
-  if (times.length < 2) throw Object.assign(new Error('O CPTEC não publicou quadros suficientes para calcular o movimento.'), { status: 404 });
+  const station = await cgGetStation(stationKey);
+  if (!station) throw Object.assign(new Error('Radar desconhecido.'), { status: 404 });
+  const times = await cgStationTimes(stationKey, station);
+  if (times.length < 2) throw Object.assign(new Error('A fonte não publicou quadros suficientes para calcular o movimento.'), { status: 404 });
   const time = requestedTime || times[times.length - 1];
   const idx = times.indexOf(time);
-  if (idx < 0) throw Object.assign(new Error('Horário não encontrado na lista do CPTEC.'), { status: 404 });
+  if (idx < 0) throw Object.assign(new Error('Horário não encontrado na lista de quadros.'), { status: 404 });
 
   // Par de quadros: o anterior; se for o primeiro da lista, o seguinte.
   const okGap = (other) => {
@@ -1756,13 +1976,16 @@ async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity')
   else throw Object.assign(new Error('Não há quadro vizinho com intervalo entre 1 e 30 minutos.'), { status: 422 });
   const dtSec = (cgTimeToMs(later) - cgTimeToMs(earlier)) / 1000;
 
-  const legend = await cgLegend(station);
-  const [echoA, echoB] = await Promise.all([cgEchoFrame(station, earlier, legend), cgEchoFrame(station, later, legend)]);
+  const legend = station.source === 'cptec' ? await cgLegend(station) : null;
+  const [echoA, echoB] = await Promise.all([
+    cgEchoFrameAny(stationKey, station, earlier, legend),
+    cgEchoFrameAny(stationKey, station, later, legend)
+  ]);
   const current = time === earlier ? echoA : echoB;
   if (echoA.width !== echoB.width || echoA.height !== echoB.height) throw new Error('Os dois quadros têm tamanhos diferentes.');
 
   const { width, height } = current;
-  const kmX = 2 * station.rangeKm / width, kmY = 2 * station.rangeKm / height;
+  const kmX = station.widthKm / width, kmY = station.heightKm / height;
   const outScale = Math.max(1, Math.max(width, height) / CG_VEL_OUT_MAX);
   const outW = Math.max(1, Math.round(width / outScale)), outH = Math.max(1, Math.round(height / outScale));
   const meta = {
@@ -1770,61 +1993,100 @@ async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity')
       ? 'LARGURA ESPECTRAL CLOUDGOD (estimada pelo espalhamento do movimento dos ecos, não é Doppler)'
       : 'VELOCIDADE RADIAL CLOUDGOD (estimada por rastreamento de ecos, não é Doppler)',
     moment: isWidth ? 'width' : 'velocity',
-    station: stationKey, label: station.label, time, pair: [earlier, later], dtSeconds: dtSec,
+    station: stationKey, label: station.label, source: station.source, time, pair: [earlier, later], dtSeconds: dtSec,
     sign: isWidth ? 'valores altos = movimento desorganizado/turbulento ou cisalhamento' : 'negativo = aproximando do radar; positivo = afastando',
     scaleMs: isWidth ? [0, CG_SW_MAX] : [-CG_VEL_MAX_RANGE, CG_VEL_MAX_RANGE],
-    quality: 'sem-ecos', vectors: 0, meanU: 0, meanV: 0, field: []
+    quality: 'sem-ecos', vectors: 0, meanU: 0, meanV: 0, resolutionKm: null, field: []
   };
 
   if (current.echoes < 50 || echoA.echoes < 50 || echoB.echoes < 50) {
     return { meta, png: cgEncodePng(new Uint8ClampedArray(outW * outH * 4), outW, outH) };
   }
 
+  // 1) Grade grossa: acha o movimento geral com busca ampla.
   const scale = Math.max(1, Math.max(width, height) / CG_VEL_WORK_SIZE);
   const A = cgDownsample(echoA, scale), B = cgDownsample(echoB, scale);
   const gw = A.gw, gh = A.gh;
-  const kmPerCell = Math.max(kmX, kmY) * (width / gw);
+  const kmPerCell = Math.max(kmX * width / gw, kmY * height / gh);
   const R = Math.max(2, Math.min(20, Math.ceil(CG_VEL_MAX_SPEED * dtSec / 1000 / kmPerCell)));
   const grid = cgTrec(A.field, B.field, gw, gh, R);
 
-  let u, v, widthGrid = null, nx = grid.nx, ny = grid.ny, xs = grid.xs, ys = grid.ys;
-  const toMs = (dxCells, dyCells) => [
-    dxCells * (width / gw) * kmX * 1000 / dtSec,      // leste
-    -dyCells * (height / gh) * kmY * 1000 / dtSec     // norte (y da imagem cresce para baixo)
-  ];
-  if (grid.valid >= 4 && nx >= 2 && ny >= 2) {
-    const maxDevPx = 10 * dtSec / 1000 / kmPerCell;   // 10 m/s de tolerância
-    const clean = cgCleanVectors(grid, Math.max(1, maxDevPx));
-    u = new Float32Array(nx * ny); v = new Float32Array(nx * ny);
-    for (let k = 0; k < nx * ny; k++) { const [e, n] = toMs(clean.u[k], clean.v[k]); u[k] = e; v[k] = n; }
+  let G, u, v, widthGrid = null;
+  let coarseU, coarseV;   // em células grossas
+  if (grid.valid >= 4 && grid.nx >= 2 && grid.ny >= 2) {
+    const clean = cgCleanVectors(grid, Math.max(1, 10 * dtSec / 1000 / kmPerCell));
+    coarseU = clean.u; coarseV = clean.v;
+    G = { gw, gh, xs: grid.xs, ys: grid.ys, nx: grid.nx, ny: grid.ny, raw: grid };
     meta.quality = 'trec';
     meta.vectors = grid.valid;
-    if (isWidth) {
-      const radialAt = (i, j) => {
-        const sx = (xs[i] + 0.5) * (width / gw), sy = (ys[j] + 0.5) * (height / gh);
-        const e = (sx - width / 2) * kmX, n = -(sy - height / 2) * kmY, r = Math.hypot(e, n) || 1;
-        return [e / r, n / r];
-      };
-      widthGrid = cgSpectralWidthGrid(grid, toMs, radialAt);
-    }
   } else {
     const g = cgGlobalShift(A.field, B.field, gw, gh, R);
     if (g.corr < 0.35) throw Object.assign(new Error('Ecos fracos ou mudando rápido demais para rastrear com segurança neste horário.'), { status: 422 });
-    const [e, n] = toMs(g.dx, g.dy);
-    nx = 2; ny = 2; xs = [0, gw - 1]; ys = [0, gh - 1];
-    u = new Float32Array(4).fill(e); v = new Float32Array(4).fill(n);
+    G = { gw, gh, xs: [0, gw - 1], ys: [0, gh - 1], nx: 2, ny: 2, raw: null, globalCorr: g.corr };
+    coarseU = new Float32Array(4).fill(g.dx); coarseV = new Float32Array(4).fill(g.dy);
     meta.quality = 'global';
     meta.vectors = 1;
-    if (isWidth) widthGrid = new Float32Array(4).fill(Math.min(CG_SW_MAX, 15 * Math.max(0, 1 - g.corr)));
+  }
+
+  // 2) Grade fina guiada: mais detalhe nas bordas das células.
+  const fineScale = Math.max(1, Math.max(width, height) / CG_VEL_FINE_SIZE);
+  if (fineScale < scale * 0.8) {
+    const A2 = cgDownsample(echoA, fineScale), B2 = cgDownsample(echoB, fineScale);
+    const ratioX = A2.gw / gw, ratioY = A2.gh / gh;
+    const cStepX = G.xs.length > 1 ? G.xs[1] - G.xs[0] : 1, cStepY = G.ys.length > 1 ? G.ys[1] - G.ys[0] : 1;
+    const guess = (fx, fy) => {
+      const ci = (fx / ratioX - G.xs[0]) / cStepX, cj = (fy / ratioY - G.ys[0]) / cStepY;
+      return [cgBilinear(coarseU, G.nx, G.ny, ci, cj) * ratioX, cgBilinear(coarseV, G.nx, G.ny, ci, cj) * ratioY];
+    };
+    const fine = cgTrecGuided(A2.field, B2.field, A2.gw, A2.gh, guess, 3, 5, 4, 0.45);
+    if (fine.valid >= 20 && fine.nx >= 3 && fine.ny >= 3) {
+      // Lacunas da grade fina recebem o vetor da grade grossa antes da limpeza.
+      for (let j = 0; j < fine.ny; j++) for (let i = 0; i < fine.nx; i++) {
+        const k = j * fine.nx + i;
+        if (Number.isFinite(fine.du[k])) continue;
+        const [gx, gy] = guess(fine.xs[i], fine.ys[j]);
+        fine.du[k] = gx; fine.dv[k] = gy; fine.cc[k] = NaN;
+      }
+      const kmFine = Math.max(kmX * width / A2.gw, kmY * height / A2.gh);
+      const clean = cgCleanVectors(fine, Math.max(1, 8 * dtSec / 1000 / kmFine));
+      const rawFine = { ...fine, du: Float32Array.from(fine.du), dv: Float32Array.from(fine.dv) };
+      for (let k = 0; k < fine.nx * fine.ny; k++) if (!Number.isFinite(fine.cc[k])) { rawFine.du[k] = NaN; rawFine.dv[k] = NaN; }
+      G = { gw: A2.gw, gh: A2.gh, xs: fine.xs, ys: fine.ys, nx: fine.nx, ny: fine.ny, raw: rawFine };
+      coarseU = clean.u; coarseV = clean.v;
+      meta.quality = 'trec-fino';
+      meta.vectors = fine.valid;
+    }
+  }
+
+  const toMs = (dxCells, dyCells) => [
+    dxCells * (width / G.gw) * kmX * 1000 / dtSec,     // leste
+    -dyCells * (height / G.gh) * kmY * 1000 / dtSec    // norte (y da imagem cresce para baixo)
+  ];
+  const { nx, ny, xs, ys } = G;
+  u = new Float32Array(nx * ny); v = new Float32Array(nx * ny);
+  for (let k = 0; k < nx * ny; k++) { const [e, n] = toMs(coarseU[k], coarseV[k]); u[k] = e; v[k] = n; }
+  meta.resolutionKm = +(Math.max(kmX * width / G.gw, kmY * height / G.gh) * (xs.length > 1 ? xs[1] - xs[0] : 1)).toFixed(1);
+  if (isWidth) {
+    if (G.raw) {
+      const radialAt = (i, j) => {
+        const sx = (xs[i] + 0.5) * (width / G.gw), sy = (ys[j] + 0.5) * (height / G.gh);
+        const e = (sx - width / 2) * kmX, n = -(sy - height / 2) * kmY, r = Math.hypot(e, n) || 1;
+        return [e / r, n / r];
+      };
+      widthGrid = cgSpectralWidthGrid(G.raw, toMs, radialAt);
+    } else {
+      widthGrid = new Float32Array(nx * ny).fill(Math.min(CG_SW_MAX, 15 * Math.max(0, 1 - (G.globalCorr || 0))));
+    }
   }
   meta.meanU = +(u.reduce((a, b) => a + b, 0) / u.length).toFixed(1);
   meta.meanV = +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1);
 
-  // Vetores georreferenciados (para format=json).
+  // Vetores georreferenciados (para format=json), no máximo ~400 pontos.
   const latKm = 111.32, lonKm = 111.32 * Math.cos(station.center[0] * Math.PI / 180);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+  const stride = Math.max(1, Math.ceil(Math.sqrt(nx * ny / 400)));
+  for (let j = 0; j < ny; j += stride) for (let i = 0; i < nx; i += stride) {
     const k = j * nx + i;
-    const sx = (xs[i] + 0.5) * (width / gw), sy = (ys[j] + 0.5) * (height / gh);
+    const sx = (xs[i] + 0.5) * (width / G.gw), sy = (ys[j] + 0.5) * (height / G.gh);
     const eKm = (sx - width / 2) * kmX, nKm = -(sy - height / 2) * kmY;
     meta.field.push({
       lat: +(station.center[0] + nKm / latKm).toFixed(4), lon: +(station.center[1] + eKm / lonKm).toFixed(4),
@@ -1833,10 +2095,12 @@ async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity')
     });
   }
 
-  // Renderização: só onde há eco no quadro do horário pedido.
+  // Renderização em resolução cheia: cada pixel com eco recebe sua própria
+  // componente radial (o vetor é interpolado e projetado no feixe daquele pixel).
   const rgba = new Uint8ClampedArray(outW * outH * 4);
   const cx = width / 2, cy = height / 2;
   const stepX = xs.length > 1 ? xs[1] - xs[0] : 1, stepY = ys.length > 1 ? ys[1] - ys[0] : 1;
+  const cellX = width / G.gw, cellY = height / G.gh;
   for (let oy = 0; oy < outH; oy++) {
     const sy = Math.min(height - 1, Math.floor((oy + 0.5) * height / outH));
     for (let ox = 0; ox < outW; ox++) {
@@ -1845,20 +2109,46 @@ async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity')
       const eKm = (sx - cx) * kmX, nKm = -(sy - cy) * kmY;
       const r = Math.hypot(eKm, nKm);
       if (r < 1) continue;
-      const fx = (sx / (width / gw) - xs[0]) / stepX, fy = (sy / (height / gh) - ys[0]) / stepY;
-      let cr, cg, cb;
-      if (widthGrid) {
-        [cr, cg, cb] = cgSwColor(cgBilinear(widthGrid, nx, ny, fx, fy));
-      } else {
-        const ue = cgBilinear(u, nx, ny, fx, fy), vn = cgBilinear(v, nx, ny, fx, fy);
-        [cr, cg, cb] = cgVelColor((ue * eKm + vn * nKm) / r);
-      }
+      const fx = (sx / cellX - xs[0]) / stepX, fy = (sy / cellY - ys[0]) / stepY;
+      let col;
+      if (widthGrid) col = cgSwColor(cgBilinear(widthGrid, nx, ny, fx, fy));
+      else col = cgVelColor((cgBilinear(u, nx, ny, fx, fy) * eKm + cgBilinear(v, nx, ny, fx, fy) * nKm) / r);
       const o = (oy * outW + ox) * 4;
-      rgba[o] = cr; rgba[o + 1] = cg; rgba[o + 2] = cb; rgba[o + 3] = 235;
+      rgba[o] = col[0]; rgba[o + 1] = col[1]; rgba[o + 2] = col[2]; rgba[o + 3] = 255;
     }
   }
   return { meta, png: cgEncodePng(rgba, outW, outH) };
 }
+
+app.options(['/api/cloudgod-radars', '/api/cloudgod-times'], (_req, res) => {
+  applyRadarImageCors(res);
+  res.status(204).end();
+});
+
+// Lista todos os radares que a CLOUDGOD consegue usar (CPTEC + catálogo INPE/BDC).
+app.get('/api/cloudgod-radars', async (_req, res) => {
+  applyRadarImageCors(res);
+  res.set('Cache-Control', 'public, max-age=300');
+  await cgDiscoverStac();
+  const list = [];
+  for (const [key, s] of Object.entries(CG_VEL_STATIONS)) list.push({ key, label: s.label, source: 'cptec', center: s.center, rangeKm: s.rangeKm });
+  for (const [key, s] of cgStacStations) list.push({ key, label: s.label, uf: s.uf, source: 'stac', center: s.center, bbox: s.bbox });
+  res.json({ radars: list });
+});
+
+app.get('/api/cloudgod-times', async (req, res) => {
+  applyRadarImageCors(res);
+  res.set('Cache-Control', 'no-store');
+  const key = String(req.query.station || '').toLowerCase();
+  try {
+    const station = await cgGetStation(key);
+    if (!station) return res.status(404).json({ error: 'Radar desconhecido.' });
+    const times = await cgStationTimes(key, station);
+    res.json({ station: key, times });
+  } catch (error) {
+    res.status(502).json({ error: error?.message || 'Falha ao listar os quadros.' });
+  }
+});
 
 app.options('/api/cloudgod-velocity', (_req, res) => {
   applyRadarImageCors(res);
@@ -1871,8 +2161,8 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
   const time = typeof req.query.time === 'string' ? req.query.time.trim() : '';
   const asJson = req.query.format === 'json';
   const moment = req.query.moment === 'width' ? 'width' : 'velocity';
-  if (!CG_VEL_STATIONS[stationKey]) {
-    return res.status(400).json({ error: 'Radar inválido.', stations: Object.keys(CG_VEL_STATIONS) });
+  if (!CG_VEL_STATIONS[stationKey] && !/^stac_[a-z0-9]{2,40}$/.test(stationKey)) {
+    return res.status(400).json({ error: 'Radar inválido.' });
   }
   if (time && !/^20\d{10}$/.test(time)) {
     return res.status(400).json({ error: 'Horário inválido. Use AAAAMMDDhhmm (UTC).' });
@@ -1924,7 +2214,6 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
 // /api/cptec-ppivr?station=macae  acha qual radar Rnnn da pasta é a estação pedida
 //                                 (pelo centro do PGW) e devolve horários e limites.
 // ============================================================================
-const httpPpivr = require('node:http');
 const PPIVR_HOST = 'ftp.cptec.inpe.br';
 const PPIVR_DIR = '/nowcasting/radar/ppivr/';
 const PPIVR_FILE_RE = /^R\d{1,6}_\d{12}\.(png|pgw)$/;
@@ -2053,20 +2342,31 @@ app.get('/api/cptec-ppivr', async (req, res) => {
     const listing = await ppivrGet('');
     if (listing.status !== 200) throw new Error('O FTP do CPTEC respondeu HTTP ' + listing.status + '.');
     const byRadar = ppivrListFrames(listing.body.toString('utf8'));
-    if (!byRadar.size) return res.status(404).json({ error: 'A pasta ppivr do CPTEC não tem quadros agora.' });
+    if (!byRadar.size) return res.status(404).json({ notFound: true, error: 'A pasta ppivr do CPTEC não tem quadros agora.', available: [] });
     let best = null;
+    const available = [];
     const ids = [...byRadar.keys()];
     for (let i = 0; i < ids.length; i += 4) {
       const chunk = ids.slice(i, i + 4);
       const infos = await Promise.all(chunk.map((id) => ppivrLocate(id, byRadar.get(id).at(-1).name)));
       chunk.forEach((id, k) => {
         const info = infos[k];
+        const list = byRadar.get(id);
+        const entry = { radarId: id, first: list[0].time, last: list.at(-1).time, frames: list.length, distanceKm: null };
+        available.push(entry);
         if (!info || info.bad) return;
         const dist = ppivrDistanceKm(station.center, info.center);
+        entry.distanceKm = Math.round(dist);
         if (dist <= 150 && (!best || dist < best.dist)) best = { id, dist, info };
       });
     }
-    if (!best) return res.status(404).json({ error: `Nenhum PPI de velocidade do ${station.label} na pasta ppivr do CPTEC.` });
+    if (!best) {
+      return res.status(404).json({
+        notFound: true,
+        error: `Nenhum PPI de velocidade do ${station.label} na pasta ppivr do CPTEC.`,
+        available
+      });
+    }
     const frames = byRadar.get(best.id).slice(-150);
     const latest = frames.at(-1).time;
     const ageMin = Math.round((Date.now() - cgTimeToMs(latest)) / 60000);
