@@ -615,7 +615,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature',
-    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames', '/api/ipmet-wms'],
+    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames', '/api/ipmet-wms', '/api/simepar-image'],
     cptec: {
       upstream: 'https://nowcasting.cptec.inpe.br/api/v1',
       dnsFallback: ['1.1.1.1', '8.8.8.8'],
@@ -2575,6 +2575,45 @@ app.get('/api/ipmet-wms', async (req, res) => {
     return sendPng(body);
   } catch (error) {
     return res.status(502).json({ error: 'Não consegui ler a imagem do IPMet: ' + (error?.message || error) });
+  }
+});
+
+// /api/simepar-image?n=1..8: imagem do mosaico de radar do Simepar (1 = mais recente). O site a exibe direto,
+// mas para MEDIR o deslocamento das chuvas o navegador precisa ler os pixels, o que exige passar pelo servidor.
+const SIMEPAR_RADAR_BASE = 'https://lb01.simepar.br/riak/pgw-radar/product';
+const simeparImageCache = new Map();
+
+app.options('/api/simepar-image', (_req, res) => {
+  applyRadarImageCors(res);
+  res.status(204).end();
+});
+
+app.get('/api/simepar-image', async (req, res) => {
+  applyRadarImageCors(res);
+  const n = parseInt(req.query.n, 10);
+  if (!(n >= 1 && n <= 8)) return res.status(400).json({ error: 'n deve ser de 1 a 8.' });
+  const stamp = Math.floor(Date.now() / 120000);
+  const key = n + ':' + stamp;
+  const hit = simeparImageCache.get(key);
+  if (hit) {
+    res.set({ 'Content-Type': hit.type, 'Cache-Control': 'public, max-age=60' });
+    return res.status(200).send(hit.body);
+  }
+  try {
+    const upstream = await fetchWithTimeout(SIMEPAR_RADAR_BASE + n + '.jpeg?t=' + stamp, {
+      headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD/1.0)', 'Accept': 'image/jpeg,image/*;q=0.8' },
+      cache: 'no-store'
+    }, 15000);
+    if (!upstream.ok) return res.status(502).json({ error: 'O Simepar respondeu HTTP ' + upstream.status + '.' });
+    const body = Buffer.from(await upstream.arrayBuffer());
+    const type = detectImageType(body);
+    if (!type) return res.status(502).json({ error: 'O Simepar não devolveu uma imagem.' });
+    simeparImageCache.set(key, { body, type });
+    while (simeparImageCache.size > 24) simeparImageCache.delete(simeparImageCache.keys().next().value);
+    res.set({ 'Content-Type': type, 'Cache-Control': 'public, max-age=60' });
+    return res.status(200).send(body);
+  } catch (error) {
+    return res.status(502).json({ error: 'Não consegui ler a imagem do Simepar: ' + (error?.message || error) });
   }
 });
 

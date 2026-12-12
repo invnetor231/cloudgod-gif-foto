@@ -12365,7 +12365,8 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
  L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);
  const q=n=>box.querySelector("[data-"+n+"]");
  const play=q("play"),time=q("time"),label=q("label"),opSlider=q("op"),testA=q("test");
- let frames=[],i=0,timer=null,refresh=null,playing=true,request=0,open=false,cur=null,op=0.75,okMode=null;
+ let frames=[],i=0,timer=null,refresh=null,playing=true,request=0,open=false,cur=null,op=0.75,okMode=null,lastLayer="",lastList=[];
+ window.cgIpmetMotion={active:()=>open&&frames.length>1&&lastList.length>1,list:()=>lastList,layer:()=>lastLayer,product:()=>cur?cur.p:""};
  async function getJson(url){const r=await fetch(url,{cache:"no-store"});let j=null;try{j=await r.json();}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j;}
  async function getFrames(p){
   const qs="p="+p+"&n="+N,errs=[];
@@ -12431,6 +12432,7 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   if(mine!==request||!open)return;
   const list=j.quadros.slice(-N);
   if(!list.length){label.textContent="Sem quadros disponíveis";return;}
+  lastLayer=j.layer;lastList=list;
   testA.href=testUrl(j.layer,list[list.length-1].map);testA.style.display="inline";
   const modes=okMode?[okMode].concat(MODES.filter(m=>m!==okMode)):MODES.slice();
   start(mine,j,list,modes);
@@ -12559,6 +12561,7 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
  box.querySelectorAll("[data-cal]").forEach(el=>el.oninput=()=>{cal[el.dataset.cal]=+el.value;apply();});
  q("reset").onclick=()=>{cal=Object.assign({},DEF);box.querySelectorAll("[data-cal]").forEach(el=>el.value=cal[el.dataset.cal]);apply();};
  raw.onchange=apply;
+ window.cgSimeparMotion={active:()=>open&&frames.length>1,bounds:()=>bounds(),cut:()=>cal.cut};
  play.onclick=()=>{playing=!playing;play.textContent=playing?"PAUSAR":"ANIMAR";tick();};
  time.oninput=()=>{playing=false;play.textContent="ANIMAR";clearTimeout(timer);show(+time.value);};
  const previous=window.selectProduct;
@@ -13310,6 +13313,266 @@ window.ozoneGlobeUpdate=function(g,info){
 };
 })();
 
+</script>
+<script>
+/* DESLOCAMENTO DAS CHUVAS (setas) · REDEMET, CPTEC/INPE, Simepar e IPMet.
+   Compara os 2 quadros mais recentes do radar aberto (blocos de pixels, "block matching"), acha para onde cada
+   área de chuva andou e desenha setas: direção = rumo do deslocamento, cor = velocidade. Toque na seta para ver o valor.
+   É uma estimativa só pelo movimento da imagem (não considera crescimento/dissipação das células). */
+(function(){
+ if(typeof L==="undefined"||!window.map)return;
+ const map=window.map,merc=L.CRS.EPSG3857,KEY="cgMotionOn";
+ /*ENGINE-START*/
+ const clamp=(v,a,b)=>v<a?a:v>b?b:v;
+ function hueVal(r,g,b){ /* cor da paleta de radar -> força 0.2..1 (azul fraco ... vermelho/magenta forte) */
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
+  if(!d)return 0;
+  let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;
+  h*=60;if(h<0)h+=360;
+  let f;
+  if(h<=60)f=0.92-(h/60)*0.27;
+  else if(h<=120)f=0.65-((h-60)/60)*0.2;
+  else if(h<=180)f=0.45-((h-120)/60)*0.15;
+  else if(h<=250)f=0.30-((h-180)/70)*0.15;
+  else if(h<300)f=0.15+((h-250)/50)*0.85;
+  else f=1-((h-300)/60)*0.08;
+  return 0.2+0.8*f;
+ }
+ function vAlpha(r,g,b,a){ /* PNG com fundo transparente (REDEMET, CPTEC, IPMet) */
+  if(a<40)return 0;
+  const mx=Math.max(r,g,b),mn=Math.min(r,g,b);
+  if(!mx||(mx-mn)/mx<0.22)return 0; /* cinza: anéis, textos, bordas */
+  return hueVal(r,g,b)*Math.min(1,a/200);
+ }
+ function vKey(r,g,b,cut){ /* JPEG do Simepar com mapa embutido: mesma "chave de cor" do filtro que limpa o mapa */
+  const s=(Math.abs(r-g)+Math.abs(g-b)+Math.abs(b-r))/255,al=clamp(20*s-0.4*cut,0,1);
+  return al<0.5?0:hueVal(r,g,b)*al;
+ }
+ /* A = quadro anterior, B = mais recente (Float32 W*H). Devolve blocos com o deslocamento (px) de A para B. */
+ async function matchBlocks(A,B,W,H,maxShift){
+  const BS=14,ST=9,R=clamp(Math.ceil(maxShift),3,9),n=2*R+1,costs=new Float32Array(n*n),cells=[];
+  let work=0;
+  for(let by=0;by+BS<=H;by+=ST){
+   for(let bx=0;bx+BS<=W;bx+=ST){
+    let cnt=0;
+    for(let j=0;j<BS;j++){const row=(by+j)*W+bx;for(let i=0;i<BS;i++)if(B[row+i]>0.12)cnt++;}
+    if(cnt<BS*BS*0.2)continue;
+    let best=1e9,bi=0,bj=0;
+    for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
+     let s=0;
+     for(let j=0;j<BS;j++){
+      const yb=by+j,ya=yb-dy,rowB=yb*W+bx;
+      if(ya<0||ya>=H){for(let i=0;i<BS;i++)s+=B[rowB+i];continue;}
+      const rowA=ya*W;
+      for(let i=0;i<BS;i++){
+       const xa=bx+i-dx,av=(xa<0||xa>=W)?0:A[rowA+xa];
+       s+=Math.abs(B[rowB+i]-av);
+      }
+     }
+     s+=0.01*(dx*dx+dy*dy);
+     costs[(dy+R)*n+dx+R]=s;
+     if(s<best){best=s;bi=dx;bj=dy;}
+    }
+    let sx=bi,sy=bj;
+    if(Math.abs(bi)<R){const l=costs[(bj+R)*n+bi-1+R],r=costs[(bj+R)*n+bi+1+R],dn=l-2*best+r;if(dn>1e-6)sx+=0.5*(l-r)/dn;}
+    if(Math.abs(bj)<R){const u=costs[(bj-1+R)*n+bi+R],d=costs[(bj+1+R)*n+bi+R],dn=u-2*best+d;if(dn>1e-6)sy+=0.5*(u-d)/dn;}
+    cells.push({gx:Math.round(bx/ST),gy:Math.round(by/ST),x:bx+BS/2,y:by+BS/2,dx:sx,dy:sy,w:cnt});
+    if(++work%30===0)await new Promise(r=>setTimeout(r,0));
+   }
+  }
+  /* limpeza: descarta vetores que destoam dos vizinhos (mediana 5x5) e suaviza com a média 3x3 */
+  const idx=new Map();cells.forEach(c=>idx.set(c.gx+","+c.gy,c));
+  const med=a=>{a.sort((p,q)=>p-q);const m=a.length>>1;return a.length%2?a[m]:(a[m-1]+a[m])/2;};
+  const kept=[];
+  for(const c of cells){
+   const nx=[],ny=[];
+   for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const o=idx.get((c.gx+i)+","+(c.gy+j));if(o&&o!==c){nx.push(o.dx);ny.push(o.dy);}}
+   if(nx.length<3)continue;
+   if(Math.abs(c.dx-med(nx.slice()))>2||Math.abs(c.dy-med(ny.slice()))>2)continue;
+   kept.push(c);
+  }
+  const kidx=new Map();kept.forEach(c=>kidx.set(c.gx+","+c.gy,c));
+  return kept.map(c=>{
+   let sx=0,sy=0,sw=0;
+   for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const o=kidx.get((c.gx+i)+","+(c.gy+j));if(o){sx+=o.dx*o.w;sy+=o.dy*o.w;sw+=o.w;}}
+   return {x:c.x,y:c.y,dx:sx/sw,dy:sy/sw,w:c.w};
+  });
+ }
+ /*ENGINE-END*/
+ const COMP=["N","NNE","NE","ENE","L","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];
+ const compass=b=>COMP[Math.round(b/22.5)%16];
+ const parseT=s=>{const m=String(s||"").match(/(\d{4})\D?(\d{2})\D?(\d{2})\D?(\d{2})\D?(\d{2})/);return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]):NaN;};
+ const dtOf=(a,b,def)=>{const d=(parseT(b)-parseT(a))/60000;return d>0&&d<=120?{dt:d,assumed:false}:{dt:def,assumed:true};};
+ const bboxOf=b=>{const sw=merc.project(L.latLng(b[0][0],b[0][1])),ne=merc.project(L.latLng(b[1][0],b[1][1]));return [sw.x,sw.y,ne.x,ne.y];};
+ const ok=(f,d)=>{try{return f();}catch(e){return d;}};
+
+ /* ---- fontes: cada radar entrega "o par de quadros" (anterior + recente) já em URLs legíveis pelo navegador ---- */
+ const SOURCES=[
+  {id:"ipmet",name:"IPMet",
+   active:()=>ok(()=>!!(window.cgIpmetMotion&&window.cgIpmetMotion.active()),false),
+   sig:()=>{const m=window.cgIpmetMotion,l=m.list();return "ipmet|"+m.product()+"|"+l.length+"|"+(l.length?l[l.length-1].ts:"");},
+   pairs:()=>{
+    const m=window.cgIpmetMotion,l=m.list(),lay=m.layer(),prod=m.product();
+    if(l.length<2)return [];
+    const a=l[l.length-2],b=l[l.length-1];
+    const BB=prod==="ppi"?[-58,-27,-42,-17]:[-54,-25.2,-46.4,-19.5];
+    const p0=merc.project(L.latLng(BB[1],BB[0])),p1=merc.project(L.latLng(BB[3],BB[2]));
+    const W=prod==="ppi"?640:560,H=Math.round(W*(p1.y-p0.y)/(p1.x-p0.x));
+    const url=x=>"/api/ipmet-wms?map="+encodeURIComponent(x.map)+"&service=WMS&version=1.1.1&request=GetMap&layers="+encodeURIComponent(lay)
+     +"&styles=&format=image%2Fpng&transparent=true&srs=EPSG%3A900913&bbox="+[p0.x,p0.y,p1.x,p1.y].join(",")+"&width="+W+"&height="+H;
+    return [Object.assign({urlA:url(a),urlB:url(b),bboxM:[p0.x,p0.y,p1.x,p1.y],kind:"alpha"},dtOf(a.ts,b.ts,7.5))];
+   }},
+  {id:"simepar",name:"Simepar",
+   active:()=>ok(()=>!!(window.cgSimeparMotion&&window.cgSimeparMotion.active()),false),
+   sig:()=>{const m=window.cgSimeparMotion,b=m.bounds();return "simepar|"+Math.floor(Date.now()/300000)+"|"+[b.getSouth(),b.getWest(),b.getNorth(),b.getEast(),m.cut()].map(v=>Math.round(v*1000)).join(",");},
+   pairs:()=>{
+    const m=window.cgSimeparMotion,b=m.bounds(),st=Math.floor(Date.now()/300000);
+    return [{urlA:"/api/simepar-image?n=2&t="+st,urlB:"/api/simepar-image?n=1&t="+st,bboxM:bboxOf([[b.getSouth(),b.getWest()],[b.getNorth(),b.getEast()]]),kind:"key",cut:m.cut(),dt:6,assumed:true}];
+   }},
+  {id:"cptec",name:"CPTEC/INPE",
+   active:()=>ok(()=>{const st=CPTEC_RADAR_CONFIG[cptecRadarActiveKey];return !!(st&&st.kind==="refl"&&cptecRadarOverlay&&map.hasLayer(cptecRadarOverlay)&&cptecRadarFrames.length>1);},false),
+   sig:()=>{const t=cptecRadarFrames.slice().sort();return "cptec|"+cptecRadarActiveKey+"|"+t.length+"|"+t[t.length-1];},
+   pairs:()=>{
+    const st=CPTEC_RADAR_CONFIG[cptecRadarActiveKey],t=cptecRadarFrames.slice().sort(),a=t[t.length-2],b=t[t.length-1];
+    return [Object.assign({urlA:cptecFrameUrl(st,a),urlB:cptecFrameUrl(st,b),bboxM:bboxOf(cptecRadarBounds(st)),kind:"alpha"},dtOf(a,b,10))];
+   }},
+  {id:"redemet",name:"REDEMET",
+   active:()=>ok(()=>["mosaico_sr","maxcappi","07km","05km"].includes(currentProduct)&&frames.length>1&&radarGroup.getLayers().length>0&&map.hasLayer(radarGroup),false),
+   sig:()=>{const f=frames[frames.length-1];return "redemet|"+currentProduct+"|"+frames.length+"|"+String(f&&f.images&&f.images[0]&&f.images[0].url).slice(-90);},
+   pairs:()=>{
+    let a=frames[frames.length-2],b=frames[frames.length-1];
+    if(parseT(a.time)>parseT(b.time)){const x=a;a=b;b=x;}
+    const d=dtOf(a.time,b.time,10),out=[];
+    b.images.forEach((img,k)=>{
+     const prev=a.images[k];if(!prev||prev.url===img.url)return;
+     out.push(Object.assign({urlA:radarExportSafeUrl(prev.url),urlB:radarExportSafeUrl(img.url),bboxM:bboxOf(radarDisplayBounds(img.bounds)),kind:"alpha"},d));
+    });
+    return out;
+   }}
+ ];
+
+ /* ---- leitura das imagens e cálculo ---- */
+ const loadImg=url=>new Promise((res,rej)=>{const im=new Image();im.crossOrigin="anonymous";im.onload=()=>res(im);im.onerror=()=>rej(new Error("não consegui baixar o quadro do radar"));im.src=url;});
+ function toGrid(im,W,H,p){
+  const c=document.createElement("canvas");c.width=W;c.height=H;
+  const x=c.getContext("2d",{willReadFrequently:true});
+  x.drawImage(im,0,0,W,H);
+  let d;try{d=x.getImageData(0,0,W,H).data;}catch(e){throw new Error("o navegador bloqueou a leitura da imagem (CORS)");}
+  const g=new Float32Array(W*H);
+  for(let q=0,k=0;q<g.length;q++,k+=4)g[q]=p.kind==="key"?vKey(d[k],d[k+1],d[k+2],p.cut):vAlpha(d[k],d[k+1],d[k+2],d[k+3]);
+  return g;
+ }
+ async function analyze(p){
+  const [ia,ib]=await Promise.all([loadImg(p.urlA),loadImg(p.urlB)]);
+  const s=Math.min(1,480/Math.max(ib.naturalWidth,ib.naturalHeight));
+  const W=Math.max(32,Math.round(ib.naturalWidth*s)),H=Math.max(32,Math.round(ib.naturalHeight*s));
+  const A=toGrid(ia,W,H,p),B=toGrid(ib,W,H,p);
+  const [x0,y0,x1,y1]=p.bboxM,sx=(x1-x0)/W,sy=(y1-y0)/H;
+  const latc=merc.unproject(L.point((x0+x1)/2,(y0+y1)/2)).lat,pxKm=sx*Math.cos(latc*Math.PI/180)/1000;
+  const blocks=await matchBlocks(A,B,W,H,110*(p.dt/60)/pxKm);
+  const cells=blocks.map(b=>{
+   const mx=x0+b.x*sx,my=y1-b.y*sy,ll=merc.unproject(L.point(mx,my)),k=Math.cos(ll.lat*Math.PI/180);
+   const east=b.dx*sx*k/1000/(p.dt/60),north=-b.dy*sy*k/1000/(p.dt/60);
+   return {lat:ll.lat,lng:ll.lng,e:east,n:north,w:b.w};
+  });
+  return {cells,dt:p.dt,assumed:p.assumed};
+ }
+
+ /* ---- desenho ---- */
+ const css=document.createElement("style");
+ css.textContent=".cg-mv{background:none!important;border:none!important}.cg-mv svg{overflow:visible;filter:drop-shadow(0 0 1px #0007)}"
+  +".cg-mv-ctl a{display:block;width:30px;height:30px;line-height:30px;text-align:center;font-size:17px;text-decoration:none;color:#19304b;background:#fff}"
+  +".cg-mv-ctl a.on{background:#1677ff;color:#fff}";
+ document.head.appendChild(css);
+ const group=L.layerGroup();
+ let on=false,field=null,lastSig="",busy=false;
+ try{on=localStorage.getItem(KEY)==="1";}catch(e){}
+ const status=document.createElement("div");
+ status.style.cssText="position:absolute;left:48px;top:10px;z-index:999;display:none;background:#fff;color:#19304b;border-radius:8px;padding:5px 9px;font-size:11px;box-shadow:0 2px 10px #0003;max-width:70%;pointer-events:none";
+ map.getContainer().appendChild(status);
+ let statusTimer=null;
+ function say(t,ms){status.textContent=t;status.style.display="block";clearTimeout(statusTimer);if(ms)statusTimer=setTimeout(()=>{status.style.display="none";},ms);}
+ const colorOf=s=>s<25?"#2b7de9":s<50?"#14a05a":s<80?"#f08a00":"#d6342c";
+ function iconOf(sp,brg){
+  if(sp<4)return L.divIcon({className:"cg-mv",html:'<svg width="16" height="16" viewBox="-8 -8 16 16"><circle r="4.5" fill="#8a97a8" stroke="#fff" stroke-width="2"/></svg>',iconSize:[16,16],iconAnchor:[8,8]});
+  const c=colorOf(sp),pth='<path d="M0 12V-9M-7 -3L0 -11L7 -3"';
+  return L.divIcon({className:"cg-mv",iconSize:[34,34],iconAnchor:[17,17],
+   html:'<svg width="34" height="34" viewBox="-17 -17 34 34" style="transform:rotate('+brg+'deg)"><g fill="none" stroke-linecap="round" stroke-linejoin="round">'
+    +pth+' stroke="#fff" stroke-width="5.4"/>'+pth+' stroke="'+c+'" stroke-width="2.8"/></g></svg>'});
+ }
+ function render(){
+  group.clearLayers();
+  if(!on||!field||!field.cells.length)return;
+  const view=map.getBounds().pad(0.1);let cell=60,buckets;
+  for(;;){
+   buckets=new Map();
+   for(const c of field.cells){
+    const ll=L.latLng(c.lat,c.lng);if(!view.contains(ll))continue;
+    const p=map.latLngToContainerPoint(ll),k=Math.floor(p.x/cell)+":"+Math.floor(p.y/cell);
+    let b=buckets.get(k);if(!b){b={e:0,n:0,w:0,lat:0,lng:0};buckets.set(k,b);}
+    b.e+=c.e*c.w;b.n+=c.n*c.w;b.lat+=c.lat*c.w;b.lng+=c.lng*c.w;b.w+=c.w;
+   }
+   if(buckets.size<=140||cell>240)break;
+   cell+=20;
+  }
+  buckets.forEach(b=>{
+   const e=b.e/b.w,n=b.n/b.w,sp=Math.hypot(e,n),brg=(Math.atan2(e,n)*180/Math.PI+360)%360;
+   const mk=L.marker([b.lat/b.w,b.lng/b.w],{icon:iconOf(sp,brg),keyboard:false});
+   const txt=sp<4?"<b>Quase parado</b><br>menos de 4 km/h"
+    :"<b>Desloca-se para "+compass(brg)+"</b><br>"+(field.assumed?"≈ ":"")+Math.round(sp)+" km/h · rumo "+Math.round(brg)+"°";
+   mk.bindPopup(txt+"<br><small>"+field.name+" · quadros de "+field.dt+" min"+(field.assumed?" (estimado)":"")+"</small>",{closeButton:false,autoPan:false});
+   mk.addTo(group);
+  });
+ }
+ async function check(force){
+  if(!on||busy)return;
+  const src=SOURCES.find(s=>s.active());
+  if(!src){
+   if(field){field=null;group.clearLayers();}
+   lastSig="";
+   if(force)say("Abra um radar (REDEMET, CPTEC, Simepar ou IPMet) para ver o deslocamento",4500);
+   return;
+  }
+  let sig;try{sig=src.sig();}catch(e){return;}
+  if(sig===lastSig&&!force)return;
+  lastSig=sig;busy=true;say("Calculando deslocamento…");
+  try{
+   const pairs=src.pairs();
+   if(!pairs.length)throw new Error("preciso de pelo menos 2 quadros do radar");
+   const cells=[];let meta=null,err=null;
+   for(const p of pairs){try{const r=await analyze(p);cells.push.apply(cells,r.cells);meta=meta||r;}catch(e){err=err||e;}}
+   if(!meta)throw err||new Error("sem dados");
+   field={cells:cells,dt:meta.dt,assumed:meta.assumed,name:src.name};
+   render();
+   say(cells.length?"Setas · "+src.name+" · toque numa seta para ver a velocidade":"Sem chuva com movimento para medir agora",5000);
+  }catch(e){
+   field=null;group.clearLayers();say("Setas: "+e.message,6000);
+   setTimeout(()=>{if(lastSig===sig)lastSig="";},30000);
+  }finally{busy=false;}
+ }
+ /* botão no canto do mapa (abaixo do zoom) */
+ const ctl=L.control({position:"topleft"}),a=document.createElement("a");
+ ctl.onAdd=()=>{
+  const d=L.DomUtil.create("div","leaflet-bar leaflet-control cg-mv-ctl");
+  a.href="#";a.title="Deslocamento das chuvas (setas)";a.setAttribute("role","button");a.setAttribute("aria-label","Deslocamento das chuvas");a.textContent="➤";
+  d.appendChild(a);L.DomEvent.disableClickPropagation(d);
+  L.DomEvent.on(a,"click",e=>{L.DomEvent.preventDefault(e);setOn(!on);});
+  return d;
+ };
+ ctl.addTo(map);
+ function setOn(v){
+  on=v;try{localStorage.setItem(KEY,v?"1":"0");}catch(e){}
+  a.classList.toggle("on",v);
+  if(v){group.addTo(map);lastSig="";check(true);}
+  else{map.removeLayer(group);group.clearLayers();field=null;say("Setas desligadas",1500);}
+ }
+ a.classList.toggle("on",on);if(on)group.addTo(map);
+ let rt=null;map.on("zoomend moveend",()=>{clearTimeout(rt);rt=setTimeout(()=>{if(on)render();},250);});
+ setInterval(()=>check(false),3000);
+ const prev=window.selectProduct;
+ window.selectProduct=function(){group.clearLayers();field=null;lastSig="";return prev.apply(this,arguments);};
+ window.cgMotion={engine:{matchBlocks,hueVal,vAlpha,vKey}};
+})();
 </script>
 </body>
 </html>
