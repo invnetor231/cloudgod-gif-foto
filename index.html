@@ -535,7 +535,7 @@ body.photo-pick #map .leaflet-grab{cursor:crosshair!important}
 body.render-smooth #map .leaflet-radar-raster{image-rendering:auto;filter:none}
 body.render-ultra #map .leaflet-radar-raster{image-rendering:auto;filter:none}
 body.render-realgod #map .leaflet-radar-raster{image-rendering:auto;filter:none}
-body.render-superres #map .leaflet-radar-raster{image-rendering:auto;filter:none}
+body.render-superres #map .leaflet-radar-raster,body.render-superres #map .cg-dbz-tiles img{image-rendering:pixelated!important;filter:none!important}
 @media(max-width:560px){.startup-card{padding:19px}.render-presets{grid-template-columns:1fr}.render-preset{min-height:0}.startup-actions{align-items:stretch}.startup-enter{width:100%}}
 
 
@@ -1046,8 +1046,6 @@ body.render-ultra #map .leaflet-radar-raster.radar-quality-css-fallback,
 body.render-ultra #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxUltra) saturate(var(--cg-dbz-sat))!important}
 body.render-realgod #map .leaflet-radar-raster.radar-quality-css-fallback,
 body.render-realgod #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxReal) saturate(var(--cg-dbz-sat))!important}
-body.render-superres #map .leaflet-radar-raster.radar-quality-css-fallback,
-body.render-superres #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxSuper) saturate(var(--cg-dbz-sat))!important}
 /* CORES DBZ FRACAS: dessatura e reduz a forca do raster de refletividade (controle em "INTENSIDADE DAS CORES DBZ"). */
 :root{--cg-dbz-sat:.71;--cg-dbz-alpha:.75}
 /* Rasters processados (REALGOD/ULTRA/SUPER RES) ja saem com a cor fraca aplicada nos PIXELS (1 vez por quadro): sem filtro CSS, que trava o mapa. */
@@ -1381,7 +1379,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
       <button class="render-preset" data-quality="smooth" onclick="setRenderQuality('smooth')"><span class="preset-icon">◌</span><strong>SUAVE</strong><small>Visual leve e processamento mínimo.</small><em>BAIXO CONSUMO</em></button>
       <button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><span class="preset-icon">✧</span><strong>ULTRA CLOUD</strong><small>Suavização visual intermediária.</small><em>EQUILIBRADO</em></button>
       <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><span class="preset-icon">✦</span><strong>REALGOD</strong><small>Tratamento visual aprimorado.</small><em>RECOMENDADO</em></button>
-      <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>SUPER RES</strong><small>Raster ampliado 3×, nítido, com bordas e núcleos definidos.</small><em>ALTA RESOLUÇÃO</em></button>
+      <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>SUPER RES</strong><small>Pixels nítidos e cores cheias, sem borrão.</small><em>ALTA RESOLUÇÃO</em></button>
     </div>
     <div class="startup-bottom-grid">
       <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option></select></label>
@@ -1885,7 +1883,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <button class="render-preset" data-quality="smooth" onclick="setRenderQuality('smooth')"><strong>SUAVE</strong><small>Reflectividade normal, sem suavização adicional.</small></button>
 <button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><strong>ULTRA CLOUD</strong><small>Suavização leve do serrilhado, mantendo as cores.</small></button>
 <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><strong>REALGOD</strong><small>Amplia 2× e reforça nitidez e detalhes.</small></button>
-<button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><strong>SUPER RES</strong><small>Super resolução: raster ampliado 3× com interpolação bicúbica afiada e nitidez forte.</small></button>
+<button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><strong>SUPER RES</strong><small>Pixels nítidos e cores cheias, sem borrão.</small></button>
 
 </div>
 <div class="storm-panel">
@@ -4475,7 +4473,7 @@ const RENDER_PROFILES={
  smooth:{className:"render-smooth",speed:800,description:"Suave — raster original"},
  ultra:{className:"render-ultra",speed:800,description:"Ultra Cloud — suavização dos pixels"},
  realgod:{className:"render-realgod",speed:800,description:"Realgod — suavização e reforço visual"},
- superres:{className:"render-superres",speed:800,description:"Super Res — raster ampliado 3× nítido"},
+ superres:{className:"render-superres",speed:800,description:"Super Res — pixels nítidos do radar"},
  };
 const TURBO_ENGINE=true; // Motor de desempenho sempre ativo; não é uma opção visual.
 let currentRenderQuality="realgod";
@@ -6404,11 +6402,11 @@ let radarCacheLimit=90; // sobe sozinho quando o loop é grande, para os quadros
 const RASTER_QUALITY={
  smooth:{mode:"original"},
  // ULTRA CLOUD: mesma resolucao, so uma suavizacao LEVE do serrilhado.
- ultra:{mode:"smooth",strength:0.3},
+ ultra:{mode:"smooth",strength:0.3,look:"ultra",scale:2,maxPixels:1200000},
  // REALGOD: amplia 2x (bicubico) e reforca a nitidez/detalhes.
- realgod:{mode:"sharp",scale:2,maxPixels:1800000,cubic:-0.6,radius:1,sharp:0.7},
+ realgod:{look:"realgod",mode:"sharp",scale:2,maxPixels:1800000,cubic:-0.6,radius:1,sharp:0.7},
  // SUPER RES: amplia ate 3x com interpolacao bicubica afiada + nitidez forte (visual de radar de alta resolucao).
- superres:{mode:"sharp",scale:3,maxPixels:2400000,cubic:-0.8,radius:2,sharp:1.0}
+ superres:{mode:"original",scale:3,maxPixels:1600000,cubic:-0.8,radius:2,sharp:1.0}
 };
 // Desfoque em caixa separavel (rapido) sobre RGBA pre-multiplicado, com borda replicada.
 function cgBoxBlurRGBA(buf,w,h,r){
@@ -6689,8 +6687,8 @@ async function showFrame(index){
   const proxyFailed=!preparedSources[i]||preparedSources[i]===proxySources[i];
   const displaySource=proxyFailed?String(image.url||""):preparedSources[i];
   const fallbackClass=proxyFailed?" radar-quality-css-fallback":"";
-  if(currentRenderQuality!=="smooth"){const k=currentRenderQuality+(proxyFailed?"|F":"|OK");if(k!==cgBadgeKey){cgBadgeKey=k;cgFxBadge(proxyFailed?(currentRenderQuality.toUpperCase()+" sem leitura de pixels — "+String(window.cgRasterFailReason||"CORS").slice(0,140)):(currentRenderQuality.toUpperCase()+" ativo ✔"),!proxyFailed);}}
-  if(proxyFailed&&currentRenderQuality!=="smooth"){const m=document.getElementById("message");if(m)m.textContent="Perfil "+currentRenderQuality.toUpperCase()+" não processou os pixels ("+(window.cgRasterFailReason||"bloqueio CORS/proxy")+") — usando filtro de reserva.";}
+  if(currentRenderQuality!=="smooth"&&currentRenderQuality!=="superres"){const k=currentRenderQuality+(proxyFailed?"|F":"|OK");if(k!==cgBadgeKey){cgBadgeKey=k;cgFxBadge(proxyFailed?(currentRenderQuality.toUpperCase()+" sem leitura de pixels — "+String(window.cgRasterFailReason||"CORS").slice(0,140)):(currentRenderQuality.toUpperCase()+" ativo ✔"),!proxyFailed);}}
+  if(proxyFailed&&currentRenderQuality!=="smooth"&&currentRenderQuality!=="superres"){const m=document.getElementById("message");if(m)m.textContent="Perfil "+currentRenderQuality.toUpperCase()+" não processou os pixels ("+(window.cgRasterFailReason||"bloqueio CORS/proxy")+") — usando filtro de reserva.";}
   const overlay=L.imageOverlay(
    displaySource,radarDisplayBounds(image.bounds),
    {opacity:0,interactive:false,crossOrigin:false,className:"leaflet-radar-raster "+qualityClass+fallbackClass}
@@ -6880,6 +6878,7 @@ async function preloadRadarLoopFrames(indexes, startPosition, token, limit){
   const frame=frames[indexes[(startPosition+offset)%indexes.length]];
   if(frame)for(const item of (frame.images||[]))jobs.push(item.url);
  }
+ radarCacheLimit=Math.max(radarCacheLimit,Math.min(600,indexes.length*((frames[indexes[0]]?.images||[]).length||1)+30));
  let cursor=0;
  const workerCount=TURBO_ENGINE?12:8;
  const workers=Array.from({length:workerCount},async()=>{
@@ -6950,7 +6949,7 @@ async function startLoop(){
  const token=loopRunToken;
  const speed=Number(document.getElementById("speed").value)||800;
  const indexes=getLoopFrameIndexes();
- if(speed<=250&&indexes.length>1){
+ if((speed<=250||currentRenderQuality!=="smooth")&&indexes.length>1){
   // Loop rápido: prepara os quadros em segundo plano, esperando no máximo 4 s,
   // e começa mesmo que algum quadro ainda não esteja pronto (ele é pulado/carregado na hora).
   const msg=document.getElementById("message");
@@ -14179,7 +14178,7 @@ window.ozoneGlobeUpdate=function(g,info){
   RASTER_QUALITY.realgod_t=Object.assign({},RASTER_QUALITY.realgod,{scale:1});
   RASTER_QUALITY.superres_t=Object.assign({},RASTER_QUALITY.superres,{scale:1});
   RASTER_QUALITY.realgod_l=Object.assign({},RASTER_QUALITY.realgod,{maxPixels:1200000});
-  RASTER_QUALITY.superres_l=Object.assign({},RASTER_QUALITY.superres,{maxPixels:1500000});
+  RASTER_QUALITY.superres_l=Object.assign({},RASTER_QUALITY.superres,{maxPixels:1200000});
  }
 
  /* ---- rotas de leitura: 1) direto (se a origem liberar CORS)  2) proxy do servidor /api/radar-pixels ---- */
@@ -14206,7 +14205,7 @@ window.ozoneGlobeUpdate=function(g,info){
  const acquire=()=>new Promise(res=>{const go=()=>{gateActive++;res();};gateActive<12?go():gateQ.push(go);});
  const release=()=>{gateActive--;const n=gateQ.shift();if(n)n();};
  window.cgPrepareAny=function(raw,quality,isTile,prio){
-  const cache=isTile?caches.tile:caches.full,limit=isTile?160:60,key=quality+"|"+raw;
+  const cache=isTile?caches.tile:caches.full,limit=isTile?160:240,key=quality+"|"+raw;
   if(cache.has(key))return cache.get(key);
   const task=(async()=>{
    let last=null;
@@ -14232,7 +14231,7 @@ window.ozoneGlobeUpdate=function(g,info){
   L.ImageOverlay.prototype._initImage=function(){
    const cls=(this.options&&this.options.className)||"";
    const quality=currentRenderQuality;
-   if(!/(^|\s)cg-raw-radar(\s|$)/.test(cls)||typeof this._url!=="string"||!this._url||quality==="smooth")return orig.call(this);
+   if(!/(^|\s)cg-raw-radar(\s|$)/.test(cls)||typeof this._url!=="string"||!this._url||quality==="smooth"||quality==="superres")return orig.call(this);
    const raw=this._url,self=this,im=new Image();
    im.decoding="async";
    this._url=im;           /* o Leaflet aceita um <img> pronto: monta load/error e não define o src */
@@ -14255,7 +14254,7 @@ window.ozoneGlobeUpdate=function(g,info){
    tile.onload=()=>done(null,tile);
    tile.onerror=()=>done(new Error("tile"),tile);
    const raw=this.getTileUrl(coords),q=currentRenderQuality;
-   if(q==="smooth"){tile.src=raw;return tile;}
+   if(q==="smooth"||q==="superres"){tile.src=raw;return tile;}
    const key=(q==="realgod"||q==="superres")?q+"_t":q;
    window.cgPrepareAny(raw,key,true,(this.options.opacity>0)?0:1).then(u=>{tile.src=u;}).catch(()=>{tile.src=raw;});
    return tile;
@@ -14311,6 +14310,47 @@ function smooth3(dst,w,h,strength){
   if(sw>0){dst[i]=src[i]*(1-strength)+sr/sw*strength;dst[i+1]=src[i+1]*(1-strength)+sg/sw*strength;dst[i+2]=src[i+2]*(1-strength)+sb/sw*strength;}
  }
 }
+// um visual por modo: ultra=degradê macio, realgod=cor viva + contorno, superres=faixas lisas arredondadas
+function cgLook(base,bctx,w,h,p){
+ const img=bctx.getImageData(0,0,w,h),src=img.data,kind=p.look;
+ if(!kind)return{out:src,w:w,h:h};
+ const up=Math.max(1,Math.min(p.scale||2,Math.sqrt((p.maxPixels||1600000)/(w*h))));
+ const ow=Math.round(w*up),oh=Math.round(h*up);
+ const pal=[];
+ if(kind==="superres"){
+  const n=new Uint32Array(32768),col=[];
+  for(let i=0;i<src.length;i+=4){if(src[i+3]<80)continue;const k=(src[i]>>3)<<10|(src[i+1]>>3)<<5|src[i+2]>>3;if(!n[k]++)col.push([k,src[i],src[i+1],src[i+2]]);}
+  col.sort((a,b)=>n[b[0]]-n[a[0]]);
+  for(const c of col.slice(0,64))if(n[c[0]]>=3)pal.push(c);
+  smooth3(src,w,h,0.8);bctx.putImageData(img,0,0);
+ }
+ if(kind==="ultra"){smooth3(src,w,h,1);smooth3(src,w,h,1);bctx.putImageData(img,0,0);}
+ const c=new OffscreenCanvas(ow,oh),x=c.getContext("2d",{willReadFrequently:true});
+ x.imageSmoothingEnabled=kind!=="realgod";x.imageSmoothingQuality="high";
+ x.drawImage(base,0,0,ow,oh);
+ const d=x.getImageData(0,0,ow,oh).data;
+ if(kind==="superres"&&pal.length){
+  const lut=new Int16Array(32768);
+  for(let i=0;i<d.length;i+=4){
+   if(d[i+3]<110){d[i+3]=0;continue;}
+   const k=(d[i]>>3)<<10|(d[i+1]>>3)<<5|d[i+2]>>3;
+   let q=lut[k];
+   if(!q){let best=1e9;for(let t=0;t<pal.length;t++){const a=pal[t][1]-d[i],b=pal[t][2]-d[i+1],e=pal[t][3]-d[i+2],v=a*a+b*b+e*e;if(v<best){best=v;q=t+1;}}lut[k]=q;}
+   const P=pal[q-1];d[i]=P[1];d[i+1]=P[2];d[i+2]=P[3];d[i+3]=255;
+  }
+ }
+ if(kind==="realgod"){
+  const o=new Uint8ClampedArray(d),row=ow*4;
+  const diff=(i,j)=>o[j+3]<40||Math.abs(o[i]-o[j])+Math.abs(o[i+1]-o[j+1])+Math.abs(o[i+2]-o[j+2])>60;
+  for(let y=0;y<oh;y++)for(let X=0;X<ow;X++){
+   const i=y*row+X*4;if(o[i+3]<40)continue;
+   const l=.299*o[i]+.587*o[i+1]+.114*o[i+2];
+   const edge=(X<ow-1&&diff(i,i+4))||(y<oh-1&&diff(i,i+row));
+   for(let n=0;n<3;n++){const v=l+(o[i+n]-l)*1.55;d[i+n]=edge?v*.45:v;}
+  }
+ }
+ return{out:d,w:ow,h:oh};
+}
 self.onmessage=async function(e){
  const m=e.data;
  try{
@@ -14322,17 +14362,9 @@ self.onmessage=async function(e){
   const bw=Math.max(1,bmp.width),bh=Math.max(1,bmp.height);
   const base=new OffscreenCanvas(bw,bh),bctx=base.getContext("2d",{willReadFrequently:true});
   bctx.drawImage(bmp,0,0);if(bmp.close)bmp.close();
-  const p=m.profile||{};let out,ow=bw,oh=bh;
-  const src=bctx.getImageData(0,0,bw,bh).data;
-  if(p.mode==="sharp"){
-   const up=Math.max(1,Math.min(p.scale||2,Math.sqrt((p.maxPixels||2000000)/(bw*bh))));
-   ow=Math.max(1,Math.round(bw*up));oh=Math.max(1,Math.round(bh*up));
-   out=up>1?cgResampleCubic(src,bw,bh,ow,oh,p.cubic||-0.5):new Uint8ClampedArray(src);
-   cgUnsharpRGBA(out,ow,oh,Math.max(1,Math.round((p.radius||1)*(up>1?1:0.5))),p.sharp||0);
-  }else{
-   out=new Uint8ClampedArray(src);
-   if(p.mode==="smooth")smooth3(out,bw,bh,p.strength||0);
-  }
+  const p=m.profile||{};
+  const L=cgLook(base,bctx,bw,bh,p);
+  const out=L.out,ow=L.w,oh=L.h;
   bake(out,m.s,m.a);
   const oc=new OffscreenCanvas(ow,oh);oc.getContext("2d").putImageData(new ImageData(out,ow,oh),0,0);
   const res=await oc.convertToBlob({type:"image/png"});
