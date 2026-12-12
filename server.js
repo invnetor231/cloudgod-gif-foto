@@ -615,7 +615,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature',
-    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr'],
+    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames'],
     cptec: {
       upstream: 'https://nowcasting.cptec.inpe.br/api/v1',
       dnsFallback: ['1.1.1.1', '8.8.8.8'],
@@ -2447,6 +2447,57 @@ app.get('/api/cptec-ppivr', async (req, res) => {
     });
   } catch (error) {
     return res.status(502).json({ error: 'Não consegui ler a pasta ppivr do CPTEC: ' + (error?.message || error) });
+  }
+});
+
+// ---------------------------------------------------------------- IPMet · Radar GIS (IPMet/UNESP)
+// /api/ipmet-frames?p=cappi|ppi&n=8 devolve a lista de quadros do radar (frames.php do IPMet).
+// O navegador nao consegue ler essa lista direto (CORS); as imagens WMS em si continuam sendo
+// carregadas direto do MapServer do IPMet, como <img>, que nao precisa de CORS.
+const IPMET_FRAMES_URL = 'https://www.ipmetradar.com.br/radargis/frames.php';
+const IPMET_PRODUCTS = new Set(['cappi', 'ppi']);
+const ipmetFramesCache = new Map();
+
+app.options('/api/ipmet-frames', (_req, res) => {
+  applyRadarImageCors(res);
+  res.status(204).end();
+});
+
+app.get('/api/ipmet-frames', async (req, res) => {
+  applyRadarImageCors(res);
+  res.set('Cache-Control', 'no-store');
+  const p = String(req.query.p || 'cappi').toLowerCase();
+  if (!IPMET_PRODUCTS.has(p)) return res.status(400).json({ error: 'Produto IPMet inválido.' });
+  const n = Math.min(24, Math.max(1, parseInt(req.query.n, 10) || 8));
+  const key = p + ':' + n;
+  const hit = ipmetFramesCache.get(key);
+  if (hit && hit.expiresAt > Date.now()) return res.json(hit.data);
+  try {
+    const upstream = await fetchWithTimeout(IPMET_FRAMES_URL + '?p=' + p + '&n=' + n, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD/1.0)',
+        'Accept': 'application/json, text/plain, */*',
+        'Referer': 'https://www.ipmetradar.com.br/radargis/'
+      },
+      cache: 'no-store'
+    }, 12000);
+    if (!upstream.ok) throw new Error('O IPMet respondeu HTTP ' + upstream.status + '.');
+    const text = await upstream.text();
+    let data;
+    try { data = JSON.parse(text); }
+    catch (_) { throw new Error('Resposta do IPMet não é JSON: ' + text.slice(0, 120).replace(/\s+/g, ' ')); }
+    if (!data || typeof data.layer !== 'string' || !Array.isArray(data.quadros)) {
+      throw new Error('Formato inesperado do IPMet: ' + text.slice(0, 200).replace(/\s+/g, ' '));
+    }
+    const quadros = data.quadros
+      .filter((q) => q && /^\d{12,14}$/.test(String(q.ts)) && typeof q.map === 'string')
+      .map((q) => ({ ts: String(q.ts), map: q.map }));
+    const out = { layer: data.layer, quadros };
+    ipmetFramesCache.set(key, { data: out, expiresAt: Date.now() + 30000 });
+    return res.json(out);
+  } catch (error) {
+    if (hit) return res.json(hit.data);          // IPMet fora do ar: serve o ultimo bom
+    return res.status(502).json({ error: 'Não consegui ler os quadros do IPMet: ' + (error?.message || error) });
   }
 });
 
