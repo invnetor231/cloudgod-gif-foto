@@ -4191,7 +4191,7 @@ function cgFxBadge(text,ok){
  let b=document.getElementById("cgFxBadge");
  if(!b){b=document.createElement("div");b.id="cgFxBadge";b.style.cssText="position:fixed;top:78px;left:12px;z-index:13000;padding:7px 11px;border-radius:10px;font:700 12px system-ui,sans-serif;color:#fff;box-shadow:0 4px 14px #0007;pointer-events:none;transition:opacity .4s;max-width:80vw";document.body.appendChild(b);}
  b.textContent=text;b.style.background=ok?"#0a7d3c":"#b3261e";b.style.opacity="1";
- clearTimeout(cgBadgeTimer);cgBadgeTimer=setTimeout(()=>{b.style.opacity="0";},ok?2500:9000);
+ clearTimeout(cgBadgeTimer);cgBadgeTimer=setTimeout(()=>{b.style.opacity="0";},ok?2500:20000);
 }
 let cgFxLast={};
 function cgRadarFxUpdate(){
@@ -6276,7 +6276,7 @@ function processRadarPixels(canvas,profile,upscale,palette){
  ctx.putImageData(image,0,0);
 }
 // Carrega a imagem com CORS e devolve o raster processado (data URL). Lanca erro se nao der para ler os pixels.
-function cgProcessRasterFrom(url,quality){
+function cgProcessRasterFromImg(url,quality){
  return new Promise((resolve,reject)=>{
   const img=new Image();
   img.crossOrigin="anonymous";
@@ -6315,6 +6315,24 @@ function cgProcessRasterFrom(url,quality){
   img.src=url;
  });
 }
+// Leitura robusta dos pixels: baixa a imagem com fetch (CORS) e usa um blob local, que nunca bloqueia o canvas.
+// Plano B: <img crossOrigin>. O erro devolvido diz o motivo real (HTTP, rede, CORS).
+async function cgProcessRasterFrom(url,quality){
+ let why="";
+ const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),22000);
+ try{
+  const r=await fetch(url,{mode:"cors",credentials:"omit",signal:ctl.signal});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const b=await r.blob();
+  if(!b.size)throw new Error("imagem vazia");
+  const blobUrl=URL.createObjectURL(b);
+  try{clearTimeout(timer);return await cgProcessRasterFromImg(blobUrl,quality);}
+  finally{URL.revokeObjectURL(blobUrl);}
+ }catch(e){why=(e&&e.name==="AbortError")?"tempo esgotado":String((e&&e.message)||e);}
+ finally{clearTimeout(timer);}
+ try{return await cgProcessRasterFromImg(url,quality);}
+ catch(e2){throw new Error(why+" | img: "+String((e2&&e2.message)||e2));}
+}
 function prepareRadarRaster(sourceUrl){
  const quality=currentRenderQuality||"smooth";
  const cacheKey=quality+"|"+sourceUrl;
@@ -6324,7 +6342,7 @@ function prepareRadarRaster(sourceUrl){
   if(profile.mode==="original")return sourceUrl;
   // 1a tentativa: proxy do Render. 2a: endereco direto da REDEMET (alguns servidores liberam CORS).
   const tries=[sourceUrl];
-  try{const direct=new URL(sourceUrl).searchParams.get("url");if(direct&&direct!==sourceUrl)tries.push(direct);}catch(_){}
+  try{const direct=new URL(sourceUrl).searchParams.get("url");if(direct&&direct!==sourceUrl){tries.push(RADAR_IMAGE_PROXY.replace(/\/api\/radar-image$/,"/api/radar-pixels")+"?url="+encodeURIComponent(direct));tries.push(direct);tries.push("https://corsproxy.io/?url="+encodeURIComponent(direct));}}catch(_){}
   let lastError=null;
   for(const u of tries){
    try{const out=await cgProcessRasterFrom(u,quality);window.cgRasterFailReason=null;return out;}
@@ -6362,7 +6380,7 @@ async function showFrame(index){
   const proxyFailed=!preparedSources[i]||preparedSources[i]===proxySources[i];
   const displaySource=proxyFailed?String(image.url||""):preparedSources[i];
   const fallbackClass=proxyFailed?" radar-quality-css-fallback":"";
-  if(currentRenderQuality!=="smooth"){const k=currentRenderQuality+(proxyFailed?"|F":"|OK");if(k!==cgBadgeKey){cgBadgeKey=k;cgFxBadge(proxyFailed?(currentRenderQuality.toUpperCase()+" sem leitura de pixels (CORS) — usando nitidez simples"):(currentRenderQuality.toUpperCase()+" ativo ✔"),!proxyFailed);}}
+  if(currentRenderQuality!=="smooth"){const k=currentRenderQuality+(proxyFailed?"|F":"|OK");if(k!==cgBadgeKey){cgBadgeKey=k;cgFxBadge(proxyFailed?(currentRenderQuality.toUpperCase()+" sem leitura de pixels — "+String(window.cgRasterFailReason||"CORS").slice(0,140)):(currentRenderQuality.toUpperCase()+" ativo ✔"),!proxyFailed);}}
   if(proxyFailed&&currentRenderQuality!=="smooth"){const m=document.getElementById("message");if(m)m.textContent="Perfil "+currentRenderQuality.toUpperCase()+" não processou os pixels ("+(window.cgRasterFailReason||"bloqueio CORS/proxy")+") — usando filtro de reserva.";}
   const overlay=L.imageOverlay(
    displaySource,radarDisplayBounds(image.bounds),
@@ -13853,7 +13871,7 @@ window.ozoneGlobeUpdate=function(g,info){
   let abs;try{abs=new URL(raw,location.href).href;}catch(_){return [raw];}
   const list=[abs];
   const own=abs.indexOf(OWN_API)===0||abs.indexOf(location.origin+"/api/")===0;
-  if(!own&&/^https:/i.test(abs))list.push(PIXEL_PROXY+"?url="+encodeURIComponent(abs));
+  if(!own&&/^https:/i.test(abs)){list.push(PIXEL_PROXY+"?url="+encodeURIComponent(abs));list.push("https://corsproxy.io/?url="+encodeURIComponent(abs));}
   return list;
  }
  const caches={full:new Map(),tile:new Map()};
