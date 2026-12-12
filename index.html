@@ -1781,7 +1781,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div><strong>INFRAVERMELHO REALÇADO</strong><small>Satélite · imagem infravermelha da América do Sul</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="brightness" onclick="selectProduct('brightness')">
-<div><strong>IR LONGWAVE · TEMPERATURA DE BRILHO (BT)</strong><small>GOES-19 ABI Banda 13 · NASA GIBS · 2 km · 10,3 µm</small></div><div class="dot"></div>
+<div><strong>IR LONGWAVE · TEMPERATURA DE BRILHO (BT)</strong><small>GOES-19 ABI Banda 13 · setor América do Sul · NASA GIBS · 2 km · 10,3 µm</small></div><div class="dot"></div>
 </div>
 <div aria-label="Tabela de cores de referência da temperatura de brilho" class="bt-legend" id="btColorLegend">
 <label style="display:block;font-size:10px;color:#8293a7;margin:2px 0 4px" for="btQuality">QUALIDADE (SÓ NA FONTE RESERVA NOAA)</label>
@@ -1805,7 +1805,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <tr><td><span class="bt-swatch" style="background:#f5f5f5"></span></td><td>Abaixo de −90 °C</td><td>Extremo da escala</td></tr>
 </tbody>
 </table>
-<div class="bt-note">Imagem da NASA GIBS (GOES-East, Banda 13, 2 km por pixel). Se a NASA estiver fora do ar, o painel usa a imagem da NOAA/STAR. As cores desta legenda são só uma referência aproximada.</div>
+<div class="bt-note">Imagem da NASA GIBS (GOES-East, Banda 13, 2 km por pixel), recortada no setor América do Sul. Se a NASA estiver fora do ar, o painel usa a imagem da NOAA/STAR. As cores desta legenda são só uma referência aproximada.</div>
 </div>
 <div class="product" data-product="cbers2b_wfi" onclick="selectProduct('cbers2b_wfi')">
 <div><strong>CBERS-4 WFI · NÍVEL 2 DN</strong><small>Imagem óptica 64 m · vermelho e infravermelho próximo · INPE/BDC</small></div><div class="dot"></div>
@@ -3466,6 +3466,28 @@ map.on("layeradd",()=>{if(currentProduct==="brightness"&&!cgSatSweepTimer)cgSatS
 map.on("layerremove",e=>{
  if(e.layer===goes13Layer){btDetRun++;btDetBusy="";btDetView=null;btDetImg={ms:0,img:null};if(btDetLayer&&map.hasLayer(btDetLayer))map.removeLayer(btDetLayer);}
 });
+// ---- IR LONGWAVE SÓ NA AMÉRICA DO SUL (sem o disco inteiro do satélite) ----
+// Os blocos da NASA GIBS cobrem o disco inteiro do GOES. Aqui só são baixados os blocos da América do Sul
+// e a imagem é recortada com precisão nas bordas (clip-path num painel próprio do mapa).
+const BT_SA_VIEW=[[-57,-83],[14,-27]];
+(function(){
+ const pane=map.getPane("cgIrPane")||map.createPane("cgIrPane");pane.style.zIndex=250;
+ const lab=map.getPane("cgIrLabels")||map.createPane("cgIrLabels");lab.style.zIndex=260;lab.style.pointerEvents="none";
+ let last="",raf=0;
+ function apply(zoom,center){
+  try{
+   const f=(lat,lon)=>zoom===undefined?map.latLngToLayerPoint([lat,lon]):map._latLngToNewLayerPoint(L.latLng(lat,lon),zoom,center);
+   const s=BT_SA_VIEW[0][0],w=BT_SA_VIEW[0][1],n=BT_SA_VIEW[1][0],e=BT_SA_VIEW[1][1];
+   const p=[f(n,w),f(n,e),f(s,e),f(s,w)];
+   const v="polygon("+p.map(q=>q.x.toFixed(1)+"px "+q.y.toFixed(1)+"px").join(",")+")";
+   if(v!==last){last=v;pane.style.clipPath=v;pane.style.webkitClipPath=v;}
+  }catch(_){}
+ }
+ const soon=()=>{if(!raf)raf=requestAnimationFrame(()=>{raf=0;apply();});};
+ map.on("zoomanim",ev=>apply(ev.zoom,ev.center));
+ map.on("move viewreset zoomend moveend resize",soon);
+ apply();
+})();
 // ---- FONTE PRINCIPAL DO IR LONGWAVE: blocos NASA GIBS (GOES-East Banda 13, 2 km, PNG sem compressão JPEG) ----
 // O Leaflet baixa só os blocos da área na tela: não precisa abrir a imagem gigante de 5424 px no celular.
 const BT_GIBS="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/{t}/GoogleMapsCompatible_Level6/";
@@ -3519,19 +3541,19 @@ refreshGOES13=async function(){
  for(let k=wanted-1;k>=0;k--){
   const ms=latest-k*600000;
   const layer=L.tileLayer(BT_GIBS.replace("{t}",btIso(ms))+"{z}/{y}/{x}.png",
-   {maxNativeZoom:6,maxZoom:19,opacity:0,zIndex:300,crossOrigin:"anonymous",updateWhenZooming:false,attribution:"NASA GIBS"});
+   {maxNativeZoom:6,maxZoom:19,opacity:0,zIndex:300,crossOrigin:"anonymous",updateWhenZooming:false,attribution:"NASA GIBS",bounds:BT_SA_VIEW,noWrap:true,pane:"cgIrPane"});
   layer.btFrame=true;
   list.push({ms,time:btLabelFromMs(ms),images:[],bt:true,gibs:true,layer});
  }
  // divisas e nomes das cidades por cima, nítidos em qualquer zoom
  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
-  {maxZoom:19,zIndex:400,crossOrigin:"anonymous"}).addTo(group);
+  {maxZoom:19,zIndex:400,crossOrigin:"anonymous",pane:"cgIrLabels"}).addTo(group);
  list.forEach(f=>f.layer.addTo(group));
  goes13Layer=group;goes13Kind="gibs";goes13Enabled=true;
  frames=list;currentFrame=list.length-1;
  group.addTo(map);
  await btShowFrame(currentFrame);
- if(el&&valid())el.textContent="✓ GOES-19 Banda 13 · NASA GIBS · 2 km · "+list.length+" quadros · último: "+btLabelFromMs(latest);
+ if(el&&valid())el.textContent="✓ GOES-19 Banda 13 · América do Sul · NASA GIBS · 2 km · "+list.length+" quadros · último: "+btLabelFromMs(latest);
 };
 const btShowFrameNOAA=btShowFrame;
 btShowFrame=async function(index){
