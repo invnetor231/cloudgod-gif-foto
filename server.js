@@ -706,7 +706,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature',
-    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/radar-pixels', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames', '/api/ipmet-wms', '/api/simepar-image'],
+    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/radar-pixels', '/api/avisos', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames', '/api/ipmet-wms', '/api/simepar-image'],
     cptec: {
       upstream: 'https://nowcasting.cptec.inpe.br/api/v1',
       dnsFallback: ['1.1.1.1', '8.8.8.8'],
@@ -2709,6 +2709,58 @@ app.get('/api/simepar-image', async (req, res) => {
 });
 
 // Rota não encontrada
+// ===== AVISOS DA DEFESA CIVIL (/api/avisos) =====
+(()=>{
+// Avisos da Defesa Civil (feed oficial IDAP, CAP 1.2). Requer Node 18+.
+const FEED="https://idapfile.mdr.gov.br/idap/api/rss/cap";
+const store=new Map(),cancelled=new Set();
+let last=0,busy=null,error=null;
+const dec=s=>s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,"$1").replace(/&lt;/g,"<").replace(/&gt;/g,">").replace(/&quot;/g,'"').replace(/&apos;/g,"'").replace(/&#(\d+);/g,(m,n)=>String.fromCodePoint(+n)).replace(/&amp;/g,"&").trim();
+const all=(x,t)=>[...x.matchAll(new RegExp("<(?:\\w+:)?"+t+"(?:\\s[^>]*)?>([\\s\\S]*?)</(?:\\w+:)?"+t+">","g"))].map(m=>m[1]);
+const one=(x,t)=>dec(all(x,t)[0]||"");
+function poly(txt){
+  const p=txt.trim().split(/\s+/).map(c=>c.split(",").map(Number)).filter(c=>c.length===2&&c.every(Number.isFinite));
+  const step=Math.max(1,Math.ceil(p.length/200));
+  return p.filter((c,i)=>i%step===0).map(c=>[+c[0].toFixed(4),+c[1].toFixed(4)]);
+}
+function read(x){
+  const id=one(x,"identifier"),type=one(x,"msgType");
+  if(!id||one(x,"status")!=="Actual")return;
+  if(type==="Cancel"||type==="Update")one(x,"references").split(/\s+/).forEach(r=>{const ref=r.split(",")[1];if(ref)cancelled.add(ref);});
+  if(type==="Cancel")return;
+  const info=all(x,"info")[0]||"";
+  const polygons=all(info,"polygon").map(poly).filter(p=>p.length>2);
+  if(!polygons.length)return;
+  store.set(id,{id,polygons,event:one(info,"event"),headline:one(info,"headline"),description:one(info,"description"),
+    instruction:one(info,"instruction"),severity:one(info,"severity"),sender:one(info,"senderName"),
+    area:one(info,"areaDesc").slice(0,300),sent:one(x,"sent"),expires:one(info,"expires")});
+}
+async function refresh(){
+  const r=await fetch(FEED,{headers:{"User-Agent":"Mozilla/5.0 (CLOUDGOD radar)"},signal:AbortSignal.timeout(90000)});
+  if(!r.ok)throw new Error("IDAP HTTP "+r.status);
+  const td=new TextDecoder();let buf="";
+  // lê em pedaços: o feed é grande e não cabe bem inteiro na memória
+  for await(const chunk of r.body){
+    buf+=td.decode(chunk,{stream:true});
+    let m;const end=/<\/(?:\w+:)?alert>/;
+    while((m=end.exec(buf))){
+      const block=buf.slice(0,m.index),start=block.search(/<(?:\w+:)?alert[\s>]/);
+      if(start>=0)read(block.slice(start));
+      buf=buf.slice(m.index+m[0].length);
+    }
+  }
+  last=Date.now();error=null;
+}
+app.get('/api/avisos',async (req,res)=>{
+  if(Date.now()-last>300000&&!busy)busy=refresh().catch(e=>{error=e.cause?.code||e.message;console.warn("[avisos]",error);}).finally(()=>{busy=null;});
+  if(!last&&busy)await busy;
+  const now=Date.now();
+  for(const [id,a] of store)if(cancelled.has(id)||Date.parse(a.expires)<now)store.delete(id);
+  res.writeHead(last?200:502,{"Content-Type":"application/json; charset=utf-8","Access-Control-Allow-Origin":"*","Cache-Control":"no-store"});
+  res.end(JSON.stringify({updated:last,error,alerts:[...store.values()]}));
+});
+})();
+
 app.use((req, res) => {
   res.status(404).json({
     error: 'Rota não encontrada.'

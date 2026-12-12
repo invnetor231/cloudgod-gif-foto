@@ -1772,6 +1772,14 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </div>
 </details>
+<details class="pg" data-group="avisos">
+<summary><span class="pg-ico">⚠</span><span class="pg-name">AVISOS</span><span class="pg-count">1</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
+<div class="product" id="cgAvOpt" onclick="cgToggleAvisos()">
+<div><strong>AVISOS DA DEFESA CIVIL</strong><small id="cgAvInfo">Toque para ligar</small></div><div class="dot"></div>
+</div>
+</div>
+</details>
 <details class="pg" data-group="satelite">
 <summary><span class="pg-ico">◎</span><span class="pg-name">SATÉLITE</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
@@ -2561,6 +2569,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button id="menu-temperature_gfs" onclick="selectProduct('temperature_gfs');closeEconomyMenu()">TEMPERATURE GLOBAL · ECMWF / NOAA GFS 0,25°</button>
 <button id="menu-cape_gfs" onclick="selectProduct('cape_gfs');closeEconomyMenu()">ÍNDICE CAPE · NOAA GFS</button>
 <button id="menu-ozone_gfs" onclick="selectProduct('ozone_gfs');closeEconomyMenu()">OZONE LAYER · NOAA GFS</button>
+<button id="menu-avisos" onclick="cgToggleAvisos();closeEconomyMenu()">AVISOS DA DEFESA CIVIL</button>
 <button id="menu-stsc" onclick="toggleSTSC();closeEconomyMenu()">ATIVAR / DESATIVAR TSC</button>
 <hr style="border:0;border-top:1px solid #e7edf5;margin:10px 0"/>
 <button class="secondary" onclick="toggleEconomy()">SAIR DO MODO ECONOMIA</button>
@@ -14672,6 +14681,55 @@ self.onmessage=async function(e){
   }
  }
  drawMap();update();
+})();
+</script>
+<style>
+#cgAvOpt.on{outline:2px solid #fbbf24;outline-offset:-2px}
+#cgAvCard{position:fixed;left:14px;right:14px;top:16%;max-width:420px;margin:auto;max-height:65vh;overflow:auto;z-index:2500;background:#1f2430;color:#fff;border-radius:18px;padding:16px;box-shadow:0 10px 40px #000a;font-size:14px;line-height:1.5;white-space:pre-line}
+#cgAvCard h3{margin:0 0 8px;font-size:17px}
+#cgAvCard small{display:block;color:#aab4c5;margin-top:10px}
+#cgAvCard button{width:100%;margin-top:12px;padding:11px;border:0;border-radius:10px;background:#3b82f6;color:#fff;font-weight:700}
+</style>
+<div id="cgAvCard" hidden></div>
+<script>
+(function(){
+ const url=String(RADAR_IMAGE_PROXY).replace(/radar-image$/,"avisos");
+ const card=document.getElementById("cgAvCard"),info=document.getElementById("cgAvInfo");
+ const COLORS={Extreme:"#dc2626",Severe:"#f97316",Moderate:"#facc15",Minor:"#38bdf8"};
+ map.createPane("cgAvisos").style.zIndex=450;
+ const renderer=L.svg({pane:"cgAvisos"}),group=L.layerGroup();
+ let timer=null;
+ const when=t=>t?new Date(t).toLocaleString("pt-BR",{dateStyle:"short",timeStyle:"short"}):"—";
+ function el(tag,text){const e=document.createElement(tag);e.textContent=text;card.appendChild(e);return e;}
+ function show(a){
+  card.textContent="";
+  el("h3","⚠ ALERTA · "+(a.event||"Defesa Civil")).style.color=COLORS[a.severity]||"#fff";
+  el("div",a.description||a.headline||"");
+  if(a.instruction)el("div","\n"+a.instruction);
+  el("small",(a.sender||"Defesa Civil")+" · "+a.area+"\nEnviado: "+when(a.sent)+" · Válido até: "+when(a.expires)+"\nFonte: IDAP. Emergência: 199 (Defesa Civil) ou 193.");
+  el("button","OK").onclick=()=>{card.hidden=true;};
+  card.hidden=false;
+ }
+ async function load(){
+  info.textContent="Carregando avisos… (a primeira vez pode demorar)";
+  try{
+   const r=await fetch(url),j=await r.json();
+   if(!r.ok)throw new Error(j.error||r.status);
+   group.clearLayers();
+   j.alerts.forEach(a=>a.polygons.forEach(p=>{
+    const c=COLORS[a.severity]||"#a78bfa";
+    L.polygon(p,{renderer,color:c,weight:3,fillColor:c,fillOpacity:.18}).on("click",e=>{L.DomEvent.stop(e);show(a);}).addTo(group);
+   }));
+   if(map.hasLayer(group))info.textContent="Ligado · "+j.alerts.length+" aviso(s) vigente(s) · toque no polígono";
+  }catch(e){info.textContent="Falha ao buscar os avisos. Toque para desligar e ligar de novo.";console.warn("Avisos:",e);}
+ }
+ window.cgToggleAvisos=function(){
+  const on=!map.hasLayer(group);
+  document.getElementById("cgAvOpt").classList.toggle("on",on);
+  clearInterval(timer);
+  if(on){group.addTo(map);load();timer=setInterval(load,300000);}
+  else{map.removeLayer(group);card.hidden=true;info.textContent="Toque para ligar";}
+ };
 })();
 </script>
 </body>
