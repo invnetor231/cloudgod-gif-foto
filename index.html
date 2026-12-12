@@ -3512,6 +3512,61 @@ function btGibsExists(ms){
   im.src=BT_GIBS.replace("{t}",btIso(ms))+"3/4/2.png";
  });
 }
+// repete até 3 vezes o bloco que falhar (rede móvel / limite da NASA)
+function btGibsRetry(layer){
+ layer.on("tileerror",e=>{
+  const t=e.tile,url=t.src.split("?")[0];
+  t.btTry=(t.btTry||0)+1;
+  if(t.btTry<=3)setTimeout(()=>{if(t.parentNode)t.src=url+"?r="+t.btTry;},900*t.btTry);
+ });
+}
+// coloca o quadro no mapa e avisa quando todos os blocos visíveis chegaram
+function btGibsEnsure(group,frame){
+ if(frame.ready)return Promise.resolve(true);
+ if(group.hasLayer(frame.layer)){
+  if(frame.wait)return frame.wait;
+  if(frame.layer._map&&!frame.layer.isLoading()){frame.ready=true;return Promise.resolve(true);}
+ }
+ frame.wait=new Promise(resolve=>{
+  const layer=frame.layer;
+  const end=ok=>{clearTimeout(timer);layer.off("load",onLoad);layer.off("remove",onRemove);frame.ready=ok;frame.wait=null;resolve(ok);};
+  const onLoad=()=>end(true),onRemove=()=>end(false);
+  const timer=setTimeout(()=>end(false),15000);
+  layer.on("load",onLoad);layer.on("remove",onRemove);
+  if(layer!==group.cur)layer.setOpacity(0);
+  group.addLayer(layer);
+ });
+ return frame.wait;
+}
+// pré-carrega os outros quadros do loop, 2 por vez, do mais novo para o mais antigo
+function btGibsPreload(){
+ const group=goes13Layer;
+ if(!group||goes13Kind!=="gibs"||!map.hasLayer(group))return;
+ const run=group.run=(group.run||0)+1;
+ const queue=getLoopFrameIndexes().map(i=>frames[i]).filter(f=>f&&f.gibs&&!f.ready).reverse();
+ const total=queue.length;let done=0;
+ const alive=()=>run===group.run&&goes13Layer===group&&map.hasLayer(group)&&currentProduct==="brightness";
+ const worker=async()=>{
+  while(alive()&&queue.length){
+   await btGibsEnsure(group,queue.shift());done++;
+   const el=document.getElementById("message");
+   if(el&&alive()&&!loopActive)el.textContent=done<total?"Carregando quadros IR… "+done+"/"+total:"✓ Quadros IR prontos · GOES-19 Banda 13 · NASA GIBS";
+  }
+ };
+ worker();worker();
+}
+// ao arrastar/dar zoom só o quadro visível baixa blocos; o resto volta depois
+map.on("movestart zoomstart",()=>{
+ const g=goes13Layer;
+ if(!g||goes13Kind!=="gibs"||!frames.length||!frames[0].gibs)return;
+ g.run=(g.run||0)+1;
+ frames.forEach(f=>{f.ready=false;if(f.layer!==g.cur)g.removeLayer(f.layer);});
+});
+let btGibsMoveTimer=null;
+map.on("moveend",()=>{
+ clearTimeout(btGibsMoveTimer);
+ btGibsMoveTimer=setTimeout(()=>{if(currentProduct==="brightness")btGibsPreload();},600);
+});
 function btGibsGroup(){
  const g=L.layerGroup();
  g.cur=null;
@@ -3530,9 +3585,11 @@ refreshGOES13=async function(){
  if(el)el.textContent="Procurando a imagem mais recente do satélite…";
  const base=Math.floor(Date.now()/600000)*600000;
  let latest=0;
- for(let k=1;k<=36&&!latest;k++){
-  if(await btGibsExists(base-k*600000))latest=base-k*600000;
+ for(let k=1;k<=36&&!latest;k+=6){
+  const times=[0,1,2,3,4,5].map(i=>base-(k+i)*600000);
+  const ok=await Promise.all(times.map(btGibsExists));
   if(!valid())return;
+  latest=times[ok.indexOf(true)]||0;
  }
  if(!latest){if(el)el.textContent="NASA GIBS indisponível agora; usando a imagem da NOAA.";return btRefreshNOAA();}
  if(goes13Layer&&map.hasLayer(goes13Layer))map.removeLayer(goes13Layer);
@@ -3541,31 +3598,38 @@ refreshGOES13=async function(){
  for(let k=wanted-1;k>=0;k--){
   const ms=latest-k*600000;
   const layer=L.tileLayer(BT_GIBS.replace("{t}",btIso(ms))+"{z}/{y}/{x}.png",
-   {maxNativeZoom:6,maxZoom:19,opacity:0,zIndex:300,crossOrigin:"anonymous",updateWhenZooming:false,attribution:"NASA GIBS",bounds:BT_SA_VIEW,noWrap:true,pane:"cgIrPane"});
+   {maxNativeZoom:6,maxZoom:19,opacity:0,zIndex:300,crossOrigin:"anonymous",updateWhenZooming:false,updateWhenIdle:true,keepBuffer:1,attribution:"NASA GIBS",bounds:BT_SA_VIEW,noWrap:true,pane:"cgIrPane"});
   layer.btFrame=true;
   list.push({ms,time:btLabelFromMs(ms),images:[],bt:true,gibs:true,layer});
  }
  // divisas e nomes das cidades por cima, nítidos em qualquer zoom
  L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
   {maxZoom:19,zIndex:400,crossOrigin:"anonymous",pane:"cgIrLabels"}).addTo(group);
- list.forEach(f=>f.layer.addTo(group));
+ list.forEach(f=>btGibsRetry(f.layer));
  goes13Layer=group;goes13Kind="gibs";goes13Enabled=true;
  frames=list;currentFrame=list.length-1;
  group.addTo(map);
  await btShowFrame(currentFrame);
+ if(!valid())return;
+ btGibsPreload();
  if(el&&valid())el.textContent="✓ GOES-19 Banda 13 · América do Sul · NASA GIBS · 2 km · "+list.length+" quadros · último: "+btLabelFromMs(latest);
 };
 const btShowFrameNOAA=btShowFrame;
 btShowFrame=async function(index){
  if(!frames.length||!frames[0].gibs)return btShowFrameNOAA(index);
  currentFrame=(index+frames.length)%frames.length;
- const frame=frames[currentFrame];
- goes13Layer.cur=frame.layer;goes13Layer.setOpacity();
+ const frame=frames[currentFrame],group=goes13Layer;
+ const ticket=group.ticket=(group.ticket||0)+1;
+ const loading=btGibsEnsure(group,frame);
+ if(!group.cur){group.cur=frame.layer;group.setOpacity();}
  const act=getLoopFrameIndexes(),pos=Math.max(0,act.indexOf(currentFrame)),sel=selectedFrameCount();
  const tl=document.getElementById("timeline");tl.max=Math.max(0,act.length-1);tl.value=pos;
  document.getElementById("frameCounter").textContent=Math.min(frames.length,sel)+"/"+sel;
  document.getElementById("frameNumber").textContent=(pos+1)+" / "+act.length;
  document.getElementById("frameDate").textContent=String(frame.time);
+ await loading;
+ if(ticket!==group.ticket||goes13Layer!==group||!group.hasLayer(frame.layer))return;
+ group.cur=frame.layer;group.setOpacity();
 };
 // ============================================
 // INDICADOR EXPERIMENTAL DE AMBIENTE FAVORÁVEL A TORNADOS
