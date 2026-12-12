@@ -615,7 +615,7 @@ app.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature',
-    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames'],
+    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames', '/api/ipmet-wms'],
     cptec: {
       upstream: 'https://nowcasting.cptec.inpe.br/api/v1',
       dnsFallback: ['1.1.1.1', '8.8.8.8'],
@@ -2498,6 +2498,83 @@ app.get('/api/ipmet-frames', async (req, res) => {
   } catch (error) {
     if (hit) return res.json(hit.data);          // IPMet fora do ar: serve o ultimo bom
     return res.status(502).json({ error: 'Não consegui ler os quadros do IPMet: ' + (error?.message || error) });
+  }
+});
+
+// /api/ipmet-wms: repassa os pedidos de imagem (WMS GetMap) ao MapServer do IPMet pelo servidor.
+// Assim o IPMet recebe o pedido como se viesse da propria pagina dele (Referer) e o navegador
+// nao esbarra em bloqueio de hotlink/CORP. Destino fixo; so aceita parametros validados.
+const IPMET_WMS_URL = 'https://www.ipmetradar.com.br/cgi-bin/mapserv.fcgi';
+const IPMET_MAP_RE = /^\/[A-Za-z0-9_\-./]{3,220}\.map$/;
+const IPMET_LAYER_RE = /^[A-Za-z0-9_\-., ]{1,80}$/;
+const IPMET_BBOX_RE = /^-?\d+(\.\d+)?(e[+-]?\d+)?(,-?\d+(\.\d+)?(e[+-]?\d+)?){3}$/i;
+const ipmetTileCache = new Map();
+const IPMET_TILE_TTL_MS = 3 * 60 * 1000;
+const IPMET_TILE_MAX = 250;
+
+app.options('/api/ipmet-wms', (_req, res) => {
+  applyRadarImageCors(res);
+  res.status(204).end();
+});
+
+app.get('/api/ipmet-wms', async (req, res) => {
+  applyRadarImageCors(res);
+  const q = {};
+  for (const [k, v] of Object.entries(req.query)) q[k.toLowerCase()] = Array.isArray(v) ? v[0] : v;
+  const mapfile = String(q.map || '');
+  const layers = String(q.layers || '');
+  const bbox = String(q.bbox || '');
+  const width = parseInt(q.width, 10);
+  const height = parseInt(q.height, 10);
+  const srs = String(q.srs || q.crs || 'EPSG:900913').toUpperCase();
+  const version = String(q.version || '1.1.1') === '1.3.0' ? '1.3.0' : '1.1.1';
+  const bad = (msg) => res.status(400).json({ error: msg });
+  if (!IPMET_MAP_RE.test(mapfile) || mapfile.includes('..')) return bad('Mapfile inválido.');
+  if (!IPMET_LAYER_RE.test(layers)) return bad('Camada inválida.');
+  if (!IPMET_BBOX_RE.test(bbox)) return bad('BBOX inválido.');
+  if (!(width >= 16 && width <= 2048 && height >= 16 && height <= 2048)) return bad('Tamanho inválido.');
+  if (!['EPSG:900913', 'EPSG:3857'].includes(srs)) return bad('Projeção não permitida.');
+
+  const params = new URLSearchParams({
+    map: mapfile, service: 'WMS', version, request: 'GetMap', layers, styles: '',
+    format: 'image/png', transparent: 'true'
+  });
+  params.set(version === '1.3.0' ? 'crs' : 'srs', 'EPSG:900913');
+  params.set('bbox', bbox);
+  params.set('width', String(width));
+  params.set('height', String(height));
+  const upstreamUrl = IPMET_WMS_URL + '?' + params.toString();
+
+  const sendPng = (body) => {
+    res.set({ 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=180', 'X-Content-Type-Options': 'nosniff' });
+    return res.status(200).send(body);
+  };
+  const hit = ipmetTileCache.get(upstreamUrl);
+  if (hit && hit.expiresAt > Date.now()) return sendPng(hit.body);
+
+  try {
+    const upstream = await fetchWithTimeout(upstreamUrl, {
+      headers: {
+        'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD/1.0)',
+        'Accept': 'image/png,image/*;q=0.8,*/*;q=0.5',
+        'Referer': 'https://www.ipmetradar.com.br/radargis/'
+      },
+      cache: 'no-store'
+    }, 15000);
+    const body = Buffer.from(await upstream.arrayBuffer());
+    if (!upstream.ok) {
+      return res.status(502).json({ error: 'O IPMet respondeu HTTP ' + upstream.status + '.', detalhe: body.toString('utf8', 0, 300) });
+    }
+    if (detectImageType(body) !== 'image/png') {
+      return res.status(502).json({ error: 'O IPMet não devolveu uma imagem PNG.', detalhe: body.toString('utf8', 0, 400) });
+    }
+    if (body.length <= 400 * 1024) {
+      ipmetTileCache.set(upstreamUrl, { body, expiresAt: Date.now() + IPMET_TILE_TTL_MS });
+      while (ipmetTileCache.size > IPMET_TILE_MAX) ipmetTileCache.delete(ipmetTileCache.keys().next().value);
+    }
+    return sendPng(body);
+  } catch (error) {
+    return res.status(502).json({ error: 'Não consegui ler a imagem do IPMet: ' + (error?.message || error) });
   }
 });
 

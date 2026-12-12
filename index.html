@@ -12340,13 +12340,13 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
 </script>
 <script>
 /* RADAR IPMET · reflectividade (CAPPI 3,5 km e PPI 0°) do Radar GIS do IPMet/UNESP (Bauru + Presidente Prudente).
-   Mesmo método do site deles: frames.php lista os quadros (mapfiles) e o MapServer devolve WMS em PNG transparente,
-   então não precisa recortar mapa. Se o IPMet bloquear a leitura direta (CORS), usa o proxy /api/ipmet-frames. */
+   Mesmo método do site deles: frames.php lista os quadros (mapfiles) e o MapServer devolve WMS em PNG transparente.
+   A lista vem por /api/ipmet-frames e as imagens por /api/ipmet-wms (servidor); se isso falhar, tenta direto no IPMet. */
 (function(){
  if(typeof L==="undefined"||!window.map||typeof window.selectProduct!=="function")return;
- const map=window.map,SITE="https://www.ipmetradar.com.br",MAPSERV=SITE+"/cgi-bin/mapserv.fcgi";
+ const map=window.map,SITE="https://www.ipmetradar.com.br",MAPSERV=SITE+"/cgi-bin/mapserv.fcgi",PROXY="/api/ipmet-wms";
  const PRODS={ipmet_cappi:{p:"cappi",nome:"CAPPI 3,5 km",zoom:7},ipmet_ppi:{p:"ppi",nome:"PPI 0°",zoom:6}};
- const N=8,CENTER=[-22.3,-49.8];
+ const N=8,CENTER=[-22.3,-49.8],MODES=["proxy","direct"];
  const crs=L.Util.extend({},L.CRS.EPSG3857,{code:"EPSG:900913"}); /* o mapfile deles anuncia 900913 */
  const fmt=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
  const toDate=ts=>new Date(Date.UTC(+ts.slice(0,4),+ts.slice(4,6)-1,+ts.slice(6,8),+ts.slice(8,10),+ts.slice(10,12),+(ts.slice(12,14)||0)));
@@ -12359,12 +12359,13 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   +'<details style="margin-top:6px"><summary>Opacidade e legenda</summary>'
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:6px">Opacidade<input data-op type="range" min="20" max="100" value="75" style="flex:1"></label>'
   +'<img data-leg alt="Legenda de refletividade" referrerpolicy="no-referrer" style="max-width:100%;margin-top:6px" src="'+SITE+'/imagens/legenda-chuva.jpg" onerror="this.style.display=\'none\'">'
+  +'<a data-test href="#" target="_blank" rel="noopener" style="display:none;margin-top:6px">Abrir imagem de teste</a>'
   +'<div style="margin-top:4px;color:#8293a8">Radar © IPMet/UNESP</div></details>';
  map.getContainer().appendChild(box);
  L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);
  const q=n=>box.querySelector("[data-"+n+"]");
- const play=q("play"),time=q("time"),label=q("label"),opSlider=q("op");
- let frames=[],i=0,timer=null,refresh=null,playing=true,request=0,open=false,cur=null,op=0.75;
+ const play=q("play"),time=q("time"),label=q("label"),opSlider=q("op"),testA=q("test");
+ let frames=[],i=0,timer=null,refresh=null,playing=true,request=0,open=false,cur=null,op=0.75,okMode=null;
  async function getJson(url){const r=await fetch(url,{cache:"no-store"});let j=null;try{j=await r.json();}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j;}
  async function getFrames(p){
   const qs="p="+p+"&n="+N,errs=[];
@@ -12374,13 +12375,16 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   }
   throw new Error(errs.join(" / "));
  }
- function make(layerName,mapfile){
-  return L.tileLayer.wms(MAPSERV+"?map="+mapfile,{
+ function make(layerName,mapfile,mode){
+  const url=mode==="proxy"?PROXY+"?map="+encodeURIComponent(mapfile):MAPSERV+"?map="+mapfile;
+  return L.tileLayer.wms(url,{
    layers:layerName,format:"image/png",transparent:true,version:"1.1.1",crs:crs,uppercase:true,
    tileSize:512,opacity:0,zIndex:500,updateWhenIdle:true,keepBuffer:1,referrerPolicy:"no-referrer",
    attribution:"Radar © IPMet/UNESP"
   });
  }
+ const testUrl=(layer,mapfile)=>PROXY+"?map="+encodeURIComponent(mapfile)+"&service=WMS&version=1.1.1&request=GetMap&layers="+encodeURIComponent(layer)
+  +"&styles=&format=image%2Fpng&transparent=true&srs=EPSG%3A900913&bbox=-6000000,-3000000,-4800000,-2100000&width=800&height=600";
  function show(n){
   if(!frames.length)return;
   i=(n+frames.length)%frames.length;
@@ -12393,6 +12397,31 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   if(open&&playing&&frames.length>1)timer=setTimeout(()=>{show(i+1);tick();},i===frames.length-1?1500:600);
  }
  function clear(){frames.forEach(f=>{try{map.removeLayer(f.layer);}catch(e){}});frames=[];}
+ /* tenta carregar as imagens por um caminho (servidor ou direto); se nenhuma chegar, passa para o próximo */
+ function start(mine,j,list,modes){
+  if(mine!==request||!open)return;
+  const mode=modes[0];
+  clear();
+  frames=list.map(x=>({ts:x.ts,layer:make(j.layer,x.map,mode)}));
+  const newest=frames.length-1,first=frames[newest].layer;
+  let ok=0,err=0,settled=false,tm=null;
+  const settle=good=>{
+   if(settled)return;settled=true;clearTimeout(tm);
+   if(mine!==request||!open)return;
+   if(good){
+    okMode=mode;
+    frames.forEach((f,k)=>{if(k!==newest)f.layer.addTo(map);});
+    show(i);tick();
+   }else if(modes.length>1){start(mine,j,list,modes.slice(1));}
+   else{label.textContent="Imagens não carregaram";box.querySelector("details").open=true;}
+  };
+  first.on("tileload",()=>{ok++;});
+  first.on("tileerror",()=>{err++;if(!ok&&err>=2)settle(false);});
+  first.once("load",()=>settle(ok>0));
+  tm=setTimeout(()=>settle(ok>0),10000);
+  time.max=frames.length-1;
+  first.addTo(map);show(newest); /* o mais recente primeiro; os outros entram quando ele chegar */
+ }
  async function load(){
   const mine=++request;
   label.textContent="Carregando…";
@@ -12402,20 +12431,9 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   if(mine!==request||!open)return;
   const list=j.quadros.slice(-N);
   if(!list.length){label.textContent="Sem quadros disponíveis";return;}
-  clear();
-  frames=list.map(x=>({ts:x.ts,layer:make(j.layer,x.map)}));
-  time.max=frames.length-1;
-  const newest=frames.length-1;
-  frames[newest].layer.addTo(map);show(newest); /* o mais recente primeiro; os outros entram depois */
-  let started=false;
-  const rest=()=>{
-   if(started||mine!==request||!open)return;
-   started=true;
-   frames.forEach((f,k)=>{if(k!==newest)f.layer.addTo(map);});
-   show(i);tick();
-  };
-  frames[newest].layer.once("load",rest);
-  setTimeout(rest,8000);
+  testA.href=testUrl(j.layer,list[list.length-1].map);testA.style.display="inline";
+  const modes=okMode?[okMode].concat(MODES.filter(m=>m!==okMode)):MODES.slice();
+  start(mine,j,list,modes);
  }
  function stop(){open=false;request++;clearTimeout(timer);clearInterval(refresh);clear();}
  function close(){
@@ -12445,7 +12463,7 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===product));
   const sub=document.getElementById("subtitle");
   if(sub)sub.textContent="IPMET · RADAR BAURU + PRES. PRUDENTE · "+cur.nome.toUpperCase();
-  open=true;playing=true;play.textContent="PAUSAR";label.textContent="Carregando…";
+  open=true;playing=true;play.textContent="PAUSAR";label.textContent="Carregando…";testA.style.display="none";
   try{map.removeLayer(radarGroup);}catch(e){}
   box.style.display="block";
   if(!wasOpen)map.setView(CENTER,cur.zoom);
