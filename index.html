@@ -14310,5 +14310,251 @@ self.onmessage=async function(e){
  window.cgWorkerPoolInfo=()=>({supported:supported,broken:broken,workers:pool.length,queued:queue.length});
 })();
 </script>
+<style id="cgCompassCss">
+.cg-cp-btn a{font-size:18px!important;line-height:30px!important;text-align:center;text-decoration:none}
+.cg-cp-panel{position:absolute;left:10px;bottom:30px;z-index:1200;width:min(310px,calc(100% - 20px));max-height:calc(100% - 80px);overflow:auto;background:rgba(8,20,36,.96);border:1px solid #36516e;border-radius:16px;color:#eaf2ff;padding:12px;font:12px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.55);display:none}
+.cg-cp-panel.open{display:block}
+.cg-cp-head{display:flex;align-items:center;justify-content:space-between;font-weight:900;letter-spacing:.04em;margin-bottom:6px}
+.cg-cp-x{background:none;border:0;color:#9fb4cd;font-size:18px;cursor:pointer;padding:2px 6px}
+.cg-cp-rose{display:block;width:min(210px,70%);margin:2px auto 6px}
+.cg-cp-big{text-align:center;font-size:19px;font-weight:900;color:#ffcf33;min-height:24px}
+.cg-cp-sub{text-align:center;font-size:13px;font-weight:700;margin:2px 0 6px;min-height:18px}
+.cg-cp-sub.ok{color:#4cff9a}
+.cg-cp-msg{font-size:11px;color:#9fb4cd;min-height:15px;margin:2px 0 8px;text-align:center}
+.cg-cp-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.cg-cp-grid button{background:#102238;color:#eaf2ff;border:1px solid #36516e;border-radius:10px;padding:9px 6px;font-size:11px;font-weight:800;cursor:pointer}
+.cg-cp-grid button.on{background:#1677ff;border-color:#69cfff}
+.cg-cp-grid button:active{transform:scale(.97)}
+.cg-cp-adj{display:flex;align-items:center;justify-content:center;gap:10px;margin-top:8px;font-size:11px;color:#9fb4cd}
+.cg-cp-adj button{background:#102238;color:#eaf2ff;border:1px solid #36516e;border-radius:8px;width:34px;height:28px;font-size:15px;cursor:pointer}
+.cg-cp-decl{text-align:center;font-size:10px;color:#7d92ab;margin-top:6px}
+.cg-cp-target{background:none;border:0}
+.cg-cp-target span{display:block;font-size:26px;line-height:26px;text-align:center;filter:drop-shadow(0 0 4px #000)}
+.leaflet-container.cg-cp-pick{cursor:crosshair!important}
+</style>
+<script>
+/* ============================================================
+   BÚSSOLA ATÉ O ALVO (supercélula vista no satélite)
+   Marque a tempestade no mapa; a bússola mostra para onde olhar e a distância a partir do seu GPS.
+   Usa o sensor do celular (com declinação magnética) e calibra pelo Sol para não errar o rumo.
+   ============================================================ */
+(function(){
+ "use strict";
+ if(!window.L||!window.map)return;
+ const map=window.map,R2D=Math.PI/180,KEY="cgCompassV1";
+ let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||"{}")||{};}catch(_){}
+ const S={open:false,pos:null,acc:null,raw:null,target:saved.target||null,pick:false,cal:Number(saved.cal)||0,sensor:false,kind:"",watch:null,decl:null,lastOri:0,hd:null};
+ const norm=a=>((a%360)+360)%360, diff=(a,b)=>((a-b+540)%360)-180;
+ function save(){try{localStorage.setItem(KEY,JSON.stringify({target:S.target,cal:S.cal}));}catch(_){}}
+ /* ---------- geometria ---------- */
+ function bearing(a,b){
+  const f1=a.lat*R2D,f2=b.lat*R2D,dl=(b.lon-a.lon)*R2D;
+  return norm(Math.atan2(Math.sin(dl)*Math.cos(f2),Math.cos(f1)*Math.sin(f2)-Math.sin(f1)*Math.cos(f2)*Math.cos(dl))/R2D);
+ }
+ function dist(a,b){
+  const f1=a.lat*R2D,f2=b.lat*R2D,df=f2-f1,dl=(b.lon-a.lon)*R2D;
+  const h=Math.sin(df/2)**2+Math.cos(f1)*Math.cos(f2)*Math.sin(dl/2)**2;
+  return 2*6371.0088*Math.asin(Math.min(1,Math.sqrt(h)));
+ }
+ const N16=["N","NNE","NE","ENE","L","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];
+ const LONG={N:"NORTE",NNE:"NORTE-NORDESTE",NE:"NORDESTE",ENE:"LESTE-NORDESTE",L:"LESTE",ESE:"LESTE-SUDESTE",SE:"SUDESTE",SSE:"SUL-SUDESTE",S:"SUL",SSO:"SUL-SUDOESTE",SO:"SUDOESTE",OSO:"OESTE-SUDOESTE",O:"OESTE",ONO:"OESTE-NOROESTE",NO:"NOROESTE",NNO:"NORTE-NOROESTE"};
+ const card=b=>N16[Math.round(norm(b)/22.5)%16];
+ const fmtKm=k=>k<10?k.toFixed(1).replace(".",","):Math.round(k).toString();
+ /* ---------- declinação magnética aproximada (Brasil, leste positivo) ---------- */
+ const DECL=[[-23.55,-46.63,-21.6],[-22.9,-43.2,-23.0],[-19.9,-43.9,-22.2],[-15.8,-47.9,-21.4],[-16.7,-49.3,-20.8],[-18.9,-48.3,-21.5],[-12.97,-38.5,-22.5],
+  [-8.05,-34.9,-21.8],[-9.7,-35.7,-22.0],[-5.8,-35.2,-21.3],[-3.7,-38.5,-20.7],[-5.1,-42.8,-20.0],[-2.5,-44.3,-19.5],[-1.45,-48.5,-18.3],[0.03,-51.07,-17.5],
+  [-2.4,-54.7,-15.9],[-3.1,-60.0,-13.4],[2.8,-60.7,-11.5],[-8.76,-63.9,-10.5],[-9.97,-67.8,-8.5],[-4.2,-69.9,-6.5],[-15.6,-56.1,-15.5],[-20.5,-54.6,-16.9],
+  [-10.2,-48.3,-20.2],[-20.3,-40.3,-23.4],[-25.4,-49.3,-18.4],[-27.6,-48.5,-17.4],[-30.0,-51.2,-14.0],[-29.7,-53.8,-12.5],[-25.5,-54.6,-12.0],[-25.3,-57.6,-9.6],[-34.9,-56.2,-8.0]];
+ function declination(lat,lon){
+  const ds=DECL.map(p=>({d:Math.hypot(p[0]-lat,(p[1]-lon)*Math.cos(lat*R2D)),v:p[2]})).sort((a,b)=>a.d-b.d);
+  if(ds[0].d<0.05)return ds[0].v;
+  let sw=0,sv=0;for(let i=0;i<4;i++){const w=1/(ds[i].d*ds[i].d);sw+=w;sv+=w*ds[i].v;}
+  return sv/sw;
+ }
+ /* ---------- posição do Sol (para calibrar) ---------- */
+ function sunPos(date,lat,lon){
+  const jd=date.getTime()/86400000+2440587.5,n=jd-2451545.0;
+  const L=norm(280.460+0.9856474*n),g=norm(357.528+0.9856003*n)*R2D;
+  const lam=(L+1.915*Math.sin(g)+0.020*Math.sin(2*g))*R2D,eps=(23.439-0.0000004*n)*R2D;
+  const ra=Math.atan2(Math.cos(eps)*Math.sin(lam),Math.cos(lam)),dec=Math.asin(Math.sin(eps)*Math.sin(lam));
+  const gmst=norm((18.697374558+24.06570982441908*n)*15),H=(gmst+lon)*R2D-ra,f=lat*R2D;
+  const alt=Math.asin(Math.sin(f)*Math.sin(dec)+Math.cos(f)*Math.cos(dec)*Math.cos(H));
+  const az=Math.atan2(-Math.sin(H),Math.tan(dec)*Math.cos(f)-Math.sin(f)*Math.cos(H));
+  return{alt:alt/R2D,az:norm(az/R2D)};
+ }
+ window.cgCompassMath={bearing:bearing,dist:dist,sunPos:sunPos,declination:declination};
+ /* ---------- interface ---------- */
+ const Ctl=L.Control.extend({
+  options:{position:"topleft"},
+  onAdd:function(){
+   const d=L.DomUtil.create("div","leaflet-bar leaflet-control cg-cp-btn");
+   const a=L.DomUtil.create("a","",d);a.href="#";a.title="Bússola até o alvo (supercélula)";a.setAttribute("role","button");a.setAttribute("aria-label","Bússola");a.textContent="🧭";
+   L.DomEvent.disableClickPropagation(d);
+   L.DomEvent.on(a,"click",e=>{L.DomEvent.preventDefault(e);toggle();});
+   return d;
+  }
+ });
+ map.addControl(new Ctl());
+ const panel=document.createElement("div");panel.className="cg-cp-panel";
+ let ticks="";
+ for(let a=0;a<360;a+=10){const mj=a%30===0;ticks+='<line x1="100" y1="'+(mj?10:14)+'" x2="100" y2="20" stroke="'+(mj?"#eaf2ff":"#6f86a3")+'" stroke-width="'+(mj?2:1)+'" transform="rotate('+a+' 100 100)"/>';}
+ const lab=(t,a,c,s)=>'<text x="100" y="'+(s>14?40:38)+'" text-anchor="middle" font-size="'+s+'" font-weight="900" fill="'+c+'" transform="rotate('+a+' 100 100)">'+t+'</text>';
+ const labels=lab("N",0,"#ff4d5e",20)+lab("L",90,"#eaf2ff",16)+lab("S",180,"#eaf2ff",16)+lab("O",270,"#eaf2ff",16)+lab("NE",45,"#9fb4cd",11)+lab("SE",135,"#9fb4cd",11)+lab("SO",225,"#9fb4cd",11)+lab("NO",315,"#9fb4cd",11);
+ panel.innerHTML=
+  '<div class="cg-cp-head"><span>🧭 BÚSSOLA ATÉ O ALVO</span><button class="cg-cp-x" type="button" data-a="close" aria-label="Fechar">✕</button></div>'+
+  '<svg class="cg-cp-rose" viewBox="0 0 200 200" aria-hidden="true">'+
+   '<circle cx="100" cy="100" r="96" fill="#0b1a2d" stroke="#36516e" stroke-width="2"/>'+
+   '<g id="cgcpCard">'+ticks+labels+
+    '<g id="cgcpArrow" style="display:none"><line x1="100" y1="100" x2="100" y2="52" stroke="#ffcf33" stroke-width="5" stroke-linecap="round"/><polygon points="100,44 88,66 112,66" fill="#ffcf33" stroke="#1d1500" stroke-width="1.5"/></g>'+
+   '</g>'+
+   '<circle cx="100" cy="100" r="6" fill="#eaf2ff" stroke="#0b1a2d" stroke-width="2"/>'+
+   '<polygon points="100,2 92,16 108,16" fill="#fff" stroke="#0b1a2d" stroke-width="1.5"/>'+
+  '</svg>'+
+  '<div class="cg-cp-big" id="cgcpBig">SEM ALVO</div><div class="cg-cp-sub" id="cgcpSub"></div><div class="cg-cp-msg" id="cgcpMsg"></div>'+
+  '<div class="cg-cp-grid">'+
+   '<button type="button" data-a="pick" id="cgcpPick">🎯 MARCAR ALVO NO MAPA</button>'+
+   '<button type="button" data-a="center">⌖ ALVO = CENTRO DO MAPA</button>'+
+   '<button type="button" data-a="gps" id="cgcpGps">📍 MEU GPS</button>'+
+   '<button type="button" data-a="sensor" id="cgcpSensor">🧭 ATIVAR SENSOR</button>'+
+   '<button type="button" data-a="sun">☀ CALIBRAR PELO SOL</button>'+
+   '<button type="button" data-a="clear">✕ LIMPAR ALVO</button>'+
+  '</div>'+
+  '<div class="cg-cp-adj"><span>AJUSTE FINO</span><button type="button" data-a="m5">−</button><b id="cgcpCal">0°</b><button type="button" data-a="p5">+</button></div>'+
+  '<div class="cg-cp-decl" id="cgcpDecl"></div>';
+ map.getContainer().appendChild(panel);
+ L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
+ const $=id=>panel.querySelector("#"+id);
+ const elCard=$("cgcpCard"),elArrow=$("cgcpArrow"),elBig=$("cgcpBig"),elSub=$("cgcpSub"),elMsg=$("cgcpMsg"),elDecl=$("cgcpDecl"),elCal=$("cgcpCal");
+ const msg=t=>{elMsg.textContent=t||"";};
+ /* ---------- camadas no mapa ---------- */
+ let tMk=null,line=null,uMk=null;
+ function drawMap(){
+  if(S.target){
+   const ll=[S.target.lat,S.target.lon];
+   if(!tMk)tMk=L.marker(ll,{icon:L.divIcon({className:"cg-cp-target",html:"<span>🎯</span>",iconSize:[26,26],iconAnchor:[13,13]}),keyboard:false,zIndexOffset:900}).addTo(map);
+   else tMk.setLatLng(ll);
+  }else if(tMk){map.removeLayer(tMk);tMk=null;}
+  if(S.target&&S.pos){
+   const pts=[[S.pos.lat,S.pos.lon],[S.target.lat,S.target.lon]];
+   if(!line)line=L.polyline(pts,{color:"#ffcf33",weight:3,dashArray:"8 8",opacity:.95,interactive:false}).addTo(map);else line.setLatLngs(pts);
+  }else if(line){map.removeLayer(line);line=null;}
+  const own=(typeof userMarker==="undefined")||!userMarker;
+  if(S.pos&&own){
+   if(!uMk)uMk=L.circleMarker([S.pos.lat,S.pos.lon],{radius:8,color:"#fff",weight:3,fillColor:"#1677ff",fillOpacity:1,interactive:false}).addTo(map);else uMk.setLatLng([S.pos.lat,S.pos.lon]);
+  }
+ }
+ /* ---------- atualização ---------- */
+ function currentDecl(){
+  const p=S.pos||map.getCenter&&{lat:map.getCenter().lat,lon:map.getCenter().lng};
+  return p?declination(p.lat,p.lon!==undefined?p.lon:p.lng):-20;
+ }
+ function update(){
+  S.decl=currentDecl();
+  S.hd=S.raw===null?null:norm(S.raw+S.decl+S.cal);
+  elCard.setAttribute("transform","rotate("+(S.hd===null?0:-S.hd).toFixed(1)+" 100 100)");
+  elCal.textContent=(S.cal>0?"+":"")+Math.round(S.cal)+"°";
+  elDecl.textContent="Declinação magnética estimada: "+Math.abs(S.decl).toFixed(1).replace(".",",")+"° "+(S.decl<0?"O":"L")+" (corrigida automaticamente)";
+  $("cgcpSensor").classList.toggle("on",S.sensor&&S.raw!==null);
+  $("cgcpGps").classList.toggle("on",S.watch!==null&&!!S.pos);
+  $("cgcpPick").classList.toggle("on",S.pick);
+  if(!S.target){elArrow.style.display="none";elBig.textContent="SEM ALVO";elSub.textContent="";elSub.className="cg-cp-sub";return;}
+  if(!S.pos){
+   elArrow.style.display="none";elBig.textContent="ALVO MARCADO";elSub.textContent="Toque em MEU GPS para ver direção e distância.";elSub.className="cg-cp-sub";return;
+  }
+  const b=bearing(S.pos,S.target),d=dist(S.pos,S.target),c=card(b);
+  elArrow.style.display="";elArrow.setAttribute("transform","rotate("+b.toFixed(1)+" 100 100)");
+  elBig.textContent=c+" · "+Math.round(b)+"° · "+fmtKm(d)+" km";
+  if(S.hd===null){
+   elSub.className="cg-cp-sub";elSub.textContent="Olhe para o "+LONG[c]+" (norte para cima na bússola)";
+  }else{
+   const dl=diff(b,S.hd),ad=Math.abs(dl);
+   if(ad<=8){elSub.className="cg-cp-sub ok";elSub.textContent="✔ APONTANDO PARA O ALVO";}
+   else{elSub.className="cg-cp-sub";elSub.textContent="Vire "+Math.round(ad)+"° para a "+(dl>0?"DIREITA ➜":"⬅ ESQUERDA");}
+  }
+ }
+ /* ---------- sensor ---------- */
+ function compassHeading(alpha,beta,gamma){
+  const x=beta*R2D,y=gamma*R2D,z=alpha*R2D;
+  const cY=Math.cos(y),cZ=Math.cos(z),sX=Math.sin(x),sY=Math.sin(y),sZ=Math.sin(z);
+  const Vx=-cZ*sY-sZ*sX*cY,Vy=-sZ*sY+cZ*sX*cY;
+  let h=Math.atan(Vx/Vy);if(Vy<0)h+=Math.PI;else if(Vx<0)h+=2*Math.PI;
+  return norm(h/R2D);
+ }
+ let raf=0;
+ function onOri(e){
+  let raw=null;
+  if(typeof e.webkitCompassHeading==="number"&&!isNaN(e.webkitCompassHeading))raw=e.webkitCompassHeading;
+  else if(e.alpha!=null&&e.beta!=null&&e.gamma!=null&&(e.absolute===true||S.kind==="abs"))raw=compassHeading(e.alpha,e.beta,e.gamma);
+  if(raw===null)return;
+  S.lastOri=Date.now();
+  S.raw=S.raw===null?raw:norm(S.raw+diff(raw,S.raw)*0.3);
+  if(!raf)raf=requestAnimationFrame(()=>{raf=0;update();});
+ }
+ async function enableSensor(){
+  if(S.sensor){msg("Sensor já ativo. Segure o celular em pé, como para fotografar.");return;}
+  try{
+   if(typeof DeviceOrientationEvent!=="undefined"&&typeof DeviceOrientationEvent.requestPermission==="function"){
+    const r=await DeviceOrientationEvent.requestPermission();
+    if(r!=="granted"){msg("Permissão do sensor negada. Libere 'Movimento e orientação' nos ajustes do navegador.");return;}
+   }
+  }catch(e){msg("Não consegui ativar o sensor ("+(e&&e.message||e)+"). Precisa de HTTPS.");return;}
+  const abs="ondeviceorientationabsolute" in window;
+  S.kind=abs?"abs":"rel";
+  window.addEventListener(abs?"deviceorientationabsolute":"deviceorientation",onOri,true);
+  S.sensor=true;msg("Sensor ativado. Gire o celular em 8 para calibrar e segure-o em pé.");
+  setTimeout(()=>{if(S.sensor&&S.raw===null)msg("Este aparelho/navegador não entrega a bússola. Use a rosa com o norte para cima.");},3000);
+  update();
+ }
+ function stopSensor(){
+  window.removeEventListener("deviceorientationabsolute",onOri,true);window.removeEventListener("deviceorientation",onOri,true);
+  S.sensor=false;S.raw=null;
+ }
+ /* ---------- GPS ---------- */
+ function startGps(){
+  if(!navigator.geolocation){msg("GPS indisponível neste navegador.");return;}
+  if(S.watch!==null)return;
+  msg("Obtendo sua posição…");
+  S.watch=navigator.geolocation.watchPosition(p=>{
+   S.pos={lat:p.coords.latitude,lon:p.coords.longitude};S.acc=p.coords.accuracy;
+   msg("GPS ok · precisão ±"+Math.round(S.acc)+" m");drawMap();update();
+  },err=>{S.watch=null;msg("GPS: "+err.message+". Libere a localização no navegador.");update();},{enableHighAccuracy:true,maximumAge:4000,timeout:25000});
+ }
+ function stopGps(){if(S.watch!==null){try{navigator.geolocation.clearWatch(S.watch);}catch(_){}S.watch=null;}}
+ /* ---------- ações ---------- */
+ function setTarget(lat,lon){S.target={lat:lat,lon:lon};S.pick=false;map.getContainer().classList.remove("cg-cp-pick");save();drawMap();update();}
+ map.on("click",e=>{if(!S.pick)return;setTarget(e.latlng.lat,e.latlng.lng);msg("Alvo marcado. Agora é só seguir a seta amarela.");});
+ function calibrateSun(){
+  if(S.raw===null){msg("Ative o sensor antes de calibrar.");return;}
+  const p=S.pos||{lat:map.getCenter().lat,lon:map.getCenter().lng},sp=sunPos(new Date(),p.lat,p.lon);
+  if(sp.alt<8){msg("O Sol está muito baixo ("+Math.round(sp.alt)+"°). Calibre com o Sol alto, ou use o AJUSTE FINO.");return;}
+  S.cal=diff(sp.az,norm(S.raw+S.decl));save();update();
+  msg("Calibrado pelo Sol (azimute "+Math.round(sp.az)+"°). Aponte a traseira do celular para o Sol sem olhar para ele.");
+ }
+ panel.addEventListener("click",e=>{
+  const b=e.target.closest("button[data-a]");if(!b)return;
+  const a=b.getAttribute("data-a");
+  if(a==="close")toggle(false);
+  else if(a==="pick"){S.pick=!S.pick;map.getContainer().classList.toggle("cg-cp-pick",S.pick);msg(S.pick?"Toque no mapa, em cima da supercélula.":"");update();}
+  else if(a==="center"){const c=map.getCenter();setTarget(c.lat,c.lng);msg("Alvo = centro do mapa (mira no meio da tela).");}
+  else if(a==="gps")startGps();
+  else if(a==="sensor")enableSensor();
+  else if(a==="sun")calibrateSun();
+  else if(a==="clear"){S.target=null;save();drawMap();update();msg("");}
+  else if(a==="m5"){S.cal=Math.max(-90,S.cal-5);save();update();}
+  else if(a==="p5"){S.cal=Math.min(90,S.cal+5);save();update();}
+ });
+ function toggle(force){
+  const open=typeof force==="boolean"?force:!S.open;
+  S.open=open;panel.classList.toggle("open",open);
+  if(open){
+   if(typeof userPosition!=="undefined"&&userPosition&&!S.pos)S.pos={lat:userPosition.lat,lon:userPosition.lon};
+   startGps();enableSensor();update();drawMap();
+  }else{
+   S.pick=false;map.getContainer().classList.remove("cg-cp-pick");stopSensor();stopGps();
+  }
+ }
+ drawMap();update();
+})();
+</script>
 </body>
 </html>
