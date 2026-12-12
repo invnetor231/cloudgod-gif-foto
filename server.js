@@ -610,12 +610,103 @@ app.route('/api/radar-image').get(async (req, res) => {
   }
 });
 
+// ---------------------------------------------------------------------------
+// Proxy de PIXELS para REALGOD / ULTRA CLOUD / SUPER RES (CPTEC, CEMADEN, IPMet, REDEMET).
+// O navegador só consegue ler os pixels de um raster (getImageData) se a imagem vier com
+// Access-Control-Allow-Origin. Estas fontes não mandam esse cabeçalho; por isso o servidor
+// busca a imagem e a devolve com CORS aberto. O destino fica restrito a uma lista de hosts.
+// Endpoint: /api/radar-pixels?url=<URL https da imagem>
+// ---------------------------------------------------------------------------
+const PIXEL_ALLOWED_SUFFIXES = ['.inpe.br', '.cemaden.gov.br', '.ipmetradar.com.br', '.decea.mil.br']
+  .concat(String(process.env.CLOUDGOD_PIXEL_HOSTS || '').split(',').map((h) => h.trim().toLowerCase()).filter(Boolean));
+const PIXEL_ALLOWED_EXACT = new Set(['ipmetradar.com.br', 'www.ipmetradar.com.br', 'inpe.br']);
+
+function isPixelHostAllowed(hostname) {
+  const host = String(hostname || '').toLowerCase();
+  if (!host || /^[0-9.]+$/.test(host) || host.includes(':')) return false; // sem IP literal
+  if (PIXEL_ALLOWED_EXACT.has(host)) return true;
+  return PIXEL_ALLOWED_SUFFIXES.some((suffix) => host === suffix.replace(/^\./, '') || host.endsWith(suffix));
+}
+
+app.options('/api/radar-pixels', (_req, res) => {
+  applyRadarImageCors(res);
+  res.status(204).end();
+});
+
+app.get('/api/radar-pixels', async (req, res) => {
+  applyRadarImageCors(res);
+  const rawUrl = typeof req.query.url === 'string' ? req.query.url : '';
+  let target;
+  try {
+    target = new URL(rawUrl);
+  } catch (_) {
+    return res.status(400).type('text/plain').send('URL de imagem inválida.');
+  }
+  if (target.protocol !== 'https:' || target.username || target.password || (target.port && target.port !== '443') || !isPixelHostAllowed(target.hostname)) {
+    return res.status(400).type('text/plain').send('Host de imagem não permitido.');
+  }
+
+  let lastError = null;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 25000);
+    try {
+      let current = new URL(target.href);
+      let upstream = null;
+      for (let hop = 0; hop < 4; hop++) {
+        if (current.protocol !== 'https:' || (current.port && current.port !== '443') || !isPixelHostAllowed(current.hostname)) {
+          throw new Error('Redirecionamento para host não permitido.');
+        }
+        upstream = await fetch(current.href, {
+          redirect: 'manual',
+          signal: controller.signal,
+          headers: { Accept: 'image/png,image/*;q=0.9,*/*;q=0.5', 'User-Agent': 'CLOUDGOD-Pixel-Proxy/1.0' }
+        });
+        if ([301, 302, 303, 307, 308].includes(upstream.status) && upstream.headers.get('location')) {
+          current = new URL(upstream.headers.get('location'), current);
+          continue;
+        }
+        break;
+      }
+      if (!upstream || !upstream.ok) {
+        clearTimeout(timer);
+        return res.status(502).type('text/plain').send('A fonte respondeu HTTP ' + (upstream ? upstream.status : '?') + '.');
+      }
+      const bytes = Buffer.from(await upstream.arrayBuffer());
+      clearTimeout(timer);
+      if (!bytes.length) return res.status(502).type('text/plain').send('Imagem vazia.');
+      if (bytes.length > 15 * 1024 * 1024) return res.status(413).type('text/plain').send('Imagem excede o limite de 15 MB.');
+      const contentType = detectImageType(bytes);
+      if (!contentType || contentType === 'image/tiff') {
+        return res.status(502).type('text/plain').send('A fonte não retornou um raster de imagem reconhecido.');
+      }
+      res.set({
+        'Cache-Control': 'public, max-age=30, stale-while-revalidate=15',
+        'Content-Type': contentType,
+        'Content-Length': String(bytes.length),
+        'Content-Disposition': 'inline',
+        'X-Content-Type-Options': 'nosniff',
+        'X-Radar-Proxy': 'PIXELS',
+        'Access-Control-Expose-Headers': 'X-Radar-Proxy'
+      });
+      return res.status(200).send(bytes);
+    } catch (error) {
+      clearTimeout(timer);
+      lastError = error;
+      if (attempt < 2) await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+  console.error('[CLOUDGOD] Falha no proxy de pixels:', lastError && (lastError.message || lastError));
+  const timeout = lastError && lastError.name === 'AbortError';
+  return res.status(502).type('text/plain').send(timeout ? 'Tempo limite ao buscar a imagem.' : 'Não foi possível buscar a imagem (' + ((lastError && (lastError.code || lastError.message)) || 'erro desconhecido') + ').');
+});
+
 app.get('/health', (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.json({
     ok: true,
     service: 'CLOUDGOD CPTEC + NOAA GLM + ECMWF HRES Temperature',
-    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames', '/api/ipmet-wms', '/api/simepar-image'],
+    apis: ['/api/cptec', '/api/lightning', '/api/radar-image', '/api/radar-pixels', '/api/ecmwf-temperature', '/api/cloudgod-velocity', '/api/cptecftp', '/api/cptec-ppivr', '/api/ipmet-frames', '/api/ipmet-wms', '/api/simepar-image'],
     cptec: {
       upstream: 'https://nowcasting.cptec.inpe.br/api/v1',
       dnsFallback: ['1.1.1.1', '8.8.8.8'],
