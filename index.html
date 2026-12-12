@@ -1041,18 +1041,18 @@ button:active,.mode-button:active,.cg-shortcut:active,.render-preset:active,.cg-
 /* Radares sem processamento de pixels (CORS / CPTEC / CEMADEN): filtro SVG que suaviza os blocos
    e refaz os contornos SEM mexer nas cores. O desfoque acompanha o tamanho do pixel na tela (cgRadarFxUpdate). */
 body.render-smooth #map .leaflet-radar-raster.radar-quality-css-fallback,
-body.render-smooth #map .leaflet-radar-raster.cg-raw-radar{filter:saturate(var(--cg-dbz-sat)) opacity(var(--cg-dbz-alpha))!important}
+body.render-smooth #map .leaflet-radar-raster.cg-raw-radar{filter:saturate(var(--cg-dbz-sat))!important}
 body.render-ultra #map .leaflet-radar-raster.radar-quality-css-fallback,
-body.render-ultra #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxUltra) saturate(var(--cg-dbz-sat)) opacity(var(--cg-dbz-alpha))!important}
+body.render-ultra #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxUltra) saturate(var(--cg-dbz-sat))!important}
 body.render-realgod #map .leaflet-radar-raster.radar-quality-css-fallback,
-body.render-realgod #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxReal) saturate(var(--cg-dbz-sat)) opacity(var(--cg-dbz-alpha))!important}
+body.render-realgod #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxReal) saturate(var(--cg-dbz-sat))!important}
 body.render-superres #map .leaflet-radar-raster.radar-quality-css-fallback,
-body.render-superres #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxSuper) saturate(var(--cg-dbz-sat)) opacity(var(--cg-dbz-alpha))!important}
+body.render-superres #map .leaflet-radar-raster.cg-raw-radar{filter:url(#cgFxSuper) saturate(var(--cg-dbz-sat))!important}
 /* CORES DBZ FRACAS: dessatura e reduz a forca do raster de refletividade (controle em "INTENSIDADE DAS CORES DBZ"). */
 :root{--cg-dbz-sat:.71;--cg-dbz-alpha:.75}
-body #map .leaflet-radar-raster,body #map .cg-dbz-tiles{filter:saturate(var(--cg-dbz-sat)) opacity(var(--cg-dbz-alpha))!important}
-/* Raster ja processado pixel a pixel (leitura CORS ok): nao precisa mais do filtro SVG de reserva */
-body #map .leaflet-radar-raster.cg-px-ok{filter:saturate(var(--cg-dbz-sat)) opacity(var(--cg-dbz-alpha))!important}
+/* Rasters processados (REALGOD/ULTRA/SUPER RES) ja saem com a cor fraca aplicada nos PIXELS (1 vez por quadro): sem filtro CSS, que trava o mapa. */
+body #map .leaflet-radar-raster,body #map .cg-dbz-tiles,body #map .leaflet-radar-raster.cg-px-ok{filter:none!important}
+body.render-smooth #map .leaflet-radar-raster{filter:saturate(var(--cg-dbz-sat))!important}
 </style>
 <style>
 .cg-dbz-weak-row{margin:2px 0 6px}
@@ -6252,6 +6252,15 @@ function cgUnsharpRGBA(d,w,h,r,amount){
   for(let c=0;c<3;c++){const v=d[i*4+c]+(d[i*4+c]-bl[i*3+c])*amount;d[i*4+c]=v<0?0:v>255?255:v;}
  }
 }
+function cgBakeWeak(d){
+ const s=(typeof window.cgDbzSat==="number")?window.cgDbzSat:1,a=(typeof window.cgDbzAlpha==="number")?window.cgDbzAlpha:1;
+ if(s>=0.995&&a>=0.995)return;
+ for(let i=0;i<d.length;i+=4){
+  const al=d[i+3];if(!al)continue;
+  const r=d[i],g=d[i+1],b=d[i+2],l=0.299*r+0.587*g+0.114*b;
+  d[i]=l+(r-l)*s;d[i+1]=l+(g-l)*s;d[i+2]=l+(b-l)*s;d[i+3]=al*a;
+ }
+}
 function processRadarPixels(canvas,profile,upscale,palette){
  if(!profile||profile.mode==="original")return;
  const ctx=canvas.getContext("2d",{willReadFrequently:true});
@@ -6297,7 +6306,8 @@ function cgProcessRasterFromImg(url,quality){
      const out=upscale>1?cgResampleCubic(src,baseW,baseH,dw,dh,profile.cubic||-0.5):new Uint8ClampedArray(src);
      cgUnsharpRGBA(out,dw,dh,Math.max(1,Math.round((profile.radius||1)*(upscale>1?1:0.5))),profile.sharp||0);
      const canvas=document.createElement("canvas");canvas.width=dw;canvas.height=dh;
-     canvas.getContext("2d").putImageData(new ImageData(out,dw,dh),0,0);
+     cgBakeWeak(out);
+      canvas.getContext("2d").putImageData(new ImageData(out,dw,dh),0,0);
      resolve(canvas.toDataURL("image/png"));
      return;
     }
@@ -6308,7 +6318,8 @@ function cgProcessRasterFromImg(url,quality){
     if(!ctx)throw new Error("Canvas indisponível");
     ctx.drawImage(img,0,0);
     processRadarPixels(canvas,profile,1,null);
-    ctx.getImageData(0,0,1,1); // forca o erro de CORS quando a imagem esta bloqueada
+    const wk=ctx.getImageData(0,0,canvas.width,canvas.height); // tambem forca o erro de CORS se a imagem estiver bloqueada
+     cgBakeWeak(wk.data);ctx.putImageData(wk,0,0);
     resolve(canvas.toDataURL("image/png"));
    }catch(error){reject(error);}
   };
@@ -6353,7 +6364,7 @@ function prepareRadarRaster(sourceUrl){
   return sourceUrl;
  })();
  radarRasterCache.set(cacheKey,task);
- while(radarRasterCache.size>radarCacheLimit){const first=radarRasterCache.keys().next().value;radarRasterCache.delete(first);}
+ while(radarRasterCache.size>radarCacheLimit){const first=radarRasterCache.keys().next().value;if(window.cgRevokeLater)window.cgRevokeLater(radarRasterCache.get(first));radarRasterCache.delete(first);}
  return task;
 }
 
@@ -7337,7 +7348,7 @@ async function renderMapCanvas(scale=3){
     const nw=map.latLngToContainerPoint([bounds[1][0],bounds[0][1]]);
     const se=map.latLngToContainerPoint([bounds[0][0],bounds[1][1]]);
     const x=nw.x*scaleX,y=nw.y*scaleY,w=(se.x-nw.x)*scaleX,h=(se.y-nw.y)*scaleY;
-    ctx.save();ctx.globalAlpha=radarOpacity*(window.cgDbzAlpha||1);try{ctx.filter="saturate("+(window.cgDbzSat||1)+")";}catch(_){}ctx.drawImage(img,x,y,w,h);ctx.restore();
+    ctx.save();ctx.globalAlpha=radarOpacity;ctx.drawImage(img,x,y,w,h);ctx.restore();
     composedRasters++;
    }catch(err){rasterErrors.push(String(err&&err.message||err));console.warn("Não foi possível compor raster do radar na exportação:",err);}
   }
@@ -13856,12 +13867,18 @@ window.ozoneGlobeUpdate=function(g,info){
  let level=55;try{const s=localStorage.getItem(KEY);if(s!==null&&Number.isFinite(+s))level=+s;}catch(_){}
  level=applyWeak(level);
  const sl=document.getElementById("cgDbzWeak");
- if(sl){sl.value=String(level);sl.addEventListener("input",()=>{const p=applyWeak(sl.value);try{localStorage.setItem(KEY,String(p));}catch(_){}});}
+ let weakT=null;
+ if(sl){sl.value=String(level);
+  sl.addEventListener("input",()=>{const p=applyWeak(sl.value);try{localStorage.setItem(KEY,String(p));}catch(_){}});
+  sl.addEventListener("change",()=>{clearTimeout(weakT);weakT=setTimeout(()=>{try{if(typeof setRenderQuality==="function")setRenderQuality(currentRenderQuality);}catch(_){}},300);});
+ }
 
  /* ---- perfis por tile (IPMet): mesma nitidez, sem ampliar (tile já tem 512 px) ---- */
  if(typeof RASTER_QUALITY!=="undefined"){
   RASTER_QUALITY.realgod_t=Object.assign({},RASTER_QUALITY.realgod,{scale:1});
   RASTER_QUALITY.superres_t=Object.assign({},RASTER_QUALITY.superres,{scale:1});
+  RASTER_QUALITY.realgod_l=Object.assign({},RASTER_QUALITY.realgod,{maxPixels:1200000});
+  RASTER_QUALITY.superres_l=Object.assign({},RASTER_QUALITY.superres,{maxPixels:1500000});
  }
 
  /* ---- rotas de leitura: 1) direto (se a origem liberar CORS)  2) proxy do servidor /api/radar-pixels ---- */
@@ -13877,21 +13894,26 @@ window.ozoneGlobeUpdate=function(g,info){
  const caches={full:new Map(),tile:new Map()};
  function badge(quality,ok,reason){
   try{
-   const q=String(quality).replace(/_t$/,"").toUpperCase();
+   const q=String(quality).replace(/_[tl]$/,"").toUpperCase();
    const k=q+"|ANY|"+(ok?"OK":"F");
    if(k===cgBadgeKey)return;cgBadgeKey=k;
    cgFxBadge(ok?q+" ativo ✔ · pixels lidos (CORS ok)":q+" sem leitura de pixels — usando filtro de reserva"+(reason?" ("+reason+")":""),ok);
   }catch(_){}
  }
  /* devolve (data URL) o raster processado; rejeita se não conseguir ler os pixels por nenhuma rota */
- window.cgPrepareAny=function(raw,quality,isTile){
+ let gateActive=0;const gateQ=[];
+ const acquire=()=>new Promise(res=>{const go=()=>{gateActive++;res();};gateActive<12?go():gateQ.push(go);});
+ const release=()=>{gateActive--;const n=gateQ.shift();if(n)n();};
+ window.cgPrepareAny=function(raw,quality,isTile,prio){
   const cache=isTile?caches.tile:caches.full,limit=isTile?160:60,key=quality+"|"+raw;
   if(cache.has(key))return cache.get(key);
   const task=(async()=>{
    let last=null;
    for(const u of routes(raw)){
-    try{const out=await cgProcessRasterFrom(u,quality);window.cgRasterFailReason=null;badge(quality,true);return out;}
+    await acquire();
+    try{const out=await cgProcessRasterFrom(u,quality,prio||0);window.cgRasterFailReason=null;badge(quality,true);return out;}
     catch(e){last=e;}
+    finally{release();await new Promise(r=>setTimeout(r,0));}
    }
    window.cgRasterFailReason=String((last&&last.message)||last||"CORS");
    badge(quality,false,window.cgRasterFailReason);
@@ -13899,7 +13921,7 @@ window.ozoneGlobeUpdate=function(g,info){
   })();
   cache.set(key,task);
   task.catch(()=>{if(cache.get(key)===task)cache.delete(key);});
-  while(cache.size>limit)cache.delete(cache.keys().next().value);
+  while(cache.size>limit){const k0=cache.keys().next().value;if(window.cgRevokeLater)window.cgRevokeLater(cache.get(k0));cache.delete(k0);}
   return task;
  };
 
@@ -13916,7 +13938,7 @@ window.ozoneGlobeUpdate=function(g,info){
    orig.call(this);
    this._url=raw;          /* mantém a URL original para setUrl()/fallbacks */
    const token=this._cgTok=(this._cgTok||0)+1;
-   window.cgPrepareAny(raw,quality,false).then(u=>{
+   window.cgPrepareAny(raw,(quality==="realgod"||quality==="superres")?quality+"_l":quality,false).then(u=>{
     if(self._cgTok!==token)return;
     im.classList.remove("cg-raw-radar");im.classList.add("cg-px-ok"); /* já processado: dispensa o filtro SVG */
     im.src=u;
@@ -13934,7 +13956,7 @@ window.ozoneGlobeUpdate=function(g,info){
    const raw=this.getTileUrl(coords),q=currentRenderQuality;
    if(q==="smooth"){tile.src=raw;return tile;}
    const key=(q==="realgod"||q==="superres")?q+"_t":q;
-   window.cgPrepareAny(raw,key,true).then(u=>{tile.src=u;}).catch(()=>{tile.src=raw;});
+   window.cgPrepareAny(raw,key,true,(this.options.opacity>0)?0:1).then(u=>{tile.src=u;}).catch(()=>{tile.src=raw;});
    return tile;
   };
   const redraw=()=>{try{if(layer._map)layer.redraw();}catch(_){}};
@@ -13947,7 +13969,7 @@ window.ozoneGlobeUpdate=function(g,info){
  const origSet=window.setRenderQuality;
  if(typeof origSet==="function"){
   window.setRenderQuality=function(){
-   caches.full.clear();caches.tile.clear();
+   caches.full.forEach(p=>{if(window.cgRevokeLater)window.cgRevokeLater(p);});caches.tile.forEach(p=>{if(window.cgRevokeLater)window.cgRevokeLater(p);});if(typeof radarRasterCache!=="undefined")radarRasterCache.forEach(p=>{if(window.cgRevokeLater)window.cgRevokeLater(p);});caches.full.clear();caches.tile.clear();
    const r=origSet.apply(this,arguments);
    try{window.dispatchEvent(new Event("cgqualitychange"));}catch(_){}
    return r;
@@ -13956,6 +13978,121 @@ window.ozoneGlobeUpdate=function(g,info){
  window.addEventListener("cgqualitychange",()=>{
   try{if(typeof cptecRadarOverlay!=="undefined"&&cptecRadarOverlay&&window.map&&map.hasLayer(cptecRadarOverlay)&&typeof cptecRenderFrame==="function")cptecRenderFrame();}catch(_){}
  });
+})();
+</script>
+
+<script>
+/* ============================================================
+   CLOUDGOD · MOTOR DE PIXELS EM WEB WORKERS
+   O ampliar/afiar/suavizar dos rasters (REALGOD, ULTRA CLOUD, SUPER RES) roda FORA da thread do mapa:
+   download, decodificação, bicúbica, nitidez, cor DBZ fraca e codificação PNG acontecem no worker.
+   O mapa só recebe um blob pronto (sem base64). Sem suporte a OffscreenCanvas, volta ao modo antigo.
+   ============================================================ */
+(function(){
+ "use strict";
+ const mainFn=window.cgProcessRasterFrom;           /* versão antiga (thread principal), usada como reserva */
+ const supported=typeof Worker!=="undefined"&&typeof OffscreenCanvas!=="undefined"&&typeof createImageBitmap==="function"&&typeof Blob!=="undefined";
+ const WSRC=[cgCubicW.toString(),cgResampleCubic.toString(),cgUnsharpRGBA.toString(),`
+function bake(d,s,a){
+ if(s>=0.995&&a>=0.995)return;
+ for(let i=0;i<d.length;i+=4){const al=d[i+3];if(!al)continue;const r=d[i],g=d[i+1],b=d[i+2],l=0.299*r+0.587*g+0.114*b;
+  d[i]=l+(r-l)*s;d[i+1]=l+(g-l)*s;d[i+2]=l+(b-l)*s;d[i+3]=al*a;}
+}
+function smooth3(dst,w,h,strength){
+ const src=new Uint8ClampedArray(dst),K=[1,2,1,2,4,2,1,2,1];
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+  const i=(y*w+x)*4;if(src[i+3]<8)continue;
+  let sr=0,sg=0,sb=0,sw=0,k=0;
+  for(let dy=-1;dy<=1;dy++)for(let dx=-1;dx<=1;dx++){
+   const j=((y+dy)*w+x+dx)*4,a=src[j+3]/255,wt=K[k++]*a;if(wt<=0)continue;
+   sr+=src[j]*wt;sg+=src[j+1]*wt;sb+=src[j+2]*wt;sw+=wt;
+  }
+  if(sw>0){dst[i]=src[i]*(1-strength)+sr/sw*strength;dst[i+1]=src[i+1]*(1-strength)+sg/sw*strength;dst[i+2]=src[i+2]*(1-strength)+sb/sw*strength;}
+ }
+}
+self.onmessage=async function(e){
+ const m=e.data;
+ try{
+  const r=await fetch(m.url,{mode:"cors",credentials:"omit"});
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const blob=await r.blob();
+  if(!blob.size)throw new Error("imagem vazia");
+  const bmp=await createImageBitmap(blob);
+  const bw=Math.max(1,bmp.width),bh=Math.max(1,bmp.height);
+  const base=new OffscreenCanvas(bw,bh),bctx=base.getContext("2d",{willReadFrequently:true});
+  bctx.drawImage(bmp,0,0);if(bmp.close)bmp.close();
+  const p=m.profile||{};let out,ow=bw,oh=bh;
+  const src=bctx.getImageData(0,0,bw,bh).data;
+  if(p.mode==="sharp"){
+   const up=Math.max(1,Math.min(p.scale||2,Math.sqrt((p.maxPixels||2000000)/(bw*bh))));
+   ow=Math.max(1,Math.round(bw*up));oh=Math.max(1,Math.round(bh*up));
+   out=up>1?cgResampleCubic(src,bw,bh,ow,oh,p.cubic||-0.5):new Uint8ClampedArray(src);
+   cgUnsharpRGBA(out,ow,oh,Math.max(1,Math.round((p.radius||1)*(up>1?1:0.5))),p.sharp||0);
+  }else{
+   out=new Uint8ClampedArray(src);
+   if(p.mode==="smooth")smooth3(out,bw,bh,p.strength||0);
+  }
+  bake(out,m.s,m.a);
+  const oc=new OffscreenCanvas(ow,oh);oc.getContext("2d").putImageData(new ImageData(out,ow,oh),0,0);
+  const res=await oc.convertToBlob({type:"image/png"});
+  self.postMessage({id:m.id,blob:res});
+ }catch(err){self.postMessage({id:m.id,error:String((err&&err.message)||err)});}
+};`].join("\n");
+
+ let broken=!supported,workerUrl=null,seq=0;
+ const pool=[],queue=[],running=new Map();
+ const POOL=Math.max(1,Math.min(3,(navigator.hardwareConcurrency||4)-1));
+ function makeWorker(){
+  if(!workerUrl)workerUrl=URL.createObjectURL(new Blob([WSRC],{type:"text/javascript"}));
+  const w=new Worker(workerUrl);w.busy=false;w.job=null;
+  w.onmessage=ev=>{const d=ev.data,job=running.get(d.id);if(!job)return;finish(w,job);
+   if(d.error)job.reject(new Error(d.error));else job.resolve(URL.createObjectURL(d.blob));};
+  w.onerror=ev=>{const job=w.job;if(ev&&ev.preventDefault)ev.preventDefault();
+   if(job){finish(w,job);const er=new Error("worker: "+((ev&&ev.message)||"erro"));er.cgWorkerBroken=true;job.reject(er);}
+   if(!pool.length||pool.every(x=>x.dead))broken=true;};
+  return w;
+ }
+ function finish(w,job){clearTimeout(job.timer);running.delete(job.id);w.busy=false;w.job=null;pump();}
+ function pump(){
+  if(broken)return;
+  while(queue.length){
+   let w=pool.find(x=>!x.busy&&!x.dead);
+   if(!w&&pool.filter(x=>!x.dead).length<POOL){try{w=makeWorker();pool.push(w);}catch(e){broken=true;break;}}
+   if(!w)break;
+   let bi=0;for(let i=1;i<queue.length;i++)if(queue[i].prio<queue[bi].prio)bi=i; /* menor prio primeiro; empate = ordem de chegada */
+   const job=queue.splice(bi,1)[0];
+   w.busy=true;w.job=job;running.set(job.id,job);
+   job.timer=setTimeout(()=>{ /* worker preso: recria e falha só este job */
+    running.delete(job.id);w.dead=true;try{w.terminate();}catch(_){}
+    job.reject(new Error("tempo esgotado"));pump();
+   },35000);
+   const prof=RASTER_QUALITY[job.quality]||RASTER_QUALITY.smooth;
+   w.postMessage({id:job.id,url:job.url,profile:prof,s:(typeof window.cgDbzSat==="number")?window.cgDbzSat:1,a:(typeof window.cgDbzAlpha==="number")?window.cgDbzAlpha:1});
+  }
+ }
+ function runInWorker(url,quality,prio){
+  return new Promise((resolve,reject)=>{
+   let abs=url;try{abs=new URL(url,location.href).href;}catch(_){}
+   queue.push({id:++seq,url:abs,quality:quality,prio:prio||0,resolve:resolve,reject:reject});
+   pump();
+   if(broken){const q=queue.splice(0);q.forEach(j=>{const er=new Error("sem worker");er.cgWorkerBroken=true;j.reject(er);});}
+  });
+ }
+ /* substitui a função global: tenta o worker; se o worker não existir/quebrar, usa a thread principal */
+ window.cgProcessRasterFrom=async function(url,quality,prio){
+  const prof=RASTER_QUALITY[quality];
+  if(prof&&prof.mode==="original")return mainFn(url,quality);
+  if(!broken){
+   try{return await runInWorker(url,quality,prio);}
+   catch(e){if(!(e&&e.cgWorkerBroken))throw e;}
+  }
+  return mainFn(url,quality);
+ };
+ /* libera blob: com atraso (quadros já exibidos continuam na tela) */
+ window.cgRevokeLater=function(p){
+  try{Promise.resolve(p).then(u=>{if(typeof u==="string"&&u.indexOf("blob:")===0)setTimeout(()=>{try{URL.revokeObjectURL(u);}catch(_){}},20000);}).catch(()=>{});}catch(_){}
+ };
+ window.cgWorkerPoolInfo=()=>({supported:supported,broken:broken,workers:pool.length,queued:queue.length});
 })();
 </script>
 </body>
