@@ -1781,10 +1781,10 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div><strong>INFRAVERMELHO REALÇADO</strong><small>Satélite · imagem infravermelha da América do Sul</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="brightness" onclick="selectProduct('brightness')">
-<div><strong>IR LONGWAVE · TEMPERATURA DE BRILHO (BT)</strong><small>GOES-19 ABI Banda 13 · NOAA/STAR · realce de cores oficial · 10,3 µm</small></div><div class="dot"></div>
+<div><strong>IR LONGWAVE · TEMPERATURA DE BRILHO (BT)</strong><small>GOES-19 ABI Banda 13 · NASA GIBS · 2 km · 10,3 µm</small></div><div class="dot"></div>
 </div>
 <div aria-label="Tabela de cores de referência da temperatura de brilho" class="bt-legend" id="btColorLegend">
-<label style="display:block;font-size:10px;color:#8293a7;margin:2px 0 4px" for="btQuality">QUALIDADE DO LOOP (IR LONGWAVE)</label>
+<label style="display:block;font-size:10px;color:#8293a7;margin:2px 0 4px" for="btQuality">QUALIDADE (SÓ NA FONTE RESERVA NOAA)</label>
 <select id="btQuality" onchange="if(currentProduct==='brightness')refreshGOES13()" style="width:100%;margin-bottom:8px">
 <option value="light">1K · leve e rápido (até 24 quadros)</option>
 <option value="2k" selected="">2K · alta resolução (até 16 quadros · ~10–17 MB por quadro)</option>
@@ -1805,7 +1805,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <tr><td><span class="bt-swatch" style="background:#f5f5f5"></span></td><td>Abaixo de −90 °C</td><td>Extremo da escala</td></tr>
 </tbody>
 </table>
-<div class="bt-note">A imagem exibida é a oficial da NOAA/NESDIS/STAR (Banda 13, full disk), com o realce de cores próprio dela: tons de cinza para topos quentes e cores para os topos mais frios. Esta legenda é só uma referência aproximada e não altera os pixels.</div>
+<div class="bt-note">Imagem da NASA GIBS (GOES-East, Banda 13, 2 km por pixel). Se a NASA estiver fora do ar, o painel usa a imagem da NOAA/STAR. As cores desta legenda são só uma referência aproximada.</div>
 </div>
 <div class="product" data-product="cbers2b_wfi" onclick="selectProduct('cbers2b_wfi')">
 <div><strong>CBERS-4 WFI · NÍVEL 2 DN</strong><small>Imagem óptica 64 m · vermelho e infravermelho próximo · INPE/BDC</small></div><div class="dot"></div>
@@ -3012,18 +3012,18 @@ function btDrawTriangle(ctx,img,s0,s1,s2,d0,d1,d2){
  const e=d0.x-a*s0.x-c*s0.y,f=d0.y-b*s0.x-d*s0.y;
  // expande o recorte ~0,6 px para não aparecerem frestas entre triângulos
  const cx=(d0.x+d1.x+d2.x)/3,cy=(d0.y+d1.y+d2.y)/3;
- const grow=q=>{const vx=q.x-cx,vy=q.y-cy,m=Math.hypot(vx,vy)||1;return{x:q.x+vx/m*.6,y:q.y+vy/m*.6};};
+ const grow=q=>{const vx=q.x-cx,vy=q.y-cy,m=Math.hypot(vx,vy)||1;return{x:q.x+vx/m*2.2,y:q.y+vy/m*2.2};};
  const g0=grow(d0),g1=grow(d1),g2=grow(d2);
  ctx.save();
  ctx.beginPath();ctx.moveTo(g0.x,g0.y);ctx.lineTo(g1.x,g1.y);ctx.lineTo(g2.x,g2.y);ctx.closePath();ctx.clip();
  ctx.setTransform(a,b,c,d,e,f);
- const bx=Math.max(0,Math.floor(Math.min(s0.x,s1.x,s2.x))-2),by=Math.max(0,Math.floor(Math.min(s0.y,s1.y,s2.y))-2);
- const bw=Math.min(img.naturalWidth-bx,Math.ceil(Math.max(s0.x,s1.x,s2.x))-bx+3),bh=Math.min(img.naturalHeight-by,Math.ceil(Math.max(s0.y,s1.y,s2.y))-by+3);
+ const bx=Math.max(0,Math.floor(Math.min(s0.x,s1.x,s2.x))-8),by=Math.max(0,Math.floor(Math.min(s0.y,s1.y,s2.y))-8);
+ const bw=Math.min(img.naturalWidth-bx,Math.ceil(Math.max(s0.x,s1.x,s2.x))-bx+9),bh=Math.min(img.naturalHeight-by,Math.ceil(Math.max(s0.y,s1.y,s2.y))-by+9);
  if(bw>0&&bh>0)ctx.drawImage(img,bx,by,bw,bh,bx,by,bw,bh);
  ctx.restore();
 }
-function btWarpToCanvas(img,canvas){
- const S=SOUTH_AMERICA_BOUNDS[0][0],W=SOUTH_AMERICA_BOUNDS[0][1],N=SOUTH_AMERICA_BOUNDS[1][0],E=SOUTH_AMERICA_BOUNDS[1][1];
+function btWarpToCanvas(img,canvas,bounds=SOUTH_AMERICA_BOUNDS){
+ const S=bounds[0][0],W=bounds[0][1],N=bounds[1][0],E=bounds[1][1];
  const cw=canvas.width,ch=canvas.height,yN=btMercY(N),yS=btMercY(S);
  const sw=img.naturalWidth,sh=img.naturalHeight;
  const ctx=canvas.getContext("2d");
@@ -3270,6 +3270,8 @@ async function refreshGOES13(){
   let idx=0,done=0;
   const worker2=async()=>{
    while(idx<order.length&&stillValid()){
+    while(btDetBusy&&stillValid())await new Promise(r=>setTimeout(r,400));
+    if(!stillValid())return;
     const f=order[idx++];
     try{
      const img=await btLoadFrameImage(btFrameUrl(f.ms,cfg.src));
@@ -3337,6 +3339,212 @@ function refreshGOES13Backend(){
   goes13Layer.setUrl(nextUrl);
  }
 }
+// ---- ALTA NITIDEZ no zoom: a área visível é recortada direto do JPG de 5424 px (2 km, nativo do ABI C13) ----
+let btDetLayer=null,btDetCanvas=null,btDetView=null,btDetRun=0,btDetBusy="",btDetTimer=null,btDetMoving=false;
+const btDetFailed=new Set();
+let btDetImg={ms:0,img:null};
+function btDetComputeView(){
+ const b=map.getBounds(),SA=SOUTH_AMERICA_BOUNDS;
+ const S=Math.max(b.getSouth(),SA[0][0]),N=Math.min(b.getNorth(),SA[1][0]);
+ const W=Math.max(b.getWest(),SA[0][1]),E=Math.min(b.getEast(),SA[1][1]);
+ // só vale a pena com zoom (menos de 45° de longitude na tela)
+ if(N<=S||E<=W||b.getEast()-b.getWest()>45)return null;
+ const dpr=Math.min(window.devicePixelRatio||1,2);
+ const px=map.getSize().x*dpr*(E-W)/(b.getEast()-b.getWest());
+ const w=Math.max(64,Math.round(Math.min(px,1600,(E-W)*55*6)));
+ const h=Math.max(64,Math.min(2400,Math.round(w*(btMercY(N)-btMercY(S))/((E-W)*Math.PI/180))));
+ return{bounds:[[S,W],[N,E]],w,h,key:[S,W,N,E].map(v=>v.toFixed(3)).join(",")+","+w};
+}
+function btDetHide(){
+ if(btDetLayer&&map.hasLayer(btDetLayer))map.removeLayer(btDetLayer);
+ if(goes13Layer&&goes13Kind==="noaa")goes13Layer.setOpacity(btOpacity());
+}
+// realce de nitidez (só quando o navegador permite ler os pixels)
+function btDetSharpen(c,amount){
+ const ctx=c.getContext("2d"),w=c.width,h=c.height;
+ let im;try{im=ctx.getImageData(0,0,w,h);}catch(_){return;}
+ const d=im.data,o=new Uint8ClampedArray(d),r=w*4;
+ for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+  const i=y*r+x*4;
+  if(!o[i+3])continue;
+  for(let k=0;k<3;k++){
+   const j=i+k,m=(o[j-4]+o[j+4]+o[j-r]+o[j+r])/4;
+   d[j]=o[j]+(o[j]-m)*amount;
+  }
+ }
+ ctx.putImageData(im,0,0);
+}
+async function btDetRender(f,view){
+ let img;
+ try{
+  img=btDetImg.ms===f.ms?btDetImg.img:await btLoadFrameImage(btFrameUrl(f.ms,5424));
+  if(f===frames[currentFrame])btDetImg={ms:f.ms,img};
+ }
+ catch(_){btDetFailed.add(f.ms);const m=document.getElementById("message");if(m&&currentProduct==="brightness")m.textContent="Alta resolução: o quadro de 5424 px não carregou; exibindo a imagem comum.";return;}
+ const c=document.createElement("canvas");c.width=view.w;c.height=view.h;
+ btWarpToCanvas(img,c,view.bounds);
+ let blob=null;
+ if(btCors){
+  btDetSharpen(c,0.6);
+  try{blob=await new Promise(res=>c.toBlob(res,"image/jpeg",0.95));}catch(_){}
+ }
+ f.det={key:view.key,blob,canvas:blob?null:c};
+}
+async function btDetPaint(f,view){
+ let src=f.det.canvas,bmp=null;
+ if(!src){try{src=bmp=await createImageBitmap(f.det.blob);}catch(_){return;}}
+ if(frames[currentFrame]!==f||btDetView!==view||btDetMoving||currentProduct!=="brightness"||!goes13Layer){if(bmp)bmp.close();return;}
+ if(!btDetCanvas||btDetCanvas.width!==view.w||btDetCanvas.height!==view.h||!btDetLayer||btDetLayer._btKey!==view.key){
+  if(btDetLayer&&map.hasLayer(btDetLayer))map.removeLayer(btDetLayer);
+  btDetCanvas=document.createElement("canvas");btDetCanvas.width=view.w;btDetCanvas.height=view.h;
+  btDetLayer=new BTCanvasOverlay(btDetCanvas,view.bounds,{opacity:btOpacity(),interactive:false});
+  btDetLayer._btKey=view.key;
+ }
+ const ctx=btDetCanvas.getContext("2d");
+ ctx.clearRect(0,0,view.w,view.h);ctx.drawImage(src,0,0);
+ if(bmp)bmp.close();
+ btDetLayer.setOpacity(btOpacity());
+ if(!map.hasLayer(btDetLayer))btDetLayer.addTo(map);
+ goes13Layer.setOpacity(0);
+ const m=document.getElementById("message");if(m&&!loopActive)m.textContent="✓ Alta resolução ativa nesta área (GOES-19 · 2 km).";
+}
+async function btDetBuild(){
+ if(currentProduct!=="brightness"||goes13Kind!=="noaa"||!goes13Layer||btDetMoving)return;
+ const view=btDetComputeView();
+ if(!view){btDetView=null;btDetRun++;btDetBusy="";btDetHide();return;}
+ if(btDetBusy===view.key)return;
+ if(!btDetView||btDetView.key!==view.key){btDetView=view;btDetHide();}
+ const v=btDetView,run=++btDetRun;btDetBusy=v.key;
+ const ok=()=>run===btDetRun&&currentProduct==="brightness";
+ // quadro atual primeiro, depois os outros do loop
+ const list=[frames[currentFrame],...getLoopFrameIndexes().map(i=>frames[i])].filter(f=>f&&f.bt);
+ const say=t=>{const m=document.getElementById("message");if(m&&ok())m.textContent=t;};
+ let n=0;
+ say("Melhorando a imagem deste zoom…");
+ for(const f of list){
+  if(!ok())break;
+  if(loopActive)say("Alta resolução do loop: "+n+"/"+list.length+" quadros…");
+  n++;
+  if(!(f.det&&f.det.key===v.key)&&!btDetFailed.has(f.ms))await btDetRender(f,v);
+  if(ok()&&f===frames[currentFrame]&&f.det&&f.det.key===v.key)await btDetPaint(f,v);
+  await btYield();
+ }
+ if(run===btDetRun)btDetBusy="";
+}
+function btDetSchedule(){clearTimeout(btDetTimer);btDetTimer=setTimeout(()=>{btDetTimer=null;btDetBuild();},250);}
+const btShowFrameBase=btShowFrame;
+btShowFrame=async function(index){
+ await btShowFrameBase(index);
+ const f=frames[currentFrame],v=btDetView;
+ if(!f||!f.bt||currentProduct!=="brightness")return;
+ if(v){
+  // no loop só usa o recorte nítido quando TODOS os quadros estão prontos (sem piscar)
+  const ready=x=>x&&x.det&&x.det.key===v.key;
+  const all=!loopActive||getLoopFrameIndexes().every(i=>ready(frames[i])||btDetFailed.has(frames[i]?.ms));
+  if(all&&ready(f))await btDetPaint(f,v);else btDetHide();
+  if(ready(f)||btDetFailed.has(f.ms)||btDetBusy)return;
+ }
+ if(!btDetTimer)btDetSchedule();
+};
+map.on("movestart zoomstart",()=>{btDetMoving=true;btDetRun++;btDetBusy="";clearTimeout(btDetTimer);btDetTimer=null;btDetHide();});
+map.on("moveend zoomend",()=>{btDetMoving=false;if(currentProduct==="brightness")btDetSchedule();});
+// o satélite IR nunca fica com refletividade nem ícones 📡 por cima, venha de onde vier
+let cgSatSweepTimer=null;
+function cgSatSweep(){
+ cgSatSweepTimer=null;
+ if(currentProduct!=="brightness"||!goes13Layer||!map.hasLayer(goes13Layer))return;
+ if(map.hasLayer(radarGroup))map.removeLayer(radarGroup);
+ if(map.hasLayer(radarStationGroup))map.removeLayer(radarStationGroup);
+ const extra=[];
+ map.eachLayer(l=>{
+  if(l===goes13Layer||l instanceof BTCanvasOverlay)return;
+  if(l instanceof L.ImageOverlay||l.options?.icon?.options?.className==="radar-station-icon")extra.push(l);
+ });
+ extra.forEach(l=>map.removeLayer(l));
+}
+map.on("layeradd",()=>{if(currentProduct==="brightness"&&!cgSatSweepTimer)cgSatSweepTimer=setTimeout(cgSatSweep,0);});
+map.on("layerremove",e=>{
+ if(e.layer===goes13Layer){btDetRun++;btDetBusy="";btDetView=null;btDetImg={ms:0,img:null};if(btDetLayer&&map.hasLayer(btDetLayer))map.removeLayer(btDetLayer);}
+});
+// ---- FONTE PRINCIPAL DO IR LONGWAVE: blocos NASA GIBS (GOES-East Banda 13, 2 km, PNG sem compressão JPEG) ----
+// O Leaflet baixa só os blocos da área na tela: não precisa abrir a imagem gigante de 5424 px no celular.
+const BT_GIBS="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/{t}/GoogleMapsCompatible_Level6/";
+const btIso=ms=>new Date(ms).toISOString().slice(0,19)+"Z";
+const btRefreshNOAA=refreshGOES13;
+// existe imagem nesse horário? (um bloco sobre o Brasil precisa vir com pixels)
+function btGibsExists(ms){
+ return new Promise(resolve=>{
+  const im=new Image();im.crossOrigin="anonymous";
+  const timer=setTimeout(()=>resolve(false),12000);
+  im.onload=()=>{
+   clearTimeout(timer);
+   try{
+    const c=document.createElement("canvas");c.width=c.height=32;
+    const x=c.getContext("2d");x.drawImage(im,0,0,32,32);
+    const d=x.getImageData(0,0,32,32).data;let n=0;
+    for(let i=0;i<d.length;i+=4)if(d[i+3]>0&&d[i]+d[i+1]+d[i+2]>30)n++;
+    resolve(n>500);
+   }catch(_){resolve(true);}
+  };
+  im.onerror=()=>{clearTimeout(timer);resolve(false);};
+  im.src=BT_GIBS.replace("{t}",btIso(ms))+"3/4/2.png";
+ });
+}
+function btGibsGroup(){
+ const g=L.layerGroup();
+ g.cur=null;
+ g.op=()=>btOpacity()>=.9?1:btOpacity();
+ g.setOpacity=function(){this.eachLayer(l=>{if(l.btFrame)l.setOpacity(l===this.cur?this.op():0);});return this;};
+ return g;
+}
+refreshGOES13=async function(){
+ const el=document.getElementById("message"),myId=++btRequestId;
+ const valid=()=>myId===btRequestId&&currentProduct==="brightness";
+ const wanted=Math.min(btWantedFrames(),24);
+ btLastWanted=btWantedFrames();
+ if(!goes13RefreshTimer)goes13RefreshTimer=setInterval(()=>{
+  if(currentProduct==="brightness"&&!loopActive)refreshGOES13();
+ },10*60*1000);
+ if(el)el.textContent="Procurando a imagem mais recente do satélite…";
+ const base=Math.floor(Date.now()/600000)*600000;
+ let latest=0;
+ for(let k=1;k<=36&&!latest;k++){
+  if(await btGibsExists(base-k*600000))latest=base-k*600000;
+  if(!valid())return;
+ }
+ if(!latest){if(el)el.textContent="NASA GIBS indisponível agora; usando a imagem da NOAA.";return btRefreshNOAA();}
+ if(goes13Layer&&map.hasLayer(goes13Layer))map.removeLayer(goes13Layer);
+ const group=btGibsGroup();
+ const list=[];
+ for(let k=wanted-1;k>=0;k--){
+  const ms=latest-k*600000;
+  const layer=L.tileLayer(BT_GIBS.replace("{t}",btIso(ms))+"{z}/{y}/{x}.png",
+   {maxNativeZoom:6,maxZoom:19,opacity:0,zIndex:300,crossOrigin:"anonymous",updateWhenZooming:false,attribution:"NASA GIBS"});
+  layer.btFrame=true;
+  list.push({ms,time:btLabelFromMs(ms),images:[],bt:true,gibs:true,layer});
+ }
+ // divisas e nomes das cidades por cima, nítidos em qualquer zoom
+ L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+  {maxZoom:19,zIndex:400,crossOrigin:"anonymous"}).addTo(group);
+ list.forEach(f=>f.layer.addTo(group));
+ goes13Layer=group;goes13Kind="gibs";goes13Enabled=true;
+ frames=list;currentFrame=list.length-1;
+ group.addTo(map);
+ await btShowFrame(currentFrame);
+ if(el&&valid())el.textContent="✓ GOES-19 Banda 13 · NASA GIBS · 2 km · "+list.length+" quadros · último: "+btLabelFromMs(latest);
+};
+const btShowFrameNOAA=btShowFrame;
+btShowFrame=async function(index){
+ if(!frames.length||!frames[0].gibs)return btShowFrameNOAA(index);
+ currentFrame=(index+frames.length)%frames.length;
+ const frame=frames[currentFrame];
+ goes13Layer.cur=frame.layer;goes13Layer.setOpacity();
+ const act=getLoopFrameIndexes(),pos=Math.max(0,act.indexOf(currentFrame)),sel=selectedFrameCount();
+ const tl=document.getElementById("timeline");tl.max=Math.max(0,act.length-1);tl.value=pos;
+ document.getElementById("frameCounter").textContent=Math.min(frames.length,sel)+"/"+sel;
+ document.getElementById("frameNumber").textContent=(pos+1)+" / "+act.length;
+ document.getElementById("frameDate").textContent=String(frame.time);
+};
 // ============================================
 // INDICADOR EXPERIMENTAL DE AMBIENTE FAVORÁVEL A TORNADOS
 // Fonte: Open-Meteo GFS. Não representa probabilidade nem alerta oficial.
@@ -5714,6 +5922,10 @@ function deactivateOzoneGFS(){
 function selectProduct(product){
  pauseLoop();
  currentProduct=product;
+ // o satélite IR não mostra refletividade nem ícones de radar
+ if(product==="brightness"){frameRenderToken++;map.removeLayer(radarGroup);map.removeLayer(radarStationGroup);}
+ else{if(!map.hasLayer(radarGroup))radarGroup.addTo(map);if(!map.hasLayer(radarStationGroup))radarStationGroup.addTo(map);}
+ if(product==="infrared"){frameRenderToken++;clearRadarLayers();frames=[];map.removeLayer(radarStationGroup);}
  document.querySelectorAll(".product").forEach(el=>{
   el.classList.toggle("active",el.dataset.product===product);
  });
@@ -5762,9 +5974,9 @@ function selectProduct(product){
  }
   if(product==="brightness"){
   frames=[];currentFrame=0;
-  document.getElementById("subtitle").textContent="GOES-19 ABI BANDA 13 · IR LONGWAVE · NOAA/STAR";
+  document.getElementById("subtitle").textContent="GOES-19 ABI BANDA 13 · IR LONGWAVE · NASA GIBS";
   document.querySelector(".loop h3").textContent="SATÉLITE · IR LONGWAVE (BANDA 13)";
-  document.getElementById("message").textContent="Produto IR Longwave selecionado · carregando o loop oficial da NOAA/STAR (GOES-19 Banda 13)…";
+  document.getElementById("message").textContent="Produto IR Longwave selecionado · carregando o GOES-19 Banda 13 (NASA GIBS)…";
   map.fitBounds(SOUTH_AMERICA_BOUNDS,{padding:[10,10],maxZoom:4});
   refreshGOES13();
   return;
@@ -6518,13 +6730,16 @@ async function refreshRadar(){
  if(currentProduct==="brightness"){refreshGOES13();return;}
  if(refreshing)return;
  refreshing=true;
+ const askedProduct=currentProduct;
  document.getElementById("message").textContent=currentProduct==="infrared"?"Consultando satélite Infravermelho realçado...":"Consultando todos os radares da REDEMET...";
  setStatus("CONSULTANDO REDEMET");
  try{
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),180000);
   try{
-   frames=await fetchSelectedFrames(controller.signal);
+   const got=await fetchSelectedFrames(controller.signal);
+   if(currentProduct!==askedProduct){setTimeout(()=>{if(currentProduct!=="brightness")refreshRadar();},0);return;}
+   frames=got;
    if(!frames.length)throw new Error("A REDEMET não retornou imagens com coordenadas válidas para os quadros solicitados.");
    if(currentProduct==="infrared"){
     document.getElementById("subtitle").textContent="SATÉLITE REDEMET · INFRAVERMELHO REALÇADO";
