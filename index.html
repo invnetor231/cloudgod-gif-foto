@@ -13351,12 +13351,14 @@ window.ozoneGlobeUpdate=function(g,info){
  /* A = quadro anterior, B = mais recente (Float32 W*H). Devolve blocos com o deslocamento (px) de A para B. */
  async function matchBlocks(A,B,W,H,maxShift){
   const BS=14,ST=9,R=clamp(Math.ceil(maxShift),3,9),n=2*R+1,costs=new Float32Array(n*n),cells=[];
-  let work=0;
+  let work=0,cand=0,used=0;
   for(let by=0;by+BS<=H;by+=ST){
    for(let bx=0;bx+BS<=W;bx+=ST){
     let cnt=0;
     for(let j=0;j<BS;j++){const row=(by+j)*W+bx;for(let i=0;i<BS;i++)if(B[row+i]>0.12)cnt++;}
-    if(cnt<BS*BS*0.2)continue;
+    cand++;
+    if(cnt<BS*BS*0.12)continue;
+    used++;
     let best=1e9,bi=0,bj=0;
     for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){
      let s=0;
@@ -13387,16 +13389,18 @@ window.ozoneGlobeUpdate=function(g,info){
   for(const c of cells){
    const nx=[],ny=[];
    for(let j=-2;j<=2;j++)for(let i=-2;i<=2;i++){const o=idx.get((c.gx+i)+","+(c.gy+j));if(o&&o!==c){nx.push(o.dx);ny.push(o.dy);}}
-   if(nx.length<3)continue;
+   if(nx.length<2)continue;
    if(Math.abs(c.dx-med(nx.slice()))>2||Math.abs(c.dy-med(ny.slice()))>2)continue;
    kept.push(c);
   }
   const kidx=new Map();kept.forEach(c=>kidx.set(c.gx+","+c.gy,c));
-  return kept.map(c=>{
+  const outCells=kept.map(c=>{
    let sx=0,sy=0,sw=0;
    for(let j=-1;j<=1;j++)for(let i=-1;i<=1;i++){const o=kidx.get((c.gx+i)+","+(c.gy+j));if(o){sx+=o.dx*o.w;sy+=o.dy*o.w;sw+=o.w;}}
    return {x:c.x,y:c.y,dx:sx/sw,dy:sy/sw,w:c.w};
   });
+  outCells.stats={blocks:cand,withEcho:used,kept:kept.length};
+  return outCells;
  }
  /*ENGINE-END*/
  const COMP=["N","NNE","NE","ENE","L","ESE","SE","SSE","S","SSO","SO","OSO","O","ONO","NO","NNO"];
@@ -13445,14 +13449,27 @@ window.ozoneGlobeUpdate=function(g,info){
     const d=dtOf(a.time,b.time,10),out=[];
     b.images.forEach((img,k)=>{
      const prev=a.images[k];if(!prev||prev.url===img.url)return;
-     out.push(Object.assign({urlA:radarExportSafeUrl(prev.url),urlB:radarExportSafeUrl(img.url),bboxM:bboxOf(radarDisplayBounds(img.bounds)),kind:"alpha"},d));
+     out.push(Object.assign({urlA:radarExportSafeUrl(prev.url),urlB:radarExportSafeUrl(img.url),bboxM:bboxOf(radarDisplayBounds(img.bounds)),kind:"alpha",prep:true},d));
     });
     return out;
    }}
  ];
 
  /* ---- leitura das imagens e cálculo ---- */
- const loadImg=url=>new Promise((res,rej)=>{const im=new Image();im.crossOrigin="anonymous";im.onload=()=>res(im);im.onerror=()=>rej(new Error("não consegui baixar o quadro do radar"));im.src=url;});
+ const loadImg=url=>new Promise((res,rej)=>{
+  const im=new Image(),t=setTimeout(()=>{im.onload=im.onerror=null;im.src="";rej(new Error("o quadro do radar demorou demais para baixar"));},35000);
+  im.crossOrigin="anonymous";
+  im.onload=()=>{clearTimeout(t);res(im);};
+  im.onerror=()=>{clearTimeout(t);rej(new Error("não consegui baixar o quadro do radar"));};
+  im.src=url;
+ });
+ async function loadFrame(url,prep){
+  /* REDEMET: reaproveita o raster que o site já baixou e preparou para exibir (mesma origem, sem novo download) */
+  if(prep&&typeof prepareRadarRaster==="function"){
+   try{const u=await prepareRadarRaster(url);if(u&&u!==url)return await loadImg(u);}catch(e){}
+  }
+  return loadImg(url);
+ }
  function toGrid(im,W,H,p){
   const c=document.createElement("canvas");c.width=W;c.height=H;
   const x=c.getContext("2d",{willReadFrequently:true});
@@ -13463,10 +13480,11 @@ window.ozoneGlobeUpdate=function(g,info){
   return g;
  }
  async function analyze(p){
-  const [ia,ib]=await Promise.all([loadImg(p.urlA),loadImg(p.urlB)]);
+  const [ia,ib]=await Promise.all([loadFrame(p.urlA,p.prep),loadFrame(p.urlB,p.prep)]);
   const s=Math.min(1,480/Math.max(ib.naturalWidth,ib.naturalHeight));
   const W=Math.max(32,Math.round(ib.naturalWidth*s)),H=Math.max(32,Math.round(ib.naturalHeight*s));
   const A=toGrid(ia,W,H,p),B=toGrid(ib,W,H,p);
+  let ea=0,eb=0;for(let q=0;q<B.length;q++){if(A[q]>0.12)ea++;if(B[q]>0.12)eb++;}
   const [x0,y0,x1,y1]=p.bboxM,sx=(x1-x0)/W,sy=(y1-y0)/H;
   const latc=merc.unproject(L.point((x0+x1)/2,(y0+y1)/2)).lat,pxKm=sx*Math.cos(latc*Math.PI/180)/1000;
   const blocks=await matchBlocks(A,B,W,H,110*(p.dt/60)/pxKm);
@@ -13475,7 +13493,8 @@ window.ozoneGlobeUpdate=function(g,info){
    const east=b.dx*sx*k/1000/(p.dt/60),north=-b.dy*sy*k/1000/(p.dt/60);
    return {lat:ll.lat,lng:ll.lng,e:east,n:north,w:b.w};
   });
-  return {cells,dt:p.dt,assumed:p.assumed};
+  const st=blocks.stats||{blocks:0,withEcho:0,kept:0};
+  return {cells,dt:p.dt,assumed:p.assumed,diag:"eco "+(100*eb/B.length).toFixed(1)+"% (antes "+(100*ea/A.length).toFixed(1)+"%), blocos com chuva "+st.withEcho+", válidos "+st.kept};
  }
 
  /* ---- desenho ---- */
@@ -13539,12 +13558,12 @@ window.ozoneGlobeUpdate=function(g,info){
   try{
    const pairs=src.pairs();
    if(!pairs.length)throw new Error("preciso de pelo menos 2 quadros do radar");
-   const cells=[];let meta=null,err=null;
-   for(const p of pairs){try{const r=await analyze(p);cells.push.apply(cells,r.cells);meta=meta||r;}catch(e){err=err||e;}}
+   const cells=[],diags=[];let meta=null,err=null;
+   for(const p of pairs){try{const r=await analyze(p);cells.push.apply(cells,r.cells);diags.push(r.diag);meta=meta||r;}catch(e){err=err||e;}}
    if(!meta)throw err||new Error("sem dados");
    field={cells:cells,dt:meta.dt,assumed:meta.assumed,name:src.name};
    render();
-   say(cells.length?"Setas · "+src.name+" · toque numa seta para ver a velocidade":"Sem chuva com movimento para medir agora",5000);
+   say(cells.length?"Setas · "+src.name+" · toque numa seta para ver a velocidade":"Sem movimento mensurável ("+src.name+": "+(diags[0]||"sem dados")+")",9000);
   }catch(e){
    field=null;group.clearLayers();say("Setas: "+e.message,6000);
    setTimeout(()=>{if(lastSig===sig)lastSig="";},30000);
