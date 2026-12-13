@@ -15155,26 +15155,32 @@ const loopSize=()=>visible().length>5?384:512; /* muitos radares: imagem menor p
   step=looping&&prev?Math.max(0,steps.indexOf(prev)):Math.max(0,steps.length-1);
   bar();
  }
- function allUrls(){
-  const m=new Map();
-  steps.forEach(S=>visible().forEach(r=>{const f=pick(r,S);if(f)m.set(frameUrl(r.key,f,loopSize()),r.bounds);}));
-  return m;
- }
- function frameLayer(url,bounds){
-  let c=cache.get(url);
-  if(c)return c;
-  c={layer:L.imageOverlay(url,bounds,{opacity:0,interactive:false,zIndex:655,className:"cgsv-raster"})};
-  c.done=new Promise(res=>{c.layer.on("load",()=>{c.ok=true;res();});c.layer.on("error",()=>{c.failed=true;map.removeLayer(c.layer);res();});});
-  cache.set(url,c);c.layer.addTo(map);return c;
- }
- const ready=i=>{
+ const kid=(r,f)=>r.key+"|"+f.time;
+const tries=new Map(),inflight=new Set();let running=-1;
+function frameLayer(r,f){
+const k=kid(r,f);let c=cache.get(k);
+if(c)return c;
+c={t:ms(f.time),layer:L.imageOverlay(frameUrl(r.key,f,loopSize()),r.bounds,{opacity:0,interactive:false,zIndex:655,className:"cgsv-raster"})};
+c.done=new Promise(res=>{
+c.end=()=>{c.failed=true;map.removeLayer(c.layer);res();};
+c.layer.on("load",()=>{c.ok=true;res();});c.layer.on("error",c.end);
+});
+cache.set(k,c);c.layer.addTo(map);return c;
+}
+/* imagens que o loop precisa, das mais novas para as antigas */
+function jobs(){
+const out=new Map();
+for(let i=steps.length-1;i>=0;i--)visible().forEach(r=>{const f=pick(r,steps[i]);if(f)out.set(kid(r,f),[r,f]);});
+return out;
+}
+const ready=i=>{
   let ok=true;
-  visible().forEach(r=>{const f=pick(r,steps[i]);if(!f)return;const c=cache.get(frameUrl(r.key,f,loopSize()));if(!c||!(c.ok||c.failed))ok=false;});
+  visible().forEach(r=>{const f=pick(r,steps[i]);if(!f)return;const c=cache.get(kid(r,f));if(!c||!(c.ok||c.failed))ok=false;});
   return ok;
  };
  function paint(){cache.forEach((c,u)=>c.layer.setOpacity(cur.has(u)&&c.ok?.95:0));}
  /* passo "bom": tudo já respondeu e há imagem (quadro vazio não entra, para não piscar) */
-const good=i=>ready(i)&&visible().some(r=>{const f=pick(r,steps[i]),c=f&&cache.get(frameUrl(r.key,f,loopSize()));return !!(c&&c.ok);});
+const good=i=>ready(i)&&visible().some(r=>{const f=pick(r,steps[i]),c=f&&cache.get(kid(r,f));return !!(c&&c.ok);});
 /* sequência já carregada, do quadro mais novo para trás */
 function block(){
 const out=[];let i=steps.length-1;
@@ -15190,7 +15196,7 @@ visible().forEach(r=>{
 /* se a imagem deste radar falhou, segura a anterior dele */
 for(let j=step;j>=Math.max(0,step-3);j--){
 const f=pick(r,steps[j]);if(!f)return;
-const u=frameUrl(r.key,f,loopSize()),c=frameLayer(u,r.bounds);
+const u=kid(r,f),c=frameLayer(r,f);
 if(c.failed)continue;
 mine.add(u);
 if(!c.ok)c.done.then(()=>{if(open&&cur===mine)paint();});
@@ -15215,29 +15221,42 @@ function enterLoop(){
   layers.forEach(x=>{x.layer.setOpacity(0);if(x.old)x.old.setOpacity(0);});
  }
  /* carrega os quadros do loop (mais novos primeiro) sem esperar: o que já estiver pronto toca */
- async function preload(){
-const mine=++loopId;loading=true;buildSteps();
-const jobs=allUrls();
-cache.forEach((c,u)=>{if(!jobs.has(u)){map.removeLayer(c.layer);cache.delete(u);}});
-const list=[...jobs].reverse();
-const run=async(items,txt)=>{
-let n=0,idx=0;
+ /* uma fila só: se já está carregando, não recomeça (só entram as imagens novas) */
+async function preload(){
+buildSteps();
+if(steps.length)cache.forEach((c,k)=>{if(c.t<steps[0]-1200000){map.removeLayer(c.layer);cache.delete(k);}});
+const mine=loopId;
+if(running===mine)return;
+running=mine;loading=true;inflight.clear();tries.clear();
+const alive=()=>open&&looping&&mine===loopId;
+const next=()=>{
+for(const [k,j] of jobs()){
+const c=cache.get(k);
+if(inflight.has(k)||(c&&c.ok))continue;
+if(c&&c.failed){if((tries.get(k)||0)>=3)continue;cache.delete(k);}
+return [k,j];
+}
+return null;
+};
+const report=txt=>{
+const all=[...jobs().keys()],got=all.filter(k=>cache.get(k)&&cache.get(k).ok).length;
+status(txt+" · "+got+"/"+all.length+" imagens · "+block().length+"/"+steps.length+" quadros"+simepar());
+};
 const worker=async()=>{
-while(idx<items.length&&open&&mine===loopId){
-const e=items[idx++];await frameLayer(e[0],e[1]).done;n++;
-if(open&&mine===loopId)status(txt+" "+n+"/"+items.length+" · "+block().length+"/"+steps.length+" quadros prontos"+simepar());
+let e;
+while(alive()&&(e=next())){
+const k=e[0];inflight.add(k);
+const c=frameLayer(e[1][0],e[1][1]);
+const limit=setTimeout(()=>{if(!c.ok&&!c.failed)c.end();},90000);
+await c.done;clearTimeout(limit);inflight.delete(k);
+if(c.failed)tries.set(k,(tries.get(k)||0)+1);
+if(alive())report("Carregando");
 }
 };
-await Promise.all([worker(),worker()]); /* só 2 por vez para não afogar o servidor */
-};
-await run(list,"Carregando");
-const bad=list.filter(e=>{const c=cache.get(e[0]);return c&&c.failed;});
-if(bad.length&&open&&mine===loopId){bad.forEach(e=>cache.delete(e[0]));await run(bad,"Tentando de novo");}
-if(open&&mine===loopId){
-loading=false;
-status("Loop: "+block().length+" de "+steps.length+" quadros com imagem"+simepar());
-paint();
-}
+await Promise.all([worker(),worker()]);
+if(mine!==loopId)return;
+running=-1;loading=false;
+if(alive()){report("Loop pronto");paint();}
 }
 function playLoop(){
   if(!open||!radars.length)return;
@@ -15253,7 +15272,7 @@ function playLoop(){
  }
  function live(){
   loopId++;setPlay(false);looping=false;
-  cache.forEach(c=>map.removeLayer(c.layer));cache.clear();cur=new Set();
+  cache.forEach(c=>map.removeLayer(c.layer));cache.clear();cur=new Set();running=-1;
   layers.forEach(x=>{if(x.ok)x.layer.setOpacity(.95);else if(x.old)x.old.setOpacity(.95);});
   visible().forEach(add);buildSteps();progress();liveLabel();
  }
