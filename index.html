@@ -1751,6 +1751,14 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </div>
 </details>
+<details class="pg" data-group="superres_refl">
+<summary><span class="pg-ico">◉</span><span class="pg-name">SUPER RES REFLECTIVITY</span><span class="pg-count">1</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
+<div class="product" data-product="cg_superres_refl" onclick="selectProduct('cg_superres_refl')">
+<div><strong>SUPER RES REFLECTIVITY</strong><small>Todos os radares · refletividade dBZ · gates 0,5° × 250 m</small></div><div class="dot"></div>
+</div>
+</div>
+</details>
 <details class="pg" data-group="cemaden">
 <summary><span class="pg-ico">◈</span><span class="pg-name">RADARES CEMADEN</span><span class="pg-count">5</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
@@ -15288,6 +15296,272 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
   show();
   /* mantém o grupo próprio aberto e marcado (o "maxcappi" acima abriria o grupo dele) */
   setTimeout(()=>{if(!open)return;document.querySelectorAll("details.pg").forEach(d=>{const mine=d.dataset.group==="superres";d.classList.toggle("has-active",mine);d.open=mine;});},50);
+ };
+})();
+</script>
+<script id="cgsr-script">
+/* SUPER RES REFLECTIVITY · CLOUDGOD: todos os radares de uma vez, sem seletor.
+   O loop (45 quadros) roda na ANIMAÇÃO TEMPORAL, a barra embaixo do mapa. */
+(function(){
+ "use strict";
+ const KEY="cg_superres_refl",SAT="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+ const MAX_STEPS=45,MAX_IMAGES=225,LOOP_SIZE=512,STEP_MS=600000;
+ const $=id=>document.getElementById(id);
+ const layers=new Map(); /* ao vivo: radar -> {layer,url,ok,failed,old} */
+ const cache=new Map();  /* loop: url -> {layer,done,ok,failed} */
+ let open=false,token=0,timer=null,sat=null,control=null,box=null,total=0,offline=0,offlineList=[],fitted=false,retry=null,barTimer=null,moveTimer=null;
+ let loopId=0,radars=[],steps=[],step=0,looping=false,playing=false,anim=null,cur=new Set(),limited=false;
+ const small=()=>window.innerWidth<900;
+ /* com muitos radares, carrega só os que estão na tela (afaste o mapa para ver todos) */
+ const visible=()=>radars.filter(r=>map.getBounds().intersects(r.bounds));
+ const liveSize=()=>map.getZoom()<6?768:(small()?1024:1600);
+ const want=()=>{const s=$("loopFrameCount"),n=s&&s.value!=="all"?Number(s.value):MAX_STEPS;return Math.max(2,Math.min(MAX_STEPS,n||MAX_STEPS));};
+ const frameUrl=(key,f,size)=>"/api/cloudgod-superres-refl/frame?station="+encodeURIComponent(key)+"&time="+f.time+"&size="+size+"&v="+f.v;
+ const ms=t=>Date.UTC(+t.slice(0,4),+t.slice(4,6)-1,+t.slice(6,8),+t.slice(8,10),+t.slice(10,12));
+ const p2=n=>String(n).padStart(2,"0");
+ const fmt=t=>{const d=new Date(t);return p2(d.getUTCDate())+"/"+p2(d.getUTCMonth()+1)+"/"+d.getUTCFullYear()+" "+p2(d.getUTCHours())+":"+p2(d.getUTCMinutes())+" UTC";};
+ /* quadro de cada radar no passo S: o mais novo até S, com no máximo 20 min */
+ const pick=(r,S)=>[...r.frames].reverse().find(f=>ms(f.time)<=S&&S-ms(f.time)<=1200000);
+
+ /* ---------- barra ANIMAÇÃO TEMPORAL (embaixo do mapa) ---------- */
+ function bar(){
+  if(!open)return;
+  const t=$("timeline"),fd=$("frameDate"),fn=$("frameNumber"),fc=$("frameCounter"),n=steps.length;
+  if(t){t.max=String(Math.max(0,n-1));t.value=String(Math.max(0,Math.min(n-1,step)));}
+  if(fd)fd.textContent=n?(looping?fmt(steps[step]):"AO VIVO · "+fmt(steps[n-1])):"Aguardando imagens";
+  if(fn)fn.textContent=n?(step+1)+" / "+n:"0 / 0";
+  if(fc)fc.textContent=n+" quadros"+(limited?" (limitado: aproxime o mapa)":"");
+ }
+ function setPlay(on){
+  playing=on;clearTimeout(anim);
+  try{loopActive=on;}catch(_){} /* o botão do modo economia lê essa variável */
+  if(on)anim=setTimeout(tick,Number($("speed")&&$("speed").value)||800);
+ }
+ function buildSteps(){
+  const set=new Set();radars.forEach(r=>r.frames.forEach(f=>set.add(Math.ceil(ms(f.time)/STEP_MS)*STEP_MS)));
+  /* limite de imagens na memória (celular): muitos radares na tela = menos quadros */
+  const R=Math.max(1,visible().length),cap=Math.max(10,Math.floor(MAX_IMAGES/R)),n=Math.min(want(),cap);
+  limited=want()>cap;
+  const prev=steps[step];
+  steps=[...set].sort((a,b)=>a-b).slice(-n);
+  step=looping&&prev?Math.max(0,steps.indexOf(prev)):Math.max(0,steps.length-1);
+  bar();
+ }
+ function allUrls(){
+  const m=new Map();
+  steps.forEach(S=>visible().forEach(r=>{const f=pick(r,S);if(f)m.set(frameUrl(r.key,f,LOOP_SIZE),r.bounds);}));
+  return m;
+ }
+ function frameLayer(url,bounds){
+  let c=cache.get(url);
+  if(c)return c;
+  c={layer:L.imageOverlay(url,bounds,{opacity:0,interactive:false,zIndex:655,className:"cgsv-raster"})};
+  c.done=new Promise(res=>{c.layer.on("load",()=>{c.ok=true;res();});c.layer.on("error",()=>{c.failed=true;map.removeLayer(c.layer);res();});});
+  cache.set(url,c);c.layer.addTo(map);return c;
+ }
+ const ready=i=>{
+  let ok=true;
+  visible().forEach(r=>{const f=pick(r,steps[i]);if(!f)return;const c=cache.get(frameUrl(r.key,f,LOOP_SIZE));if(!c||!(c.ok||c.failed))ok=false;});
+  return ok;
+ };
+ function paint(){cache.forEach((c,u)=>c.layer.setOpacity(cur.has(u)&&c.ok?.95:0));}
+ function showStep(i){
+  if(!steps.length)return;
+  step=(i+steps.length)%steps.length;
+  const mine=new Set();
+  visible().forEach(r=>{
+   const f=pick(r,steps[step]);if(!f)return;
+   const u=frameUrl(r.key,f,LOOP_SIZE);mine.add(u);
+   const c=frameLayer(u,r.bounds);
+   if(!c.ok&&!c.failed)c.done.then(()=>{if(open&&cur===mine)paint();});
+  });
+  cur=mine;paint();bar();
+  if(box)box.querySelector("[data-time]").textContent="Loop "+(step+1)+"/"+steps.length+" · "+fmt(steps[step]);
+ }
+ function tick(){
+  clearTimeout(anim);if(!playing||!open)return;
+  const n=steps.length;if(!n)return;
+  let k=1;while(k<=n&&!ready((step+k)%n))k++;       /* pula quadros que ainda estão carregando */
+  if(k>n){anim=setTimeout(tick,400);return;}
+  showStep((step+k)%n);
+  const sp=Number($("speed")&&$("speed").value)||800;
+  anim=setTimeout(tick,step===n-1?Math.max(1500,sp*3):sp);
+ }
+ function enterLoop(){
+  if(looping)return;
+  looping=true;
+  layers.forEach(x=>{x.layer.setOpacity(0);if(x.old)x.old.setOpacity(0);});
+ }
+ /* carrega os quadros do loop (mais novos primeiro) sem esperar: o que já estiver pronto toca */
+ async function preload(){
+  const mine=++loopId;buildSteps();
+  const jobs=allUrls();
+  cache.forEach((c,u)=>{if(!jobs.has(u)){map.removeLayer(c.layer);cache.delete(u);}});
+  const list=[...jobs].reverse();
+  let n=0,idx=0;
+  const worker=async()=>{
+   while(idx<list.length&&open&&mine===loopId){
+    const e=list[idx++];await frameLayer(e[0],e[1]).done;n++;
+    if(open&&mine===loopId)status("Carregando quadros "+n+"/"+list.length+(limited?" · limitado a "+steps.length+" quadros (aproxime o mapa para ver mais)":""));
+   }
+  };
+  await Promise.all(Array.from({length:6},worker));
+  if(open&&mine===loopId){
+   const bad=[...cache.values()].filter(c=>c.failed).length;
+   status("Loop pronto · "+steps.length+" quadros"+(bad?" · "+bad+" imagens sem cálculo":""));
+   paint();
+  }
+ }
+ function playLoop(){
+  if(!open||!radars.length)return;
+  enterLoop();preload();
+  step=Math.max(0,steps.length-1);showStep(step);
+  setPlay(true);
+ }
+ function stepBy(d){
+  if(!open||!radars.length)return;
+  setPlay(false);
+  if(!looping){enterLoop();preload();}
+  showStep(step+d);
+ }
+ function live(){
+  loopId++;setPlay(false);looping=false;
+  cache.forEach(c=>map.removeLayer(c.layer));cache.clear();cur=new Set();
+  layers.forEach(x=>{if(x.ok)x.layer.setOpacity(.95);else if(x.old)x.old.setOpacity(.95);});
+  visible().forEach(add);buildSteps();progress();liveLabel();
+ }
+ /* ---------- ao vivo ---------- */
+ function onMove(){
+  if(!open||!radars.length)return;
+  if(looping){clearTimeout(moveTimer);moveTimer=setTimeout(()=>{if(open&&looping){preload();showStep(step);}},500);return;}
+  const keep=new Set(visible().map(r=>r.key));
+  [...layers.keys()].forEach(k=>{if(!keep.has(k))drop(k);});
+  visible().forEach(add);buildSteps();progress();
+ }
+ function el(cls,text){const d=document.createElement("div");if(cls)d.className=cls;if(text)d.textContent=text;return d;}
+ function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
+ function progress(){
+  total=visible().length;const all=[...layers.values()],ok=all.filter(x=>x.ok).length,bad=all.filter(x=>x.failed).length;
+  if(looping)return;
+  status(radars.length+" radares disponíveis · "+ok+"/"+total+" nesta área"+(bad?" · "+bad+" sem cálculo":"")+(offline?" · "+offline+" indisponíveis agora":""));
+  const st=box&&box.querySelector("[data-st]");
+  if(st)st.title=offlineList.map(o=>o.label+": "+o.reason).join("\n");
+ }
+ function legend(stops){
+  const lo=0,hi=75,pct=v=>((v-lo)/(hi-lo)*100).toFixed(1)+"%",rgb=c=>"rgb("+c.join(",")+")",parts=[];
+  stops.forEach((s,i)=>{const n=stops[i+1];if(!n||n.v<lo||s.v>hi)return;parts.push(rgb(s.a)+" "+pct(s.v),rgb(s.b||n.a)+" "+pct(n.v));});
+  box.querySelector(".cgsv-bar").style.background="linear-gradient(90deg,"+parts.join(",")+")";
+ }
+ function add(radar){
+  const last=radar.frames[radar.frames.length-1];
+  const url=frameUrl(radar.key,last,liveSize());
+  const old=layers.get(radar.key);
+  if(old&&old.url===url&&!old.failed)return;
+  const layer=L.imageOverlay(url,radar.bounds,{opacity:0,interactive:false,zIndex:655,className:"cgsv-raster"});
+  const entry={layer:layer,url:url,ok:false,failed:false,old:old&&old.ok?old.layer:(old&&old.old)||null};
+  if(old&&old.layer!==entry.old)map.removeLayer(old.layer);
+  layers.set(radar.key,entry);
+  layer.on("load",()=>{if(layers.get(radar.key)!==entry)return;entry.ok=true;layer.setOpacity(looping?0:.95);if(entry.old){map.removeLayer(entry.old);entry.old=null;}progress();});
+  layer.on("error",()=>{if(layers.get(radar.key)!==entry)return;entry.failed=true;map.removeLayer(layer);if(entry.old){map.removeLayer(entry.old);entry.old=null;}progress();});
+  layer.addTo(map);
+ }
+ function drop(key){const x=layers.get(key);if(!x)return;map.removeLayer(x.layer);if(x.old)map.removeLayer(x.old);layers.delete(key);}
+ function liveLabel(){
+  const times=radars.map(x=>x.time).sort(),hm=t=>t.slice(8,10)+":"+t.slice(10,12);
+  if(times.length&&box&&!looping)box.querySelector("[data-time]").textContent="Ao vivo · "+hm(times[0])+" a "+hm(times[times.length-1])+" UTC";
+ }
+ /* enquadra os radares disponíveis quando nenhum está na tela */
+ function fitToRadars(){
+  if(fitted||!radars.length||visible().length)return;
+  fitted=true;
+  const pts=[];radars.forEach(r=>{pts.push(r.bounds[0],r.bounds[1]);});
+  map.fitBounds(L.latLngBounds(pts),{padding:[20,20],maxZoom:7,animate:false});
+ }
+ async function load(){
+  const mine=++token;
+  if(!layers.size&&!looping)status("Procurando radares…");
+  try{
+   const r=await fetch("/api/cloudgod-superres-refl",{cache:"no-store"});
+   if(!r.ok)throw new Error("HTTP "+r.status);
+   const data=await r.json();
+   if(!open||mine!==token)return;
+   total=data.radars.length;offline=data.offline.length;offlineList=data.offline;
+   legend(data.palette.stops);
+   const keep=new Set(data.radars.map(x=>x.key));
+   [...layers.keys()].forEach(k=>{if(!keep.has(k))drop(k);});
+   if(!total){status("Nenhum radar com quadro recente agora"+(offline?" · "+offline+" indisponíveis":""));const st=box&&box.querySelector("[data-st]");if(st)st.title=offlineList.map(o=>o.label+": "+o.reason).join("\n");return;}
+   radars=data.radars;
+   fitToRadars();
+   if(looping){preload();return;}
+   buildSteps();
+   visible().forEach(add);progress();
+   liveLabel();
+  }catch(error){if(open&&mine===token){status("Falha ao carregar ("+error.message+"). Nova tentativa em 30 s.");clearTimeout(retry);retry=setTimeout(()=>{if(open)load();},30000);}}
+ }
+ function show(){
+  open=true;fitted=false;looping=false;steps=[];step=0;
+  sat=L.tileLayer(SAT,{maxZoom:19,attribution:"Tiles © Esri"}).addTo(map);sat.setZIndex(5);
+  control=L.control({position:"bottomleft"});
+  control.onAdd=()=>{
+   box=el("cgsv-box");
+   const title=document.createElement("strong");title.textContent="SUPER RES REFLECTIVITY · CLOUDGOD";
+   const st=el();st.dataset.st="1";const tm=el();tm.dataset.time="1";
+   const ticks=el("cgsv-ticks");["0","15","30","45","60","75 dBZ"].forEach(t=>{const s=document.createElement("span");s.textContent=t;ticks.append(s);});
+   L.DomEvent.disableScrollPropagation(box);
+   box.append(title,st,tm,el("cgsv-bar"),ticks,el("cgsv-hint","Loop de até 45 quadros: use ▶ INICIAR na ANIMAÇÃO TEMPORAL, embaixo do mapa."),el("cgsv-warn","dBZ aproximado pela cor dos ecos (CAPPI 3 km), redesenhado em gates de 0,5° × 250 m. Não é o dado bruto nível II."));
+   L.DomEvent.disableClickPropagation(box);
+   return box;
+  };
+  control.addTo(map);
+  map.setView([-24.6,-51.5],6);
+  map.on("moveend",onMove);
+  barTimer=setInterval(bar,500); /* mantém a barra com os quadros deste produto */
+  load();timer=setInterval(load,300000);
+ }
+ function close(){
+  if(!open)return;
+  map.off("moveend",onMove);
+  setPlay(false);looping=false;loopId++;
+  cache.forEach(c=>map.removeLayer(c.layer));cache.clear();
+  open=false;token++;clearInterval(timer);clearInterval(barTimer);clearTimeout(retry);clearTimeout(moveTimer);radars=[];steps=[];
+  [...layers.keys()].forEach(drop);
+  if(sat)map.removeLayer(sat);
+  if(control)map.removeControl(control);
+  sat=control=box=null;
+ }
+ /* ---------- liga o loop aos controles da ANIMAÇÃO TEMPORAL ---------- */
+ const orig={},mineFn={startLoop:playLoop,pauseLoop:()=>setPlay(false),stopLoop:live,nextFrame:()=>stepBy(1),previousFrame:()=>stepBy(-1)};
+ Object.keys(mineFn).forEach(n=>{
+  orig[n]=window[n];
+  if(typeof orig[n]!=="function")return;
+  window[n]=function(){return open?mineFn[n]():orig[n].apply(this,arguments);};
+ });
+ window.addEventListener("input",e=>{ /* barra deslizante da animação */
+  if(!open||!e.target||e.target.id!=="timeline")return;
+  e.stopImmediatePropagation();
+  if(!radars.length)return;
+  setPlay(false);
+  if(!looping){enterLoop();preload();}
+  showStep(+e.target.value);
+ },true);
+ window.addEventListener("change",e=>{ /* quantidade de frames e velocidade */
+  if(!open||!e.target)return;
+  const id=e.target.id;
+  if(id!=="loopFrameCount"&&id!=="speed")return;
+  e.stopImmediatePropagation();
+  if(id==="loopFrameCount"&&radars.length){if(looping){preload();showStep(steps.length-1);}else buildSteps();}
+ },true);
+ const previous=window.selectProduct;
+ window.selectProduct=function(product){
+  close();
+  if(product!==KEY)return previous.apply(this,arguments);
+  previous.call(this,"maxcappi"); /* desliga as outras camadas */
+  pauseLoop();map.removeLayer(radarGroup);map.removeLayer(radarStationGroup);
+  document.querySelectorAll(".product").forEach(e=>e.classList.toggle("active",e.dataset.product===KEY));
+  const sub=document.getElementById("subtitle");if(sub)sub.textContent="CLOUDGOD · SUPER RES REFLECTIVITY · TODOS OS RADARES";
+  show();
+  /* mantém o grupo próprio aberto e marcado (o "maxcappi" acima abriria o grupo dele) */
+  setTimeout(()=>{if(!open)return;document.querySelectorAll("details.pg").forEach(d=>{const mine=d.dataset.group==="superres_refl";d.classList.toggle("has-active",mine);d.open=mine;});},50);
  };
 })();
 </script>

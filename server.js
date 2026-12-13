@@ -2759,6 +2759,218 @@ app.get('/api/cloudgod-superres/frame', async (req, res) => {
 });
 
 // ============================================================================
+// SUPER RES REFLECTIVITY · CLOUDGOD (mosaico de TODOS os radares, refletividade)
+// ----------------------------------------------------------------------------
+// Mesmo mosaico do SUPER RES VELOCITY (mesmos radares, quadros, recorte entre
+// vizinhos e loop de 45 quadros), mas desenha o ECO de refletividade do CAPPI
+// 3 km em gates polares (0,5° × 250 m) com uma paleta de dBZ (padrão NWS).
+// O dBZ é APROXIMADO pela cor do eco (a fonte publica imagem, não o dado bruto
+// nível II). Paleta opcional: coloque um arquivo SamBZ.pal (formato GR2) na raiz.
+//   GET /api/cloudgod-superres-refl                          -> lista de radares + paleta
+//   GET /api/cloudgod-superres-refl/frame?station=&time=&size= -> PNG (Web Mercator)
+// ============================================================================
+const CG_SR_DBZ_MIN = 5;      // dBZ do eco mais fraco que a fonte distingue
+const CG_SR_DBZ_MAX = 70;     // dBZ do eco mais forte (magenta)
+const CG_SR_DBZ_MIN_ECHOES = 50;
+
+const CG_SR_DBZ_PAL_DEFAULT = `units: dBZ
+step: 5
+product: BR
+Scale: 1
+color: 5 4 233 231
+color: 10 1 159 244
+color: 15 3 0 244
+color: 20 2 253 2
+color: 25 1 197 1
+color: 30 0 142 0
+color: 35 253 248 2
+color: 40 229 188 0
+color: 45 253 149 0
+color: 50 253 0 0
+color: 55 212 0 0
+color: 60 188 0 0
+color: 65 248 0 253
+color: 70 152 84 198
+color: 75 255 255 255`;
+
+const cgSrDbzPal = (() => {
+  try {
+    const pal = cgSrParsePal(require('fs').readFileSync(path.join(__dirname, 'SamBZ.pal'), 'utf8'));
+    if (pal.stops.length >= 2) return pal;
+  } catch (_e) { /* usa a cópia embutida */ }
+  return cgSrParsePal(CG_SR_DBZ_PAL_DEFAULT);
+})();
+
+// Tabela de cores a cada 0,5 dBZ (0..80), já empacotada em RGBA para o desenho ser rápido.
+const cgSrDbzLut = (() => {
+  const s = cgSrDbzPal.stops, lut = new Int32Array(161);
+  for (let k = 0; k < lut.length; k++) {
+    const value = k / 2;
+    let c;
+    if (value <= s[0].v) c = s[0].a;
+    else {
+      let i = s.length - 1;
+      while (i > 0 && s[i].v > value) i--;
+      if (i === s.length - 1) c = s[i].a;
+      else {
+        const t = (value - s[i].v) / (s[i + 1].v - s[i].v);
+        const from = s[i].a, to = s[i].b || s[i + 1].a;
+        c = [0, 1, 2].map((q) => Math.round(from[q] + (to[q] - from[q]) * t));
+      }
+    }
+    lut[k] = c[0] | (c[1] << 8) | (c[2] << 16) | (1 << 24);
+  }
+  return lut;
+})();
+
+// Nível do eco (0,1 = fraco ... 1,0 = extremo) -> dBZ aproximado.
+function cgSrLevelToDbz(level) {
+  const t = Math.max(0, Math.min(1, (level - 0.1) / 0.9));
+  return CG_SR_DBZ_MIN + t * (CG_SR_DBZ_MAX - CG_SR_DBZ_MIN);
+}
+
+const cgSrEchoJobs = new Map();    // station|time -> promise em andamento (não guarda o campo depois de pronto)
+const cgSrDbzFrames = new Map();   // dbz|station|time|size|assinatura -> PNG
+
+function cgSrEcho(key, time) {
+  const id = key + '|' + time;
+  let job = cgSrEchoJobs.get(id);
+  if (!job) {
+    job = cgVelSlot(async () => {
+      const station = await cgGetStation(key);
+      if (!station) throw Object.assign(new Error('Radar desconhecido.'), { status: 404 });
+      const legend = station.source === 'cptec' ? await cgLegend(station) : null;
+      const echo = await cgEchoFrameAny(key, station, time, legend);   // campos recentes ficam no cgFieldCache
+      return { station, echo };
+    });
+    cgSrEchoJobs.set(id, job);
+    const forget = () => cgSrEchoJobs.delete(id);
+    job.then(forget, forget);
+  }
+  return job;
+}
+
+// Desenha a refletividade de um radar em gates polares. Onde outro radar com dados está mais perto, o pixel fica para ele.
+function cgSrDbzRender(radar, station, echo, others, size) {
+  const [lat0, lon0] = radar.center;
+  const range = radar.rangeKm;
+  const [[south, west], [north, east]] = radar.bounds;
+  const rad = Math.PI / 180;
+  const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * rad / 2));
+  const yTop = mercY(north), yBottom = mercY(south);
+  const kmLat = 111.32, kmLon = 111.32 * Math.cos(lat0 * rad);
+  const azN = Math.round(360 / CG_SR_AZ_DEG), gateN = Math.ceil(range / CG_SR_GATE_KM);
+  const cache = new Int32Array(azN * gateN).fill(-1);   // -1 = não calculado, 0 = vazio, senão RGBA
+  const { width, height, field } = echo;
+  const kmX = station.widthKm / width, kmY = station.heightKm / height;
+
+  // Média ponderada só dos pixels com eco: a borda do eco não escurece nem encolhe.
+  const sample = (sx, sy) => {
+    const x0 = Math.floor(sx - 0.5), y0 = Math.floor(sy - 0.5);
+    const tx = sx - 0.5 - x0, ty = sy - 0.5 - y0;
+    let sum = 0, cover = 0;
+    for (let j = 0; j < 2; j++) {
+      const y = y0 + j;
+      if (y < 0 || y >= height) continue;
+      for (let i = 0; i < 2; i++) {
+        const x = x0 + i;
+        if (x < 0 || x >= width) continue;
+        const v = field[y * width + x];
+        if (v > 0) {
+          const w = (i ? tx : 1 - tx) * (j ? ty : 1 - ty);
+          sum += w * v; cover += w;
+        }
+      }
+    }
+    return cover >= 0.5 ? sum / cover : 0;
+  };
+
+  const gateColor = (ai, gi) => {
+    const az = (ai + 0.5) * CG_SR_AZ_DEG * rad, r = (gi + 0.5) * CG_SR_GATE_KM;
+    if (r < 1) return 0;
+    const e = r * Math.sin(az), n = r * Math.cos(az);
+    const lat = lat0 + n / kmLat, lon = lon0 + e / kmLon;
+    for (const o of others) {
+      const d = Math.hypot((lon - o.center[1]) * 111.32 * Math.cos(o.center[0] * rad), (lat - o.center[0]) * 111.32);
+      if (d < r && d <= o.rangeKm * 0.98) return 0;
+    }
+    const level = sample(width / 2 + e / kmX, height / 2 - n / kmY);
+    if (!level) return 0;
+    const dbz = Math.max(0, Math.min(80, cgSrLevelToDbz(level)));
+    return cgSrDbzLut[Math.round(dbz * 2)];
+  };
+
+  const rgba = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const my = yTop + (y + 0.5) / size * (yBottom - yTop);
+    const lat = (2 * Math.atan(Math.exp(my)) - Math.PI / 2) / rad;
+    const n = (lat - lat0) * kmLat;
+    for (let x = 0; x < size; x++) {
+      const e = (west + (x + 0.5) / size * (east - west) - lon0) * kmLon;
+      const r = Math.hypot(e, n);
+      if (r >= range) continue;
+      let az = Math.atan2(e, n) / rad;
+      if (az < 0) az += 360;
+      const ai = Math.min(azN - 1, Math.floor(az / CG_SR_AZ_DEG)), gi = Math.floor(r / CG_SR_GATE_KM);
+      const k = ai * gateN + gi;
+      let c = cache[k];
+      if (c === -1) c = cache[k] = gateColor(ai, gi);
+      if (!c) continue;
+      const o = (y * size + x) * 4;
+      rgba[o] = c & 255; rgba[o + 1] = (c >> 8) & 255; rgba[o + 2] = (c >> 16) & 255; rgba[o + 3] = 255;
+    }
+  }
+  return cgEncodePng(rgba, size, size);
+}
+
+app.get('/api/cloudgod-superres-refl', async (_req, res) => {
+  applyRadarImageCors(res);
+  res.set('Cache-Control', 'no-store');
+  try {
+    const list = await cgSrManifest();
+    res.json({
+      product: 'SUPER RES REFLECTIVITY',
+      note: 'Refletividade (dBZ) aproximada pela cor dos ecos do CAPPI 3 km, redesenhada em gates de 0,5° × 250 m. Não é o dado bruto nível II.',
+      palette: { units: 'dBZ', stops: cgSrDbzPal.stops },
+      radars: list.radars, offline: list.offline
+    });
+  } catch (error) {
+    res.status(502).json({ error: error?.message || 'Falha ao listar os radares.' });
+  }
+});
+
+app.get('/api/cloudgod-superres-refl/frame', async (req, res) => {
+  applyRadarImageCors(res);
+  const key = String(req.query.station || '').toLowerCase();
+  const time = String(req.query.time || '');
+  const size = [512, 768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
+  if (!/^[a-z0-9_]{2,45}$/.test(key) || !/^20\d{10}$/.test(time)) return res.status(400).type('text/plain').send('Parâmetros inválidos.');
+  try {
+    const list = await cgSrManifest();
+    const radar = list.radars.find((r) => r.key === key);
+    const frame = radar && radar.frames.find((f) => f.time === time);
+    if (!frame) return res.status(404).type('text/plain').send('Quadro fora do mosaico.');
+    const id = ['dbz', key, time, size, frame.v].join('|');
+    let png = cgSrDbzFrames.get(id);
+    if (!png) {
+      const own = await cgSrEcho(key, time);
+      // Só recorta contra vizinhos que realmente têm ecos neste quadro, para não abrir buracos.
+      const ok = await Promise.all(cgSrNeighbors(list.radars, radar, time).map((o) =>
+        cgSrEcho(o.key, o.time).then((g) => (g.echo.echoes >= CG_SR_DBZ_MIN_ECHOES ? o : null), () => null)));
+      png = own.echo.echoes >= CG_SR_DBZ_MIN_ECHOES
+        ? cgSrDbzRender(radar, own.station, own.echo, ok.filter(Boolean), size)
+        : cgEncodePng(new Uint8ClampedArray(4), 1, 1);
+      cgCachePut(cgSrDbzFrames, id, png, 800);
+    }
+    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
+    return res.status(200).send(png);
+  } catch (error) {
+    console.warn('[CLOUDGOD SUPER RES REFLECTIVITY]', key, time, error?.message || error);
+    return res.status(error?.status || 502).type('text/plain').send(error?.message || 'Falha ao gerar o quadro.');
+  }
+});
+
+// ============================================================================
 // DOPPLER MEDIDO · PPI DE VELOCIDADE RADIAL DO FTP CPTEC/INPE (nowcasting/radar/ppivr)
 // ----------------------------------------------------------------------------
 // /api/cptecftp?f=<arquivo>      proxy restrito à pasta ppivr (listagem, .png e .pgw)
