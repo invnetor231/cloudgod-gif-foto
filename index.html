@@ -2406,6 +2406,78 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 </div>
 </main>
 
+<section id="cgTempModule" class="cg-nowcasting cg-search-item" data-search-item="1" aria-label="Temperatura e sensação térmica perto de você">
+ <div class="cg-nowcasting-card">
+  <div class="cg-nowcasting-head"><div><h2>TEMPERATURA E SENSAÇÃO TÉRMICA · PERTO DE VOCÊ</h2>
+   <p>Usa a estação de aeroporto (METAR) mais próxima. Sem estação perto, o CLOUDGOD calcula uma estimativa.</p></div>
+   <div class="cg-nowcasting-actions"><button type="button" class="primary" id="cgTempBtn" onclick="cgTempUpdate()">USAR MINHA LOCALIZAÇÃO</button></div></div>
+  <div class="cg-nowcasting-values">
+   <div class="cg-nowcast-value"><small>TEMPERATURA</small><div class="cg-nowcast-number" id="cgTempNow">—<em>°C</em></div></div>
+   <div class="cg-nowcast-value"><small>SENSAÇÃO TÉRMICA</small><div class="cg-nowcast-number" id="cgTempFeels">—<em>°C</em></div></div>
+  </div>
+  <div class="cg-nowcasting-foot"><span id="cgTempStatus" role="status">Toque no botão e permita a localização.</span><span>Observações METAR via IEM (Iowa State).</span></div>
+ </div>
+</section>
+<script>
+(()=>{
+ const URL_OBS='https://mesonet.agron.iastate.edu/api/1/currents.json?network=BR__ASOS';
+ const PERTO_KM=40, MAX_KM=300, MAX_IDADE=2*3600e3;
+ const el=id=>document.getElementById(id);
+ const num=v=>v===null||v===undefined||v===''||!isFinite(v)?null:Number(v);
+ const c=f=>(f-32)*5/9;
+ let pos=null,busy=false;
+ function km(a,b,x,y){const r=Math.PI/180,h=Math.sin((x-a)*r/2)**2+Math.cos(a*r)*Math.cos(x*r)*Math.sin((y-b)*r/2)**2;return 12742*Math.asin(Math.sqrt(h));}
+ // Sensação térmica: índice de calor (NWS) no calor, wind chill no frio
+ function sensacao(t,rh,vento){
+  if(t<=10&&vento!==null&&vento>4.8){const v=vento**0.16;return 13.12+0.6215*t-11.37*v+0.3965*t*v;}
+  if(rh===null||t<26.7)return t;
+  const F=t*9/5+32;
+  let h=-42.379+2.04901523*F+10.14333127*rh-0.22475541*F*rh-0.00683783*F*F-0.05481717*rh*rh+0.00122874*F*F*rh+0.00085282*F*rh*rh-0.00000199*F*F*rh*rh;
+  if(rh<13&&F<=112)h-=((13-rh)/4)*Math.sqrt((17-Math.abs(F-95))/17);
+  if(rh>85&&F<=87)h+=((rh-85)/10)*((87-F)/5);
+  return c(h);
+ }
+ function estacao(o){
+  const lat=num(o.lat),lon=num(o.lon),tf=num(o.tmpf),quando=Date.parse(o.utc_valid);
+  if(lat===null||lon===null||tf===null||!(Date.now()-quando<MAX_IDADE))return null;
+  const t=c(tf);let rh=num(o.relh);
+  if(rh===null&&num(o.dwpf)!==null){const g=x=>Math.exp(17.625*x/(243.04+x));rh=Math.min(100,100*g(c(num(o.dwpf)))/g(t));}
+  const nos=num(o.sknt);
+  return{nome:o.name||o.station,id:o.station,t,rh,vento:nos===null?null:nos*1.852,quando,d:km(pos.lat,pos.lon,lat,lon)};
+ }
+ function mostrar(t,s,txt){
+  const f=v=>v===null?'—<em>°C</em>':v.toFixed(1).replace('.',',')+'<em>°C</em>';
+  el('cgTempNow').innerHTML=f(t);el('cgTempFeels').innerHTML=f(s);el('cgTempStatus').textContent=txt;
+ }
+ async function carregar(){
+  if(busy||!pos)return;busy=true;
+  try{
+   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),20000);
+   const r=await fetch(URL_OBS,{cache:'no-store',signal:ctl.signal});clearTimeout(timer);
+   if(!r.ok)throw new Error('HTTP '+r.status);
+   const lista=((await r.json()).data||[]).map(estacao).filter(Boolean).sort((a,b)=>a.d-b.d);
+   const p=lista[0];
+   if(!p||p.d>MAX_KM)return mostrar(null,null,'Nenhuma estação com dado recente num raio de '+MAX_KM+' km.');
+   const hora=q=>new Date(q).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+   if(p.d<=PERTO_KM)return mostrar(p.t,sensacao(p.t,p.rh,p.vento),'Medido em '+p.nome+' ('+p.id+'), a '+Math.round(p.d)+' km, às '+hora(p.quando)+'.');
+   // CLOUDGOD: média das estações vizinhas, com mais peso para as mais próximas
+   const viz=lista.filter(e=>e.d<=MAX_KM).slice(0,4);
+   const media=k=>{let s=0,w=0;for(const e of viz)if(e[k]!==null){const p2=1/(e.d*e.d);s+=e[k]*p2;w+=p2;}return w?s/w:null;};
+   const t=media('t');
+   mostrar(t,sensacao(t,media('rh'),media('vento')),'Estimativa CLOUDGOD (não é medição) com '+viz.length+' estação(ões); a mais próxima fica a '+Math.round(p.d)+' km.');
+  }catch(e){mostrar(null,null,'Não foi possível consultar as estações ('+e.message+'). Tente de novo.');}
+  finally{busy=false;}
+ }
+ window.cgTempUpdate=function(){
+  if(!navigator.geolocation)return mostrar(null,null,'Este navegador não oferece localização.');
+  el('cgTempStatus').textContent='Obtendo sua localização…';
+  navigator.geolocation.getCurrentPosition(p=>{pos={lat:p.coords.latitude,lon:p.coords.longitude};el('cgTempBtn').textContent='ATUALIZAR';el('cgTempStatus').textContent='Consultando estações…';carregar();},
+   ()=>mostrar(null,null,'Permita a localização para ver a temperatura daqui.'),{timeout:15000,maximumAge:300000});
+ };
+ setInterval(()=>{if(!document.hidden)carregar();},600000);
+})();
+</script>
+
 <section class="cg-nowcasting cg-search-item" data-search-item="1" id="cgNowcastingModule" aria-label="Cálculo interno experimental de potencial de chuva">
  <div class="cg-nowcasting-card">
   <div class="cg-nowcasting-head">
