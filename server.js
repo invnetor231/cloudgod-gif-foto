@@ -2526,6 +2526,14 @@ function cgSrWithTimeout(promise, ms, what) {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
+// jpeg-js (usado pelo SIMEPAR): se não veio no deploy, o servidor instala sozinho ao ligar.
+try { require.resolve('jpeg-js'); } catch (_e) {
+  console.log('[CLOUDGOD] instalando jpeg-js...');
+  require('child_process').exec('npm install jpeg-js@0.4.4 --no-save --no-audit --no-fund',
+    { cwd: __dirname, timeout: 180000 },
+    (error) => console.log(error ? '[CLOUDGOD] falha ao instalar jpeg-js: ' + error.message : '[CLOUDGOD] jpeg-js instalado.'));
+}
+
 // ---------- PARANÁ: mosaico do SIMEPAR (imagem JPEG pública, posição aproximada) ----------
 // Requer o pacote jpeg-js (npm install jpeg-js).
 const CG_SR_PR = {
