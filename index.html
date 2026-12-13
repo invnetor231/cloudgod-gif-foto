@@ -2572,6 +2572,8 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button id="menu-ozone_gfs" onclick="selectProduct('ozone_gfs');closeEconomyMenu()">OZONE LAYER · NOAA GFS</button>
 <button id="menu-avisos" onclick="cgToggleAvisos();closeEconomyMenu()">AVISOS DA DEFESA CIVIL</button>
 <button id="menu-stsc" onclick="toggleSTSC();closeEconomyMenu()">ATIVAR / DESATIVAR TSC</button>
+<button onclick="cgSplitToggle();closeEconomyMenu()">DIVIDIR TELA</button>
+<button onclick="cgOpenPublicChat();closeEconomyMenu()">CHAT PÚBLICO</button>
 <hr style="border:0;border-top:1px solid #e7edf5;margin:10px 0"/>
 <button class="secondary" onclick="toggleEconomy()">SAIR DO MODO ECONOMIA</button>
 <button class="secondary" onclick="requestLocation()">MINHA LOCALIZAÇÃO</button>
@@ -14919,34 +14921,55 @@ self.onmessage=async function(e){
 </script>
 <style>
 #cgEco{display:none}
-body.economy #cgEco{display:block;position:fixed;inset:0;z-index:1200;pointer-events:none;font-family:system-ui,sans-serif}
+body.economy #cgEco{display:block;position:fixed;inset:0;z-index:1200;pointer-events:none;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;--g:rgba(8,17,31,.82);--ln:rgba(125,175,225,.26);--ac:#4cc9f0;--tx:#e8f1ff;--mu:#9fb4cd}
 body.economy :is(.economy-toggle,.leaflet-top.leaflet-left,#cgPublicChatLauncher,#cgLiveLauncher){display:none!important}
-body.economy .leaflet-bottom{bottom:160px}
-body.economy #economyMenu{position:fixed;left:12px;right:auto;top:130px;bottom:auto;max-height:52vh;overflow:auto;z-index:1300}
-#cgEco button{pointer-events:auto;border:0;color:#fff;background:#181c28ee;font-weight:700;cursor:pointer}
-#cgEco .t{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:#000b;color:#fff;border-radius:8px;padding:4px 12px;font-size:14px;white-space:nowrap}
-#cgEco .tabs{position:absolute;top:calc(44px + env(safe-area-inset-top,0px));left:8px;right:8px;display:flex;justify-content:space-around;background:#fff;border-radius:30px;padding:5px}
-#cgEco .tabs button{background:none;color:#222;padding:8px 10px;border-radius:20px;font-size:14px}
-#cgEco .tabs button.on{background:#2563eb;color:#fff}
-#cgEco .l,#cgEco .r{position:absolute;top:125px;display:flex;flex-direction:column;gap:10px}
-#cgEco .l{left:12px}#cgEco .r{right:12px}
-#cgEco .l button{width:46px;height:46px;border-radius:50%;font-size:20px}
-#cgEco .r button{width:52px;height:52px;border-radius:12px;font-size:11px}
-#cgEco .bar{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:520px;margin:auto;background:#181c28f2;color:#fff;border-radius:18px;padding:6px 8px;pointer-events:auto}
-#cgEco .bar div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0}
-#cgEco .bar .c{width:40px;height:40px;border-radius:50%;background:#0e90b3;flex:none}
-#cgEco .bar input{flex:1;min-width:40px}
-#cgEco .pill{border-radius:20px;padding:7px 12px;background:#2a3040}
+body.economy .leaflet-bottom{bottom:104px}
+body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + env(safe-area-inset-top,0px));bottom:auto;max-height:58vh;overflow:auto;z-index:1300}
+#cgEco button{pointer-events:auto;border:0;color:var(--tx);background:none;font:inherit;font-weight:700;cursor:pointer;-webkit-tap-highlight-color:transparent}
+/* barra superior de ponta a ponta */
+#cgEco .top{position:absolute;left:0;right:0;top:0;display:flex;align-items:center;gap:6px;padding:calc(6px + env(safe-area-inset-top,0px)) 8px 0;height:40px;box-sizing:content-box;background:linear-gradient(180deg,rgba(6,13,24,.9),rgba(6,13,24,.7));border-bottom:1px solid var(--ln);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);pointer-events:auto}
+#cgEco .x{width:34px;height:34px;border-radius:8px;font-size:16px;color:var(--mu)}
+#cgEco .tabs{flex:1;display:flex;justify-content:center;gap:2px;min-width:0}
+#cgEco .tabs button{padding:9px 10px 7px;font-size:13px;color:var(--mu);border-bottom:2px solid transparent;border-radius:0}
+#cgEco .tabs button.on{color:#fff;border-bottom-color:var(--ac)}
+#cgEco .lv{display:flex;align-items:center;gap:6px;padding:7px 10px;border:1px solid var(--ln)!important;border-radius:8px;font-size:11px;letter-spacing:.06em}
+#cgEco .lv i{width:7px;height:7px;border-radius:50%;background:#ef4444;box-shadow:0 0 6px #ef4444}
+/* uma unica regua de ferramentas, colada na borda direita */
+#cgEco .rail{position:absolute;right:0;top:calc(76px + env(safe-area-inset-top,0px));display:flex;flex-direction:column;background:var(--g);border:1px solid var(--ln);border-right:0;border-radius:12px 0 0 12px;overflow:hidden;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#cgEco .rail button{width:46px;height:46px;font-size:19px;border-bottom:1px solid var(--ln)!important}
+#cgEco .rail button:last-child{border-bottom:0!important}
+/* player encostado na base */
+#cgEco .bar{position:absolute;left:0;right:0;bottom:0;padding:6px 10px calc(8px + env(safe-area-inset-bottom,0px));background:rgba(8,17,31,.9);border-top:1px solid var(--ln);border-radius:16px 16px 0 0;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);pointer-events:auto}
+#cgEco .bar input[type=range]{display:block;width:100%;margin:2px 0 4px;accent-color:var(--ac)}
+#cgEco .row{display:flex;align-items:center;gap:4px}
+#cgEco .row .c{width:38px;height:38px;border-radius:10px;font-size:17px;color:var(--ac);flex:none}
+#cgEco .row .c.p{width:44px;height:44px;border-radius:50%;background:var(--ac);color:#06121f;font-size:18px}
+#cgEco .info{flex:1;min-width:0;text-align:center;font-size:11px;line-height:1.3;color:var(--mu);overflow:hidden}
+#cgEco .info b{display:block;color:#7dd3fc;font-size:13px}
+#cgEco .chip{padding:7px 9px;border:1px solid var(--ln)!important;border-radius:8px;font-size:11px;flex:none}
 </style>
 <div id="cgEco">
-<span class="t" data-k="time">—</span>
-<nav class="tabs"><button data-a="exit">⌂</button><button data-p="maxcappi">Radar</button><button data-p="infrared">Satélite</button><button data-p="brightness">IR</button><button data-p="cape_gfs">CAPE</button></nav>
-<div class="l"><button data-a="menu" aria-label="Menu">☰</button><button data-a="split" aria-label="Dividir tela">⊞</button><button data-a="chat" aria-label="Chat">💬</button></div>
-<div class="r"><button data-a="avisos" style="background:#fbbf24;color:#111;font-size:22px">⚠</button><button data-a="live"><span style="color:#ef4444">●</span><br>Live</button><button data-a="png" style="background:#0e90b3;font-size:22px">⤓</button><button data-a="loc">📍<br>Local</button></div>
+<header class="top">
+<button class="x" data-a="exit" aria-label="Sair do modo economia">✕</button>
+<nav class="tabs"><button data-p="maxcappi">Radar</button><button data-p="infrared">Satélite</button><button data-p="brightness">IR</button><button data-p="cape_gfs">CAPE</button></nav>
+<button class="lv" data-a="live"><i></i>AO VIVO</button>
+</header>
+<div class="rail">
+<button data-a="menu" aria-label="Menu e produtos" title="Menu">☰</button>
+<button data-a="avisos" aria-label="Avisos" title="Avisos" style="color:#fbbf24">⚠</button>
+<button data-a="loc" aria-label="Minha localização" title="Local">📍</button>
+<button data-a="png" aria-label="Salvar imagem" title="Salvar PNG">⤓</button>
+</div>
 <div class="bar">
-<div style="justify-content:center"><button data-a="menu" style="background:none">^ Produtos</button></div>
-<div><button class="c" data-a="prev">⏮</button><button class="c" data-a="play" data-k="play">▶</button><button class="c" data-a="next">⏭</button><input type="range" data-k="range" min="0" max="0" aria-label="Quadro"><button class="pill" data-a="speed" data-k="speed">vel</button><button class="pill" data-a="exit" aria-label="Sair">✕</button></div>
-<div><button class="pill" data-a="live">● Live</button><button class="pill" data-a="sr" data-k="sr">RES-GOD</button><b data-k="count" style="color:#4ade80">0/0</b></div>
+<input type="range" data-k="range" min="0" max="0" aria-label="Quadro">
+<div class="row">
+<button class="c" data-a="prev" aria-label="Anterior">⏮</button>
+<button class="c p" data-a="play" data-k="play" aria-label="Reproduzir">▶</button>
+<button class="c" data-a="next" aria-label="Próximo">⏭</button>
+<div class="info"><span data-k="time">—</span><b data-k="count">0/0</b></div>
+<button class="chip" data-a="speed" data-k="speed">vel</button>
+<button class="chip" data-a="sr" data-k="sr">RES-GOD</button>
+</div>
 </div>
 </div>
 <script>
