@@ -1379,7 +1379,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
       <button class="render-preset" data-quality="smooth" onclick="setRenderQuality('smooth')"><span class="preset-icon">◌</span><strong>SUAVE</strong><small>Visual leve e processamento mínimo.</small><em>BAIXO CONSUMO</em></button>
       <button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><span class="preset-icon">✧</span><strong>ULTRA CLOUD</strong><small>Suavização visual intermediária.</small><em>EQUILIBRADO</em></button>
       <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><span class="preset-icon">✦</span><strong>REALGOD</strong><small>Tratamento visual aprimorado.</small><em>RECOMENDADO</em></button>
-      <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>SUPER RES</strong><small>Pixels nítidos e cores cheias, sem borrão.</small><em>ALTA RESOLUÇÃO</em></button>
+      <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>SUPER RES</strong><small>Gates radiais, estilo radar bruto (visual).</small><em>ALTA RESOLUÇÃO</em></button>
     </div>
     <div class="startup-bottom-grid">
       <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option></select></label>
@@ -1508,7 +1508,12 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </section>
 </section>
 <aside class="side"><nav aria-label="Categorias do radar" class="cg-tab-nav"><button aria-selected="true" class="cg-tab-btn active" data-tab="radar" type="button">⌁ Radar</button><button aria-selected="false" class="cg-tab-btn" data-tab="nowcasting" type="button">◉ Nowcasting</button><button aria-selected="false" class="cg-tab-btn" data-tab="atmosfera" type="button">◉ Atmosfera</button><button aria-selected="false" class="cg-tab-btn" data-tab="previsoes" type="button">↗ Previsões</button><button aria-selected="false" class="cg-tab-btn" data-tab="modelos" type="button">▦ Modelos</button><button aria-selected="false" class="cg-tab-btn" data-tab="ferramentas" type="button">⚙ Ferramentas</button></nav>
-<div class="cg-tab-content active" data-tab-content="radar"><section class="loop cg-search-item" data-search-item="1">
+<div class="cg-tab-content active" data-tab-content="radar"><section class="panel" id="cgAvPanel">
+<div class="product" id="cgAvOpt" onclick="cgToggleAvisos()">
+<div><strong>AVISOS DA DEFESA CIVIL</strong><small id="cgAvInfo">Toque para ligar</small></div><div class="dot"></div>
+</div>
+</section>
+<section class="loop cg-search-item" data-search-item="1">
 <div class="loop-head">
 <h3>ANIMAÇÃO TEMPORAL · PRODUTO ATIVO</h3>
 <span id="frameCounter" style="font-size:10px;color:#8293a7">0 imagens</span>
@@ -1772,14 +1777,6 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </div>
 </details>
-<details class="pg" data-group="avisos">
-<summary><span class="pg-ico">⚠</span><span class="pg-name">AVISOS</span><span class="pg-count">1</span><i class="pg-chev"></i></summary>
-<div class="pg-body">
-<div class="product" id="cgAvOpt" onclick="cgToggleAvisos()">
-<div><strong>AVISOS DA DEFESA CIVIL</strong><small id="cgAvInfo">Toque para ligar</small></div><div class="dot"></div>
-</div>
-</div>
-</details>
 <details class="pg" data-group="satelite">
 <summary><span class="pg-ico">◎</span><span class="pg-name">SATÉLITE</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
@@ -1891,7 +1888,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <button class="render-preset" data-quality="smooth" onclick="setRenderQuality('smooth')"><strong>SUAVE</strong><small>Reflectividade normal, sem suavização adicional.</small></button>
 <button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><strong>ULTRA CLOUD</strong><small>Suavização leve do serrilhado, mantendo as cores.</small></button>
 <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><strong>REALGOD</strong><small>Amplia 2× e reforça nitidez e detalhes.</small></button>
-<button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><strong>SUPER RES</strong><small>Pixels nítidos e cores cheias, sem borrão.</small></button>
+<button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><strong>SUPER RES</strong><small>Gates radiais, estilo radar bruto (visual).</small></button>
 
 </div>
 <div class="storm-panel">
@@ -6415,7 +6412,7 @@ const RASTER_QUALITY={
  // REALGOD: amplia 2x (bicubico) e reforca a nitidez/detalhes.
  realgod:{look:"realgod",mode:"sharp",scale:2,maxPixels:1800000,cubic:-0.6,radius:1,sharp:0.7},
  // SUPER RES: amplia ate 3x com interpolacao bicubica afiada + nitidez forte (visual de radar de alta resolucao).
- superres:{mode:"original",scale:3,maxPixels:1600000,cubic:-0.8,radius:2,sharp:1.0}
+ superres:{look:"superres",mode:"sharp",scale:3,maxPixels:1600000,cubic:-0.8,radius:2,sharp:1.0}
 };
 // Desfoque em caixa separavel (rapido) sobre RGBA pre-multiplicado, com borda replicada.
 function cgBoxBlurRGBA(buf,w,h,r){
@@ -6662,10 +6659,11 @@ function prepareRadarRaster(sourceUrl){
   let lastError=null;
   for(const u of tries){
    try{const out=await cgProcessRasterFrom(u,quality);window.cgRasterFailReason=null;return out;}
-   catch(error){lastError=error;}
+   catch(error){if(!lastError||u.indexOf("cloudgod-gif-foto")>=0)lastError=new Error((u.indexOf("radar-pixels")>=0?"radar-pixels: ":u.indexOf("radar-image")>=0?"radar-image: ":"direto: ")+((error&&error.message)||error));}
   }
   console.warn("Raster sem processamento de pixels (CORS/memória):",lastError);
   window.cgRasterFailReason=String((lastError&&lastError.message)||lastError||"CORS");
+  radarRasterCache.delete(cacheKey);
   return sourceUrl;
  })();
  radarRasterCache.set(cacheKey,task);
@@ -6687,7 +6685,13 @@ async function showFrame(index){
  // sem Access-Control-Allow-Origin. Com crossorigin=anonymous o navegador
  // bloqueia a própria imagem, deixando os retângulos e ícones de imagem quebrada.
  const proxySources=frame.images.map(image=>radarExportSafeUrl(image.url));
- const preparedSources=await Promise.all(proxySources.map(url=>prepareRadarRaster(url)));
+ // no loop, um quadro lento não trava a animação: mostra o original e o SUPER RES entra na volta seguinte
+ let slow=false;
+ const preparedSources=await Promise.all(proxySources.map(url=>{
+  const task=prepareRadarRaster(url);
+  if(!loopActive||currentRenderQuality==="smooth")return task;
+  return Promise.race([task,new Promise(done=>setTimeout(()=>{slow=true;done(url);},900))]);
+ }));
  if(renderToken!==frameRenderToken)return;
  const qualityClass=({smooth:"radar-quality-smooth",ultra:"radar-quality-ultra",realgod:"radar-quality-realgod",superres:"radar-quality-superres"})[currentRenderQuality]||"radar-quality-smooth";
  const nextLayers=frame.images.map((image,i)=>{
@@ -6696,8 +6700,8 @@ async function showFrame(index){
   const proxyFailed=!preparedSources[i]||preparedSources[i]===proxySources[i];
   const displaySource=proxyFailed?String(image.url||""):preparedSources[i];
   const fallbackClass=proxyFailed?" radar-quality-css-fallback":"";
-  if(currentRenderQuality!=="smooth"&&currentRenderQuality!=="superres"){const k=currentRenderQuality+(proxyFailed?"|F":"|OK");if(k!==cgBadgeKey){cgBadgeKey=k;cgFxBadge(proxyFailed?(currentRenderQuality.toUpperCase()+" sem leitura de pixels — "+String(window.cgRasterFailReason||"CORS").slice(0,140)):(currentRenderQuality.toUpperCase()+" ativo ✔"),!proxyFailed);}}
-  if(proxyFailed&&currentRenderQuality!=="smooth"&&currentRenderQuality!=="superres"){const m=document.getElementById("message");if(m)m.textContent="Perfil "+currentRenderQuality.toUpperCase()+" não processou os pixels ("+(window.cgRasterFailReason||"bloqueio CORS/proxy")+") — usando filtro de reserva.";}
+  if(currentRenderQuality!=="smooth"){const k=currentRenderQuality+(proxyFailed?"|F":"|OK");if(k!==cgBadgeKey){cgBadgeKey=k;cgFxBadge(proxyFailed?(currentRenderQuality.toUpperCase()+" sem leitura de pixels — "+String(window.cgRasterFailReason||"motivo não registrado").slice(0,140)):(currentRenderQuality.toUpperCase()+" ativo ✔"),!proxyFailed);}}
+  if(proxyFailed&&currentRenderQuality!=="smooth"&&!slow){const m=document.getElementById("message");if(m)m.textContent="Perfil "+currentRenderQuality.toUpperCase()+" não processou os pixels ("+(window.cgRasterFailReason||"bloqueio CORS/proxy")+") — usando filtro de reserva.";}
   const overlay=L.imageOverlay(
    displaySource,radarDisplayBounds(image.bounds),
    {opacity:0,interactive:false,crossOrigin:false,className:"leaflet-radar-raster "+qualityClass+fallbackClass}
@@ -14197,6 +14201,10 @@ window.ozoneGlobeUpdate=function(g,info){
   let abs;try{abs=new URL(raw,location.href).href;}catch(_){return [raw];}
   const list=[abs];
   const own=abs.indexOf(OWN_API)===0||abs.indexOf(location.origin+"/api/")===0;
+  if(own){
+   try{const inner=new URL(abs).searchParams.get("url");
+    if(inner&&abs.indexOf("/api/radar-image")>0)list.push(PIXEL_PROXY+"?url="+encodeURIComponent(new URL(inner,"https://api-redemet.decea.mil.br").href));}catch(_){}
+  }
   if(!own&&/^https:/i.test(abs)){list.push(PIXEL_PROXY+"?url="+encodeURIComponent(abs));list.push("https://corsproxy.io/?url="+encodeURIComponent(abs));}
   return list;
  }
@@ -14240,7 +14248,7 @@ window.ozoneGlobeUpdate=function(g,info){
   L.ImageOverlay.prototype._initImage=function(){
    const cls=(this.options&&this.options.className)||"";
    const quality=currentRenderQuality;
-   if(!/(^|\s)cg-raw-radar(\s|$)/.test(cls)||typeof this._url!=="string"||!this._url||quality==="smooth"||quality==="superres")return orig.call(this);
+   if(!/(^|\s)cg-raw-radar(\s|$)/.test(cls)||typeof this._url!=="string"||!this._url||quality==="smooth")return orig.call(this);
    const raw=this._url,self=this,im=new Image();
    im.decoding="async";
    this._url=im;           /* o Leaflet aceita um <img> pronto: monta load/error e não define o src */
@@ -14320,9 +14328,32 @@ function smooth3(dst,w,h,strength){
  }
 }
 // um visual por modo: ultra=degradê macio, realgod=cor viva + contorno, superres=faixas lisas arredondadas
+// gates radiais (1 grau x alcance) em volta do radar, que fica no centro da imagem
+const POLAR=new Map();
+function cgPolar(src,w,h){
+ if(w/h<.8||w/h>1.25)return{out:src,w:w,h:h};
+ const up=Math.max(1,Math.min(2,800/Math.max(w,h))),ow=Math.round(w*up),oh=Math.round(h*up),key=w+"x"+h;
+ let lut=POLAR.get(key);
+ if(!lut){
+  lut=new Int32Array(ow*oh);
+  const gr=Math.max(1.5,Math.min(w,h)/500),ga=Math.PI/180;
+  for(let y=0,i=0;y<oh;y++)for(let x=0;x<ow;x++,i++){
+   const dx=(x+.5)*w/ow-w/2,dy=(y+.5)*h/oh-h/2;
+   const r=(Math.floor(Math.sqrt(dx*dx+dy*dy)/gr)+.5)*gr,t=(Math.floor(Math.atan2(dy,dx)/ga)+.5)*ga;
+   const px=Math.max(0,Math.min(w-1,Math.floor(w/2+r*Math.cos(t)))),py=Math.max(0,Math.min(h-1,Math.floor(h/2+r*Math.sin(t))));
+   lut[i]=py*w+px;
+  }
+  if(POLAR.size>6)POLAR.clear();
+  POLAR.set(key,lut);
+ }
+ const a=new Uint32Array(src.buffer),o=new Uint32Array(ow*oh);
+ for(let i=0;i<o.length;i++)o[i]=a[lut[i]];
+ return{out:new Uint8ClampedArray(o.buffer),w:ow,h:oh};
+}
 function cgLook(base,bctx,w,h,p){
  const img=bctx.getImageData(0,0,w,h),src=img.data,kind=p.look;
  if(!kind)return{out:src,w:w,h:h};
+ if(kind==="superres")return cgPolar(src,w,h);
  const up=Math.max(1,Math.min(p.scale||2,Math.sqrt((p.maxPixels||1600000)/(w*h))));
  const ow=Math.round(w*up),oh=Math.round(h*up);
  const pal=[];
@@ -14409,7 +14440,8 @@ self.onmessage=async function(e){
     job.reject(new Error("tempo esgotado"));pump();
    },35000);
    const prof=RASTER_QUALITY[job.quality]||RASTER_QUALITY.smooth;
-   w.postMessage({id:job.id,url:job.url,profile:prof,s:(typeof window.cgDbzSat==="number")?window.cgDbzSat:1,a:(typeof window.cgDbzAlpha==="number")?window.cgDbzAlpha:1});
+   const sr=prof&&prof.look==="superres",wide=sr&&/mosaic|mosaico|brightness|infrared/i.test(String(currentProduct));
+   w.postMessage({id:job.id,url:job.url,profile:wide?Object.assign({},prof,{look:""}):prof,s:(!sr&&typeof window.cgDbzSat==="number")?window.cgDbzSat:1,a:(!sr&&typeof window.cgDbzAlpha==="number")?window.cgDbzAlpha:1});
   }
  }
  function runInWorker(url,quality,prio){
@@ -14730,6 +14762,89 @@ self.onmessage=async function(e){
   if(on){group.addTo(map);load();timer=setInterval(load,300000);}
   else{map.removeLayer(group);card.hidden=true;info.textContent="Toque para ligar";}
  };
+})();
+</script>
+<script>
+// SUPER RES: fundo de satélite com divisas por cima do radar; ao sair, volta o mapa anterior
+(function(){
+ const ESRI="https://server.arcgisonline.com/ArcGIS/rest/services/";
+ const pane=map.createPane("cgSrLabels");pane.style.zIndex=420;pane.style.pointerEvents="none";
+ const labels=L.tileLayer(ESRI+"Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{pane:"cgSrLabels",maxZoom:19,crossOrigin:"anonymous",attribution:"Tiles © Esri"});
+ setInterval(()=>{
+  const on=currentRenderQuality==="superres"&&!/brightness|infrared/i.test(String(currentProduct));
+  const base=baseMapLayer;
+  if(base&&base.setUrl){
+   if(on&&base._url.indexOf("World_Imagery")<0){base.cgOldUrl=base._url;base.setUrl(ESRI+"World_Imagery/MapServer/tile/{z}/{y}/{x}");}
+   else if(!on&&base.cgOldUrl){base.setUrl(base.cgOldUrl);base.cgOldUrl=null;}
+  }
+  if(on&&!map.hasLayer(labels))labels.addTo(map);
+  else if(!on&&map.hasLayer(labels))map.removeLayer(labels);
+ },700);
+})();
+</script>
+<style>
+#cgEco{display:none}
+body.economy #cgEco{display:block;position:fixed;inset:0;z-index:1200;pointer-events:none;font-family:system-ui,sans-serif}
+body.economy :is(.economy-toggle,.leaflet-top.leaflet-left,#cgPublicChatLauncher,#cgLiveLauncher){display:none!important}
+body.economy .leaflet-bottom{bottom:160px}
+body.economy #economyMenu{position:fixed;left:12px;right:auto;top:130px;bottom:auto;max-height:52vh;overflow:auto;z-index:1300}
+#cgEco button{pointer-events:auto;border:0;color:#fff;background:#181c28ee;font-weight:700;cursor:pointer}
+#cgEco .t{position:absolute;top:calc(8px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);background:#000b;color:#fff;border-radius:8px;padding:4px 12px;font-size:14px;white-space:nowrap}
+#cgEco .tabs{position:absolute;top:calc(44px + env(safe-area-inset-top,0px));left:8px;right:8px;display:flex;justify-content:space-around;background:#fff;border-radius:30px;padding:5px}
+#cgEco .tabs button{background:none;color:#222;padding:8px 10px;border-radius:20px;font-size:14px}
+#cgEco .tabs button.on{background:#2563eb;color:#fff}
+#cgEco .l,#cgEco .r{position:absolute;top:125px;display:flex;flex-direction:column;gap:10px}
+#cgEco .l{left:12px}#cgEco .r{right:12px}
+#cgEco .l button{width:46px;height:46px;border-radius:50%;font-size:20px}
+#cgEco .r button{width:52px;height:52px;border-radius:12px;font-size:11px}
+#cgEco .bar{position:absolute;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:520px;margin:auto;background:#181c28f2;color:#fff;border-radius:18px;padding:6px 8px;pointer-events:auto}
+#cgEco .bar div{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 0}
+#cgEco .bar .c{width:40px;height:40px;border-radius:50%;background:#0e90b3;flex:none}
+#cgEco .bar input{flex:1;min-width:40px}
+#cgEco .pill{border-radius:20px;padding:7px 12px;background:#2a3040}
+</style>
+<div id="cgEco">
+<span class="t" data-k="time">—</span>
+<nav class="tabs"><button data-a="exit">⌂</button><button data-p="maxcappi">Radar</button><button data-p="infrared">Satélite</button><button data-p="brightness">IR</button><button data-p="cape_gfs">CAPE</button></nav>
+<div class="l"><button data-a="menu" aria-label="Menu">☰</button><button data-a="split" aria-label="Dividir tela">⊞</button><button data-a="chat" aria-label="Chat">💬</button></div>
+<div class="r"><button data-a="avisos" style="background:#fbbf24;color:#111;font-size:22px">⚠</button><button data-a="live"><span style="color:#ef4444">●</span><br>Live</button><button data-a="png" style="background:#0e90b3;font-size:22px">⤓</button><button data-a="loc">📍<br>Local</button></div>
+<div class="bar">
+<div style="justify-content:center"><button data-a="menu" style="background:none">^ Produtos</button></div>
+<div><button class="c" data-a="prev">⏮</button><button class="c" data-a="play" data-k="play">▶</button><button class="c" data-a="next">⏭</button><input type="range" data-k="range" min="0" max="0" aria-label="Quadro"><button class="pill" data-a="speed" data-k="speed">vel</button><button class="pill" data-a="exit" aria-label="Sair">✕</button></div>
+<div><button class="pill" data-a="live">● Live</button><button class="pill" data-a="sr" data-k="sr">SUPER RES</button><b data-k="count" style="color:#4ade80">0/0</b></div>
+</div>
+</div>
+<script>
+(function(){
+ const eco=document.getElementById("cgEco"),$=id=>document.getElementById(id),k=n=>eco.querySelector('[data-k="'+n+'"]');
+ const menu=$("economyMenu");if(menu)document.body.appendChild(menu);
+ let before="realgod";
+ const act={
+  exit:()=>toggleEconomy(),menu:()=>toggleEconomyMenu(),split:()=>cgSplitToggle(),chat:()=>cgOpenPublicChat(),
+  avisos:()=>cgToggleAvisos(),loc:()=>requestLocation(),live:()=>refreshRadar(),
+  png:()=>{const b=[...document.querySelectorAll("button")].find(e=>!eco.contains(e)&&/PNG/i.test(e.textContent));if(b)b.click();},
+  prev:()=>previousFrame(),next:()=>nextFrame(),play:()=>loopActive?pauseLoop():startLoop(),
+  speed:()=>{const s=$("speed");s.selectedIndex=(s.selectedIndex+1)%s.options.length;s.dispatchEvent(new Event("change"));},
+  sr:()=>{if(currentRenderQuality!=="superres"){before=currentRenderQuality;setRenderQuality("superres");}else setRenderQuality(before);}
+ };
+ eco.addEventListener("click",e=>{
+  const b=e.target.closest("button");if(!b)return;
+  if(b.dataset.p)selectProduct(b.dataset.p);else act[b.dataset.a]();
+  sync();
+ });
+ k("range").addEventListener("input",e=>{const t=$("timeline");t.value=e.target.value;t.dispatchEvent(new Event("input",{bubbles:true}));});
+ function sync(){
+  if(!document.body.classList.contains("economy"))return;
+  const t=$("timeline"),r=k("range"),s=$("speed");
+  r.max=t.max;r.value=t.value;
+  k("time").textContent=$("frameDate").textContent;
+  k("count").textContent=$("frameNumber").textContent.replace(/ /g,"");
+  k("play").textContent=loopActive?"⏸":"▶";
+  k("speed").textContent=(s.options[s.selectedIndex]||{}).text||"vel";
+  k("sr").style.background=currentRenderQuality==="superres"?"#2563eb":"";
+  eco.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",b.dataset.p===currentProduct));
+ }
+ setInterval(sync,400);
 })();
 </script>
 </body>
