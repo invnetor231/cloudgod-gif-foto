@@ -2512,6 +2512,14 @@ async function cgSrCrawlStac() {
   for (const [key, frames] of found) {
     cgStacTimes.set(key, { list: [...frames.values()].sort((a, b) => a.time.localeCompare(b.time)), expiresAt: Date.now() + 5 * 60000 });
   }
+  return new Set(found.keys());   // só os radares que realmente têm quadro recente
+}
+
+// Falha rápida: um radar lento não pode travar a lista inteira.
+function cgSrWithTimeout(promise, ms, what) {
+  let timer;
+  const limit = new Promise((_, reject) => { timer = setTimeout(() => reject(new Error(what + ' não respondeu em ' + Math.round(ms / 1000) + ' s')), ms); });
+  return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
 // ---------- PARANÁ: mosaico do SIMEPAR (imagem JPEG pública, posição aproximada) ----------
@@ -2586,15 +2594,25 @@ async function cgSimeparEcho(station, time) {
 }
 
 async function cgSrBuildList() {
-  try { await cgSrCrawlStac(); } catch (error) { console.warn('[CLOUDGOD SUPER RES] catálogo INPE:', error?.message || error); }
-  // CPTEC primeiro, depois Paraná, depois o catálogo INPE/BDC (sem repetir radar no mesmo lugar).
-  const keys = [...Object.keys(CG_VEL_STATIONS), ...Object.keys(CG_SR_PR), ...cgStacStations.keys()];
+  let fresh = null;
+  try { fresh = await cgSrCrawlStac(); } catch (error) { console.warn('[CLOUDGOD SUPER RES] catálogo INPE:', error?.message || error); }
+  // Radares do catálogo sem quadro recente nem são consultados (antes cada um disparava até 3 buscas lentas de 3/12/48 h,
+  // o que estourava o tempo e fazia o SUPER RES VELOCITY inteiro sumir).
+  const stacKeys = fresh ? [...fresh] : [...cgStacStations.keys()];
   const radars = [], offline = [];
+  if (fresh) {
+    for (const key of cgStacStations.keys()) {
+      if (!fresh.has(key)) offline.push({ key, label: cgStacStations.get(key)?.label || key, reason: 'sem quadros nos últimos 100 min' });
+    }
+  }
+  // CPTEC primeiro, depois Paraná, depois o catálogo INPE/BDC (sem repetir radar no mesmo lugar).
+  const keys = [...Object.keys(CG_VEL_STATIONS), ...Object.keys(CG_SR_PR), ...stacKeys];
   await mapWithConcurrency(keys, 4, async (key) => {
     let station;
     try {
-      station = await cgGetStation(key);
-      const times = await cgStationTimes(key, station);
+      station = await cgSrWithTimeout(cgGetStation(key), 10000, 'Estação');
+      if (!station) throw new Error('estação desconhecida');
+      const times = await cgSrWithTimeout(cgStationTimes(key, station), 10000, 'Lista de quadros');
       const time = times[times.length - 1];
       if (times.length < 2) throw new Error('sem quadros suficientes');
       if (Date.now() - cgTimeToMs(time) > CG_SR_MAX_AGE_MS) throw new Error('último quadro antigo (' + time + ' UTC)');

@@ -15092,12 +15092,14 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
   looping=false;if(box)setPlay(false);clearTimeout(anim);
   cache.forEach(c=>map.removeLayer(c.layer));cache.clear();
  }
- let open=false,token=0,timer=null,sat=null,control=null,box=null,total=0,offline=0,fitted=false;
+ let open=false,token=0,timer=null,sat=null,control=null,box=null,total=0,offline=0,offlineList=[],fitted=false,retry=null;
  function el(cls,text){const d=document.createElement("div");if(cls)d.className=cls;if(text)d.textContent=text;return d;}
  function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
  function progress(){
   total=visible().length;const all=[...layers.values()],ok=all.filter(x=>x.ok).length,bad=all.filter(x=>x.failed).length;
-  status(ok+"/"+total+" radares nesta área ("+radars.length+" no total)"+(bad?" · "+bad+" sem cálculo":"")+(offline?" · "+offline+" fora do ar":""));
+  status(radars.length+" radares disponíveis · "+ok+"/"+total+" nesta área"+(bad?" · "+bad+" sem cálculo":"")+(offline?" · "+offline+" indisponíveis agora":""));
+  const st=box&&box.querySelector("[data-st]");
+  if(st)st.title=offlineList.map(o=>o.label+": "+o.reason).join("\n");
  }
  function legend(stops){
   const lo=-100,hi=100,pct=v=>((v-lo)/(hi-lo)*100).toFixed(1)+"%",rgb=c=>"rgb("+c.join(",")+")",parts=[];
@@ -15135,16 +15137,23 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
    if(!r.ok)throw new Error("HTTP "+r.status);
    const data=await r.json();
    if(!open||mine!==token)return;
-   total=data.radars.length;offline=data.offline.length;
+   total=data.radars.length;offline=data.offline.length;offlineList=data.offline;
    legend(data.palette.stops);
    const keep=new Set(data.radars.map(x=>x.key));
    [...layers.keys()].forEach(k=>{if(!keep.has(k))drop(k);});
-   if(!total){status("Nenhum radar com quadro recente agora"+(offline?" · "+offline+" fora do ar":""));return;}
-      radars=data.radars;
+   if(!total){status("Nenhum radar com quadro recente agora"+(offline?" · "+offline+" indisponíveis":""));const st=box&&box.querySelector("[data-st]");if(st)st.title=offlineList.map(o=>o.label+": "+o.reason).join("\n");return;}
+   radars=data.radars;
+   fitToRadars();
    if(looping){startLoop();return;}
    visible().forEach(add);progress();
    liveLabel();
-  }catch(error){if(open&&mine===token)status("Falha ao carregar ("+error.message+"). Nova tentativa em 5 min.");}
+  }catch(error){if(open&&mine===token){status("Falha ao carregar ("+error.message+"). Nova tentativa em 30 s.");clearTimeout(retry);retry=setTimeout(()=>{if(open)load();},30000);}}
+ }
+ function fitToRadars(){
+  if(fitted||!radars.length||visible().length)return;
+  fitted=true;
+  const pts=[];radars.forEach(r=>{pts.push(r.bounds[0],r.bounds[1]);});
+  map.fitBounds(L.latLngBounds(pts),{padding:[20,20],maxZoom:7,animate:false});
  }
  function show(){
   open=true;fitted=false;
@@ -15173,7 +15182,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  }
  function close(){
   if(!open)return;
-  map.off("moveend",onMove);stopLoop();open=false;token++;clearInterval(timer);radars=[];
+  map.off("moveend",onMove);stopLoop();open=false;token++;clearInterval(timer);clearTimeout(retry);radars=[];
   [...layers.keys()].forEach(drop);
   if(sat)map.removeLayer(sat);
   if(control)map.removeControl(control);
