@@ -15151,7 +15151,8 @@ const loopSize=()=>visible().length>5?384:512; /* muitos radares: imagem menor p
   const R=Math.max(1,visible().length),cap=Math.max(10,Math.floor(MAX_IMAGES/R)),n=Math.min(want(),cap);
   limited=want()>cap;
   const prev=steps[step];
-  steps=[...set].sort((a,b)=>a-b).slice(-n);
+  const end=Math.max(...set);
+  steps=set.size?Array.from({length:n},(_,k)=>end-(n-1-k)*STEP_MS):[];
   step=looping&&prev?Math.max(0,steps.indexOf(prev)):Math.max(0,steps.length-1);
   bar();
  }
@@ -15179,8 +15180,10 @@ const ready=i=>{
   return ok;
  };
  function paint(){cache.forEach((c,u)=>c.layer.setOpacity(cur.has(u)&&c.ok?.95:0));}
- /* passo "bom": tudo já respondeu e há imagem (quadro vazio não entra, para não piscar) */
-const good=i=>ready(i)&&visible().some(r=>{const f=pick(r,steps[i]),c=f&&cache.get(kid(r,f));return !!(c&&c.ok);});
+ /* imagem carregada mais próxima do passo i (até 3 passos antes ou depois) */
+const shot=(r,i)=>{for(const d of [0,-1,1,-2,2,-3,3]){if(i+d<0||i+d>=steps.length)continue;const f=pick(r,steps[i+d]),c=f&&cache.get(kid(r,f));if(c&&c.ok)return kid(r,f);}return null;};
+/* passo "bom": tudo já respondeu e há imagem (quadro vazio não entra, para não piscar) */
+const good=i=>ready(i)&&visible().some(r=>shot(r,i));
 /* sequência já carregada, do quadro mais novo para trás */
 function block(){
 const out=[];let i=steps.length-1;
@@ -15193,15 +15196,10 @@ if(!steps.length)return;
 step=(i+steps.length)%steps.length;
 const mine=new Set();
 visible().forEach(r=>{
-/* se a imagem deste radar falhou, segura a anterior dele */
-for(let j=step;j>=Math.max(0,step-3);j--){
-const f=pick(r,steps[j]);if(!f)return;
-const u=kid(r,f),c=frameLayer(r,f);
-if(c.failed)continue;
-mine.add(u);
-if(!c.ok)c.done.then(()=>{if(open&&cur===mine)paint();});
-return;
-}
+const f=pick(r,steps[step]),c=f&&frameLayer(r,f);
+if(c&&!c.failed){mine.add(kid(r,f));if(!c.ok)c.done.then(()=>{if(open&&cur===mine)paint();});return;}
+/* sem imagem neste horário: repete a vizinha */
+const u=shot(r,step);if(u)mine.add(u);
 });
 cur=mine;paint();bar();
 if(box)box.querySelector("[data-time]").textContent="Loop "+(step+1)+"/"+steps.length+" · "+fmt(steps[step]);
@@ -15209,8 +15207,8 @@ if(box)box.querySelector("[data-time]").textContent="Loop "+(step+1)+"/"+steps.l
 function tick(){
 clearTimeout(anim);if(!playing||!open)return;
 const q=block(),sp=Number($("speed")&&$("speed").value)||800;
-/* só começa com 10 quadros em sequência: com 2 ficaria piscando */
-if(!q.length||(loading&&q.length<Math.min(10,steps.length))){anim=setTimeout(tick,600);return;}
+/* enquanto carrega, espera o ciclo completo para não reiniciar antes da hora */
+if(!q.length||(loading&&q.length<steps.length)){anim=setTimeout(tick,600);return;}
 const next=q.find(i=>i>step);
 showStep(next===undefined?q[0]:next);
 anim=setTimeout(tick,step===q[q.length-1]?Math.max(1500,sp*3):sp);
