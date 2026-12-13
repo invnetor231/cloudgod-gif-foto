@@ -15329,9 +15329,31 @@ function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
    liveLabel();
   }catch(error){if(open&&mine===token){status("Falha ao carregar ("+error.message+"). Nova tentativa em 30 s.");clearTimeout(retry);retry=setTimeout(()=>{if(open)load();},30000);}}
  }
- function show(){
+ /* fundo escolhido por quem usa; a escolha fica salva no aparelho */
+const BASES={
+esri:{nome:"ESRI 2026",url:SAT,att:"Tiles © Esri"},
+osm:{nome:"OSM",url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",att:"© OpenStreetMap"}
+};
+function savedBase(){try{const v=localStorage.getItem("cgsvBase");if(BASES[v])return v;}catch(_){}return "esri";}
+function setBase(id){
+if(sat)map.removeLayer(sat);
+sat=L.tileLayer(BASES[id].url,{maxZoom:19,attribution:BASES[id].att}).addTo(map);sat.setZIndex(5);
+try{localStorage.setItem("cgsvBase",id);}catch(_){}
+if(box)box.querySelectorAll("[data-base]").forEach(x=>mark(x,x.dataset.base===id));
+}
+function mark(btn,on){btn.setAttribute("aria-pressed",on);btn.style.background=on?"#1d7fe0":"#10243a";}
+function baseButtons(){
+const row=el();row.style.cssText="display:flex;gap:6px;margin:6px 0";
+Object.keys(BASES).forEach(id=>{
+const x=document.createElement("button");x.type="button";x.dataset.base=id;x.textContent=BASES[id].nome;
+x.style.cssText="flex:1;min-height:36px;border:1px solid #4b6b88;border-radius:8px;color:#fff;font-weight:800;font-size:11px";
+mark(x,savedBase()===id);x.onclick=()=>setBase(id);row.append(x);
+});
+return row;
+}
+function show(){
   open=true;fitted=false;looping=false;steps=[];step=0;
-  sat=L.tileLayer(SAT,{maxZoom:19,attribution:"Tiles © Esri"}).addTo(map);sat.setZIndex(5);
+  setBase(savedBase());
   control=L.control({position:"bottomleft"});
   control.onAdd=()=>{
    box=el("cgsv-box");
@@ -15339,7 +15361,7 @@ function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
    const st=el();st.dataset.st="1";const tm=el();tm.dataset.time="1";
    const ticks=el("cgsv-ticks");["-100","-50","0","+50","+100 MPH"].forEach(t=>{const s=document.createElement("span");s.textContent=t;ticks.append(s);});
    L.DomEvent.disableScrollPropagation(box);
-   box.append(title,st,tm,el("cgsv-bar"),ticks,el("cgsv-hint","Loop de até 42 quadros: use ▶ INICIAR na ANIMAÇÃO TEMPORAL, embaixo do mapa."),el("cgsv-warn","Estimada pelo movimento dos ecos. Não é Doppler e não mostra rotação de tornado."));
+   box.append(title,baseButtons(),st,tm,el("cgsv-bar"),ticks,el("cgsv-hint","Loop de até 42 quadros: use ▶ INICIAR na ANIMAÇÃO TEMPORAL, embaixo do mapa."),el("cgsv-warn","Estimada pelo movimento dos ecos. Não é Doppler e não mostra rotação de tornado."));
    L.DomEvent.disableClickPropagation(box);
    return box;
   };
