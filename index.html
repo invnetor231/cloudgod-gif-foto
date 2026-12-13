@@ -1386,7 +1386,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
       <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>RES-GOD</strong><small>Resolução de radar bruto, igual à imagem de referência.</small><em style="margin-right:10px">RES: 340M</em><em>QUALIDADE: 3K</em></button>
     </div>
     <div class="startup-bottom-grid">
-      <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option></select></label>
+      <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO ESCURO</option></select></label>
       <div class="startup-engine-state"><span class="startup-engine-icon">⌁</span><div><b>MOTOR TURBO</b><small>Inicialização automática em segundo plano</small></div><i>ATIVO</i></div>
     </div>
     <div class="startup-actions startup-actions-v2">
@@ -1443,7 +1443,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
     <div class="cg-overview-date" id="cgDashboardDate">HORÁRIO LOCAL</div>
     <div class="cg-central-actions" aria-label="Mapa e conta">
       <label class="cg-central-map-label" for="cgDashboardMapMode">MAPA DO DASHBOARD CENTRAL</label>
-      <select id="cgDashboardMapMode" aria-label="Escolher mapa" onchange="setBaseMap(this.value)"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option></select>
+      <select id="cgDashboardMapMode" aria-label="Escolher mapa" onchange="setBaseMap(this.value)"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO ESCURO</option></select>
       <div class="cg-central-account-actions"><button type="button" class="secondary" onclick="cgToggleLivePanel(true)">ENTRAR</button><button type="button" class="primary" onclick="cgToggleLivePanel(true)">CRIAR CONTA</button></div>
     </div>
     <div class="cg-overview-live"><i></i> PAINEL CLOUDGOD</div>
@@ -3012,7 +3012,7 @@ function cgSchedule3DOverlaySync(){
 }
 
 function setBaseMap(mode){
- mode=(mode==="esri"||mode==="street")?mode:"street";
+ mode=(mode==="esri"||mode==="street"||mode==="carto")?mode:"street";
  const host=document.getElementById("map");
  const start=document.getElementById("startupMapMode");
  const dashboard=document.getElementById("cgDashboardMapMode");
@@ -3040,13 +3040,13 @@ function setBaseMap(mode){
    attribution:"Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
    maxZoom:19,crossOrigin:true
   }).addTo(map);
- }else{
+ }else if(mode==="carto"){baseMapLayer=L.tileLayer("https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16",{attribution:"© OpenStreetMap contributors © CARTO",maxZoom:19}).addTo(map);}else{
   baseMapLayer=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
    attribution:"© OpenStreetMap contributors",maxZoom:19
   }).addTo(map);
  }
  const sub=document.getElementById("subtitle");
- if(sub)sub.textContent=(mode==="esri"?"ESRI":"OPENSTREETMAP")+" · BRASIL · MAPA 2D";
+ if(sub)sub.textContent=(mode==="esri"?"ESRI":mode==="carto"?"CARTO ESCURO":"OPENSTREETMAP")+" · BRASIL · MAPA 2D";
  requestAnimationFrame(()=>map.invalidateSize({pan:false,animate:false}));
 }
 
@@ -4639,7 +4639,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  const startMap=document.getElementById("startupMapMode");
  let savedMap="street";
  try{savedMap=localStorage.getItem("cgMapMode")||"street";}catch(e){}
- if(!["esri","street"].includes(savedMap))savedMap="street";
+ if(!["esri","street","carto"].includes(savedMap))savedMap="street";
  if(startMap)startMap.value=savedMap;
  const dashboardMap=document.getElementById("cgDashboardMapMode");
  if(dashboardMap)dashboardMap.value=savedMap;
@@ -12163,7 +12163,7 @@ setInterval(tick,400);tick();
   </div>
   <div class="lc3d-bar">
    <label>ESTILO <select id="lc3dStyle"><option value="0">Nuvem realista</option><option value="1">Contorno cinza (estilo vídeo)</option><option value="2">Altura do topo (cores)</option></select></label>
-   <label>BASE <select id="lc3dBase"><option value="esri">Satélite</option><option value="osm">Ruas</option><option value="none">Escuro</option></select></label>
+   <label>BASE <select id="lc3dBase"><option value="esri">Satélite</option><option value="osm">Ruas</option><option value="carto">CARTO escuro</option><option value="none">Escuro</option></select></label>
    <label>EXAGERO VERTICAL <input id="lc3dExag" type="range" min="1" max="80" step="1" value="3"><b id="lc3dExagV">×3</b></label>
    <label>OPACIDADE <input id="lc3dOpa" type="range" min="30" max="100" step="1" value="100"></label>
    <button id="lc3dReset" type="button">CÂMERA</button>
@@ -12511,7 +12511,8 @@ function mercX(lon,z){return (lon+180)/360*Math.pow(2,z);}
 function mercY(lat,z){const s=Math.sin(clamp(lat,-85,85)*RAD);return (.5-Math.log((1+s)/(1-s))/(4*Math.PI))*Math.pow(2,z);}
 const TILE_URLS={
  esri:(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
- osm :(z,x,y)=>`https://tile.openstreetmap.org/${z}/${x}/${y}.png`
+ osm :(z,x,y)=>`https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
+ carto:(z,x,y)=>`https://basemaps.cartocdn.com/rastertiles/dark_all/${z}/${x}/${y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16`
 };
 function loadTileImg(url){return new Promise((res,rej)=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=()=>rej(new Error("tile"));i.src=url;});}
 async function buildGround(F,kind,id){
@@ -15332,7 +15333,8 @@ function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
  /* fundo escolhido por quem usa; a escolha fica salva no aparelho */
 const BASES={
 esri:{nome:"ESRI 2026",url:SAT,att:"Tiles © Esri"},
-osm:{nome:"OSM",url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",att:"© OpenStreetMap"}
+osm:{nome:"OSM",url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",att:"© OpenStreetMap"},
+dark:{nome:"ESCURO",url:"https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16",att:"© OpenStreetMap © CARTO"}
 };
 function savedBase(){try{const v=localStorage.getItem("cgsvBase");if(BASES[v])return v;}catch(_){}return "esri";}
 function setBase(id){
