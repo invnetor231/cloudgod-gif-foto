@@ -1743,6 +1743,14 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </div>
 </details>
+<details class="pg" data-group="superres">
+<summary><span class="pg-ico">◉</span><span class="pg-name">SUPER RES VELOCITY</span><span class="pg-count">1</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
+<div class="product" data-product="cg_superres_vel" onclick="selectProduct('cg_superres_vel')">
+<div><strong>SUPER RES VELOCITY</strong><small>Todos os radares · CLOUDGOD estimada · SamBV</small></div><div class="dot"></div>
+</div>
+</div>
+</details>
 <details class="pg" data-group="cemaden">
 <summary><span class="pg-ico">◈</span><span class="pg-name">RADARES CEMADEN</span><span class="pg-count">5</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
@@ -15003,6 +15011,104 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
   eco.querySelectorAll("[data-p]").forEach(b=>b.classList.toggle("on",b.dataset.p===currentProduct));
  }
  setInterval(sync,400);
+})();
+</script>
+<style id="cgsv-style">
+#map img.cgsv-raster{image-rendering:pixelated!important;filter:none!important}
+.cgsv-box{width:min(300px,calc(100vw - 40px));background:#0b1118ee;color:#e8eef6;border:1px solid #2a3544;border-radius:10px;padding:8px 10px;font:11px/1.4 sans-serif}
+.cgsv-box strong{display:block;font-size:12px}
+.cgsv-bar{height:10px;border-radius:3px;margin:6px 0 2px}
+.cgsv-ticks{display:flex;justify-content:space-between;color:#aab6c5;font-size:9px}
+.cgsv-warn{color:#ffd27a;margin-top:4px}
+</style>
+<script id="cgsv-script">
+/* SUPER RES VELOCITY · CLOUDGOD: todos os radares de uma vez, sem seletor */
+(function(){
+ "use strict";
+ const KEY="cg_superres_vel",SAT="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+ const layers=new Map(); /* radar -> {layer,url,ok,failed} */
+ let open=false,token=0,timer=null,sat=null,control=null,box=null,total=0,offline=0,fitted=false;
+ function el(cls,text){const d=document.createElement("div");if(cls)d.className=cls;if(text)d.textContent=text;return d;}
+ function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
+ function progress(){
+  const all=[...layers.values()],ok=all.filter(x=>x.ok).length,bad=all.filter(x=>x.failed).length;
+  status(ok+"/"+total+" radares na tela"+(bad?" · "+bad+" sem cálculo":"")+(offline?" · "+offline+" fora do ar":""));
+ }
+ function legend(stops){
+  const lo=-100,hi=100,pct=v=>((v-lo)/(hi-lo)*100).toFixed(1)+"%",rgb=c=>"rgb("+c.join(",")+")",parts=[];
+  stops.forEach((s,i)=>{const n=stops[i+1];if(!n||n.v<lo||s.v>hi)return;parts.push(rgb(s.a)+" "+pct(s.v),rgb(s.b||n.a)+" "+pct(n.v));});
+  box.querySelector(".cgsv-bar").style.background="linear-gradient(90deg,"+parts.join(",")+")";
+ }
+ function add(radar,sig){
+  const size=window.innerWidth<900?1024:1600;
+  const url="/api/cloudgod-superres/frame?station="+encodeURIComponent(radar.key)+"&time="+radar.time+"&size="+size+"&v="+sig;
+  const old=layers.get(radar.key);
+  if(old&&old.url===url&&!old.failed)return;
+  const layer=L.imageOverlay(url,radar.bounds,{opacity:0,interactive:false,zIndex:655,className:"cgsv-raster"});
+  const entry={layer:layer,url:url,ok:false,failed:false,old:old&&old.ok?old.layer:(old&&old.old)||null};
+  if(old&&old.layer!==entry.old)map.removeLayer(old.layer);
+  layers.set(radar.key,entry);
+  layer.on("load",()=>{if(layers.get(radar.key)!==entry)return;entry.ok=true;layer.setOpacity(.95);if(entry.old){map.removeLayer(entry.old);entry.old=null;}progress();});
+  layer.on("error",()=>{if(layers.get(radar.key)!==entry)return;entry.failed=true;map.removeLayer(layer);if(entry.old){map.removeLayer(entry.old);entry.old=null;}progress();});
+  layer.addTo(map);
+ }
+ function drop(key){const x=layers.get(key);if(!x)return;map.removeLayer(x.layer);if(x.old)map.removeLayer(x.old);layers.delete(key);}
+ async function load(){
+  const mine=++token;
+  if(!layers.size)status("Procurando radares…");
+  try{
+   const r=await fetch("/api/cloudgod-superres",{cache:"no-store"});
+   if(!r.ok)throw new Error("HTTP "+r.status);
+   const data=await r.json();
+   if(!open||mine!==token)return;
+   total=data.radars.length;offline=data.offline.length;
+   legend(data.palette.stops);
+   const keep=new Set(data.radars.map(x=>x.key));
+   [...layers.keys()].forEach(k=>{if(!keep.has(k))drop(k);});
+   if(!total){status("Nenhum radar com quadro recente agora"+(offline?" · "+offline+" fora do ar":""));return;}
+   if(!fitted){fitted=true;map.fitBounds(L.latLngBounds(data.radars.flatMap(x=>x.bounds)),{padding:[10,10]});}
+   progress();
+   data.radars.forEach(x=>add(x,data.sig));
+   const times=data.radars.map(x=>x.time).sort(),hm=t=>t.slice(8,10)+":"+t.slice(10,12);
+   box.querySelector("[data-time]").textContent="Quadros de "+hm(times[0])+" a "+hm(times[times.length-1])+" UTC";
+  }catch(error){if(open&&mine===token)status("Falha ao carregar ("+error.message+"). Nova tentativa em 5 min.");}
+ }
+ function show(){
+  open=true;fitted=false;
+  sat=L.tileLayer(SAT,{maxZoom:19,attribution:"Tiles © Esri"}).addTo(map);sat.setZIndex(5);
+  control=L.control({position:"bottomleft"});
+  control.onAdd=()=>{
+   box=el("cgsv-box");
+   const title=document.createElement("strong");title.textContent="SUPER RES VELOCITY · CLOUDGOD";
+   const st=el();st.dataset.st="1";const tm=el();tm.dataset.time="1";
+   const ticks=el("cgsv-ticks");["-100","-50","0","+50","+100 MPH"].forEach(t=>{const s=document.createElement("span");s.textContent=t;ticks.append(s);});
+   box.append(title,st,tm,el("cgsv-bar"),ticks,el("cgsv-warn","Estimada pelo movimento dos ecos. Não é Doppler e não mostra rotação de tornado."));
+   L.DomEvent.disableClickPropagation(box);
+   return box;
+  };
+  control.addTo(map);
+  load();timer=setInterval(load,300000);
+ }
+ function close(){
+  if(!open)return;
+  open=false;token++;clearInterval(timer);
+  [...layers.keys()].forEach(drop);
+  if(sat)map.removeLayer(sat);
+  if(control)map.removeControl(control);
+  sat=control=box=null;
+ }
+ const previous=window.selectProduct;
+ window.selectProduct=function(product){
+  close();
+  if(product!==KEY)return previous.apply(this,arguments);
+  previous.call(this,"maxcappi"); /* desliga as outras camadas */
+  pauseLoop();map.removeLayer(radarGroup);map.removeLayer(radarStationGroup);
+  document.querySelectorAll(".product").forEach(e=>e.classList.toggle("active",e.dataset.product===KEY));
+  const sub=document.getElementById("subtitle");if(sub)sub.textContent="CLOUDGOD · SUPER RES VELOCITY · TODOS OS RADARES (ESTIMADA)";
+  show();
+  /* mantém o grupo próprio aberto e marcado (o "maxcappi" acima abriria o grupo dele) */
+  setTimeout(()=>{if(!open)return;document.querySelectorAll("details.pg").forEach(d=>{const mine=d.dataset.group==="superres";d.classList.toggle("has-active",mine);d.open=mine;});},50);
+ };
 })();
 </script>
 </body>

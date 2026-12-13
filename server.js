@@ -2110,7 +2110,7 @@ function cgTrecGuided(A, B, gw, gh, guess, r, half, step, minCorr) {
   return { xs, ys, nx, ny, du, dv, cc, valid };
 }
 
-async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity') {
+async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity', keepGrid = false) {
   const isWidth = moment === 'width';
   const station = await cgGetStation(stationKey);
   if (!station) throw Object.assign(new Error('Radar desconhecido.'), { status: 404 });
@@ -2155,6 +2155,7 @@ async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity')
   };
 
   if (current.echoes < 50 || echoA.echoes < 50 || echoB.echoes < 50) {
+    if (keepGrid) return { meta, grid: null };
     return { meta, png: cgEncodePng(new Uint8ClampedArray(outW * outH * 4), outW, outH) };
   }
 
@@ -2235,6 +2236,15 @@ async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity')
   }
   meta.meanU = +(u.reduce((a, b) => a + b, 0) / u.length).toFixed(1);
   meta.meanV = +(v.reduce((a, b) => a + b, 0) / v.length).toFixed(1);
+
+  // SUPER RES VELOCITY: devolve o campo completo (sem desenhar o PNG desta rota).
+  if (keepGrid) {
+    const mask = new Uint8Array(width * height);
+    for (let k = 0; k < mask.length; k++) mask[k] = current.field[k] > 0 ? 1 : 0;
+    cgFieldCache.delete((station.source === 'stac' ? stationKey : station.path) + '|' + earlier);
+    cgFieldCache.delete((station.source === 'stac' ? stationKey : station.path) + '|' + later);
+    return { meta, grid: { u, v, nx, ny, xs, ys, cellX: width / G.gw, cellY: height / G.gh, width, height, kmX, kmY, mask } };
+  }
 
   // Vetores georreferenciados (para format=json), no máximo ~400 pontos.
   const latKm = 111.32, lonKm = 111.32 * Math.cos(station.center[0] * Math.PI / 180);
@@ -2359,6 +2369,241 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
     console.warn('[CLOUDGOD ' + (moment === 'width' ? 'LARGURA ESPECTRAL' : 'VELOCIDADE') + ']', stationKey, time || 'latest', error?.message || error);
     if (asJson) return res.status(status).json({ error: error?.message || 'Falha ao calcular a velocidade radial.' });
     return res.status(status).type('text/plain').send(error?.message || 'Falha ao calcular a velocidade radial.');
+  }
+});
+
+// ============================================================================
+// SUPER RES VELOCITY · CLOUDGOD (mosaico de TODOS os radares, ESTIMADA)
+// ----------------------------------------------------------------------------
+// Mesmo campo de movimento da Velocidade Radial CLOUDGOD (TREC), redesenhado em
+// gates polares (0,5° × 250 m) com a paleta SamBV.pal. NÃO é Doppler medido:
+// não mostra rotação/couplet de tornado.
+//   GET /api/cloudgod-superres                          -> lista de radares ativos + paleta
+//   GET /api/cloudgod-superres/frame?station=&time=&size= -> PNG (Web Mercator)
+// ============================================================================
+const CG_SR_AZ_DEG = 0.5;
+const CG_SR_GATE_KM = 0.25;
+const CG_SR_MAX_AGE_MS = 90 * 60 * 1000;   // quadro mais velho que isso fica fora do mosaico
+
+const CG_SR_PAL_DEFAULT = `units: MPH
+step: 10
+product: BV
+Scale: 2.23694
+color: 0 130 106 120 122 48 57
+color: 10 105 0 0 242 1 6
+color: 40 249 58 84 255 142 212
+color: 55 255 157 206 255 221 176
+color: 60 255 230 169 255 151 86
+color: 80 254 137 80
+color: 120 97 6 2
+color: 140 60 0 0
+color: 200 45 0 0
+color: -10 72 112 71 106 125 105
+color: -40 10 248 35 15 99 20
+color: -50 180 240 243 33 253 50
+color: -70 55 226 229 172 239 242
+color: -90 25 1 142 47 215 225
+color: -100 105 2 142 32 1 141
+color: -120 250 4 130 114 3 141
+color: -140 255 20 180
+color: -200 255 220 220
+RF: 123 0 200`;
+
+// Lê uma paleta .pal (formato GR2): "color: valor r g b [r2 g2 b2]".
+function cgSrParsePal(text) {
+  const stops = [];
+  let scale = 2.23694;
+  for (const line of String(text).split(/\r?\n/)) {
+    const m = line.match(/^\s*([a-z0-9]+)\s*:\s*(.*)$/i);
+    if (!m) continue;
+    const key = m[1].toLowerCase();
+    const nums = m[2].trim().split(/\s+/).map(Number);
+    if (key === 'scale' && nums[0] > 0) scale = nums[0];
+    if (key === 'color' && nums.length >= 4 && nums.every(Number.isFinite)) {
+      stops.push({ v: nums[0], a: nums.slice(1, 4), b: nums.length >= 7 ? nums.slice(4, 7) : null });
+    }
+  }
+  stops.sort((x, y) => x.v - y.v);
+  return { scale, stops };
+}
+
+const cgSrPal = (() => {
+  try {
+    const pal = cgSrParsePal(require('fs').readFileSync(path.join(__dirname, 'SamBV.pal'), 'utf8'));
+    if (pal.stops.length >= 2) return pal;
+  } catch (_e) { /* usa a cópia embutida */ }
+  return cgSrParsePal(CG_SR_PAL_DEFAULT);
+})();
+
+// Cor para um valor na unidade da paleta (MPH).
+function cgSrColor(value) {
+  const s = cgSrPal.stops;
+  if (value <= s[0].v) return s[0].a;
+  let i = s.length - 1;
+  while (i > 0 && s[i].v > value) i--;
+  if (i === s.length - 1) return s[i].a;
+  const t = (value - s[i].v) / (s[i + 1].v - s[i].v);
+  const from = s[i].a, to = s[i].b || s[i + 1].a;
+  return [0, 1, 2].map((k) => Math.round(from[k] + (to[k] - from[k]) * t));
+}
+
+function cgSrRange(station) {
+  return station.rangeKm || Math.max(station.widthKm, station.heightKm) / 2;
+}
+
+const cgSrGrids = new Map();    // station|time -> { promise }
+const cgSrFrames = new Map();   // station|time|size|assinatura -> PNG
+let cgSrList = { at: 0, data: null, promise: null };
+
+function cgSrGrid(key, time) {
+  const id = key + '|' + time;
+  let entry = cgSrGrids.get(id);
+  if (!entry) {
+    entry = { promise: cgVelSlot(() => cgComputeVelocity(key, time, 'velocity', true)) };
+    cgCachePut(cgSrGrids, id, entry, 60);
+    entry.promise.catch(() => cgSrGrids.delete(id));
+  }
+  return entry.promise;
+}
+
+async function cgSrBuildList() {
+  await cgDiscoverStac();
+  const keys = [...Object.keys(CG_VEL_STATIONS), ...cgStacStations.keys()];
+  const radars = [], offline = [];
+  await mapWithConcurrency(keys, 4, async (key) => {
+    let station;
+    try {
+      station = await cgGetStation(key);
+      const times = await cgStationTimes(key, station);
+      const time = times[times.length - 1];
+      if (times.length < 2) throw new Error('sem quadros suficientes');
+      if (Date.now() - cgTimeToMs(time) > CG_SR_MAX_AGE_MS) throw new Error('último quadro antigo (' + time + ' UTC)');
+      const range = cgSrRange(station);
+      const [lat, lon] = station.center;
+      const dLat = range / 111.32, dLon = range / (111.32 * Math.cos(lat * Math.PI / 180));
+      radars.push({ key, label: station.label, time, center: station.center, rangeKm: range, bounds: [[lat - dLat, lon - dLon], [lat + dLat, lon + dLon]] });
+    } catch (error) {
+      offline.push({ key, label: station?.label || key, reason: error?.message || 'indisponível' });
+    }
+  });
+  radars.sort((a, b) => a.key.localeCompare(b.key));
+  const sig = require('crypto').createHash('sha1').update(radars.map((r) => r.key + r.time).join('|')).digest('hex').slice(0, 10);
+  return { radars, offline, sig };
+}
+
+async function cgSrManifest() {
+  if (cgSrList.data && Date.now() - cgSrList.at < 60 * 1000) return cgSrList.data;
+  if (!cgSrList.promise) {
+    cgSrList.promise = cgSrBuildList()
+      .then((data) => { cgSrList = { at: Date.now(), data, promise: null }; return data; })
+      .catch((error) => { cgSrList.promise = null; throw error; });
+  }
+  return cgSrList.promise;
+}
+
+// Desenha um radar em gates polares. Onde outro radar com dados está mais perto, o pixel fica para ele.
+function cgSrRender(radar, grid, others, size) {
+  const [lat0, lon0] = radar.center;
+  const range = radar.rangeKm;
+  const [[south, west], [north, east]] = radar.bounds;
+  const rad = Math.PI / 180;
+  const mercY = (lat) => Math.log(Math.tan(Math.PI / 4 + lat * rad / 2));
+  const yTop = mercY(north), yBottom = mercY(south);
+  const kmLat = 111.32, kmLon = 111.32 * Math.cos(lat0 * rad);
+  const azN = Math.round(360 / CG_SR_AZ_DEG), gateN = Math.ceil(range / CG_SR_GATE_KM);
+  const cache = new Int32Array(azN * gateN).fill(-1);   // -1 = não calculado, 0 = vazio, senão RGBA
+  const { u, v, nx, ny, xs, ys, cellX, cellY, width, height, kmX, kmY, mask } = grid;
+  const stepX = xs.length > 1 ? xs[1] - xs[0] : 1, stepY = ys.length > 1 ? ys[1] - ys[0] : 1;
+  const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height) ? 0 : mask[y * width + x];
+
+  const gateColor = (ai, gi) => {
+    const az = (ai + 0.5) * CG_SR_AZ_DEG * rad, r = (gi + 0.5) * CG_SR_GATE_KM;
+    if (r < 1) return 0;
+    const e = r * Math.sin(az), n = r * Math.cos(az);
+    const sx = width / 2 + e / kmX, sy = height / 2 - n / kmY;
+    const x0 = Math.floor(sx - 0.5), y0 = Math.floor(sy - 0.5);
+    const tx = sx - 0.5 - x0, ty = sy - 0.5 - y0;
+    const cover = (at(x0, y0) * (1 - tx) + at(x0 + 1, y0) * tx) * (1 - ty) + (at(x0, y0 + 1) * (1 - tx) + at(x0 + 1, y0 + 1) * tx) * ty;
+    if (cover < 0.5) return 0;
+    const lat = lat0 + n / kmLat, lon = lon0 + e / kmLon;
+    for (const o of others) {
+      const d = Math.hypot((lon - o.center[1]) * 111.32 * Math.cos(o.center[0] * rad), (lat - o.center[0]) * 111.32);
+      if (d < r && d <= o.rangeKm * 0.98) return 0;
+    }
+    const fx = (sx / cellX - 0.5 - xs[0]) / stepX, fy = (sy / cellY - 0.5 - ys[0]) / stepY;
+    const vr = (cgBilinear(u, nx, ny, fx, fy) * e + cgBilinear(v, nx, ny, fx, fy) * n) / r;
+    const c = cgSrColor(vr * cgSrPal.scale);
+    return (c[0] | (c[1] << 8) | (c[2] << 16) | (1 << 24));
+  };
+
+  const rgba = new Uint8ClampedArray(size * size * 4);
+  for (let y = 0; y < size; y++) {
+    const my = yTop + (y + 0.5) / size * (yBottom - yTop);
+    const lat = (2 * Math.atan(Math.exp(my)) - Math.PI / 2) / rad;
+    const n = (lat - lat0) * kmLat;
+    for (let x = 0; x < size; x++) {
+      const e = (west + (x + 0.5) / size * (east - west) - lon0) * kmLon;
+      const r = Math.hypot(e, n);
+      if (r >= range) continue;
+      let az = Math.atan2(e, n) / rad;
+      if (az < 0) az += 360;
+      const ai = Math.min(azN - 1, Math.floor(az / CG_SR_AZ_DEG)), gi = Math.floor(r / CG_SR_GATE_KM);
+      const k = ai * gateN + gi;
+      let c = cache[k];
+      if (c === -1) c = cache[k] = gateColor(ai, gi);
+      if (!c) continue;
+      const o = (y * size + x) * 4;
+      rgba[o] = c & 255; rgba[o + 1] = (c >> 8) & 255; rgba[o + 2] = (c >> 16) & 255; rgba[o + 3] = 255;
+    }
+  }
+  return cgEncodePng(rgba, size, size);
+}
+
+app.get('/api/cloudgod-superres', async (_req, res) => {
+  applyRadarImageCors(res);
+  res.set('Cache-Control', 'no-store');
+  try {
+    const list = await cgSrManifest();
+    res.json({
+      product: 'SUPER RES VELOCITY',
+      note: 'Velocidade radial ESTIMADA pelo CLOUDGOD (movimento dos ecos). Não é Doppler e não detecta rotação.',
+      palette: { units: 'MPH', stops: cgSrPal.stops },
+      sig: list.sig, radars: list.radars, offline: list.offline
+    });
+  } catch (error) {
+    res.status(502).json({ error: error?.message || 'Falha ao listar os radares.' });
+  }
+});
+
+app.get('/api/cloudgod-superres/frame', async (req, res) => {
+  applyRadarImageCors(res);
+  const key = String(req.query.station || '').toLowerCase();
+  const time = String(req.query.time || '');
+  const size = req.query.size === '1600' ? 1600 : 1024;
+  if (!/^[a-z0-9_]{2,45}$/.test(key) || !/^20\d{10}$/.test(time)) return res.status(400).type('text/plain').send('Parâmetros inválidos.');
+  try {
+    const list = await cgSrManifest();
+    const radar = list.radars.find((r) => r.key === key);
+    if (!radar) return res.status(404).type('text/plain').send('Radar fora do mosaico.');
+    const id = [key, time, size, list.sig].join('|');
+    let png = cgSrFrames.get(id);
+    if (!png) {
+      const own = await cgSrGrid(key, time);
+      const near = list.radars.filter((o) => o.key !== key && Math.hypot(
+        (o.center[1] - radar.center[1]) * 111.32 * Math.cos(radar.center[0] * Math.PI / 180),
+        (o.center[0] - radar.center[0]) * 111.32) < radar.rangeKm + o.rangeKm);
+      // Só recorta contra vizinhos que realmente conseguiram calcular, para não abrir buracos.
+      const ok = await Promise.all(near.map((o) => cgSrGrid(o.key, o.time).then((g) => (g.grid ? o : null), () => null)));
+      png = own.grid
+        ? cgSrRender(radar, own.grid, ok.filter(Boolean), size)
+        : cgEncodePng(new Uint8ClampedArray(4), 1, 1);
+      cgCachePut(cgSrFrames, id, png, 40);
+    }
+    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
+    return res.status(200).send(png);
+  } catch (error) {
+    console.warn('[CLOUDGOD SUPER RES VELOCITY]', key, time, error?.message || error);
+    return res.status(error?.status || 502).type('text/plain').send(error?.message || 'Falha ao gerar o quadro.');
   }
 });
 
