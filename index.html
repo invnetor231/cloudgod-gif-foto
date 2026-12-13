@@ -11773,7 +11773,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   const extra=(data.radars||[]).filter(x=>x.source==="stac"&&/^stac_[a-z0-9]+$/.test(x.key));
   if(!extra.length)return;
   let group=picker.querySelector('optgroup[data-cg="stac"]');
-  if(!group){group=document.createElement("optgroup");group.label="CEMADEN · só CLOUDGOD";group.dataset.cg="stac";picker.append(group);}
+  if(!group){group=document.createElement("optgroup");group.label="INPE/BDC · só CLOUDGOD";group.dataset.cg="stac";picker.append(group);}
   extra.sort((a,b)=>a.label.localeCompare(b.label,"pt-BR")).forEach(x=>{
    if(CPTEC_RADAR_CONFIG[x.key+"_cgvel"])return;
    const halfKm=x.bbox?Math.max((x.bbox[3]-x.bbox[1])*111.32,(x.bbox[2]-x.bbox[0])*111.32*Math.cos(x.center[0]*Math.PI/180))/2:250;
@@ -11781,7 +11781,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
    CPTEC_RADAR_CONFIG[x.key+"_cgvel"]=Object.assign({},baseCfg,{kind:"cgvel",label:x.label+" · CLOUDGOD"});
    CPTEC_RADAR_CONFIG[x.key+"_cgsw"]=Object.assign({},baseCfg,{kind:"cgsw",label:x.label+" · CLOUDGOD"});
    NAMES[x.key]=x.label.replace(/^CEMADEN · /,"");
-   const opt=document.createElement("option");opt.value=x.key;opt.textContent=NAMES[x.key]+" (CEMADEN)";group.append(opt);
+   const opt=document.createElement("option");opt.value=x.key;opt.textContent=NAMES[x.key];group.append(opt);
    if(hiddenBox){
     ["vel","sw"].forEach(mo=>{
      const d=document.createElement("div");d.className="product";d.dataset.product="cg_"+mo+"_"+x.key;
@@ -15032,8 +15032,18 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  const layers=new Map(); /* radar -> {layer,url,ok,failed} */
  /* loop */
  const cache=new Map(); /* url -> {layer,done,ok} */
- let radars=[],steps=[],step=0,looping=false,playing=false,anim=null;
+ let loopId=0,radars=[],steps=[],step=0,looping=false,playing=false,anim=null;
  const small=()=>window.innerWidth<900;
+ /* com muitos radares, carrega só os que estão na tela (afaste o mapa para ver todos) */
+ const visible=()=>radars.filter(r=>map.getBounds().intersects(r.bounds));
+ const liveSize=()=>map.getZoom()<6?768:(small()?1024:1600);
+ function onMove(){
+  if(!open||!radars.length)return;
+  if(looping){startLoop();return;}
+  const keep=new Set(visible().map(r=>r.key));
+  [...layers.keys()].forEach(k=>{if(!keep.has(k))drop(k);});
+  visible().forEach(add);progress();
+ }
  const frameUrl=(key,f,size)=>"/api/cloudgod-superres/frame?station="+encodeURIComponent(key)+"&time="+f.time+"&size="+size+"&v="+f.v;
  const ms=t=>Date.UTC(+t.slice(0,4),+t.slice(4,6)-1,+t.slice(6,8),+t.slice(8,10),+t.slice(10,12));
  /* quadro de cada radar no passo S: o mais novo até S, com no máximo 20 min */
@@ -15064,14 +15074,15 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  function setPlay(on){playing=on;clearTimeout(anim);box.querySelector("[data-play]").textContent=on?"⏸ Pausar":"▶ Loop";}
  async function startLoop(){
   if(!radars.length)return;
-  const mine=token,size=small()?768:1024,wanted=new Map();
-  looping=true;buildSteps();setPlay(true);
-  steps.forEach(S=>radars.forEach(r=>{const f=pick(r,S);if(f)wanted.set(frameUrl(r.key,f,size),r.bounds);}));
+  const mine=++loopId,size=small()?768:1024,wanted=new Map();
+  const resume=looping?playing:true;
+  looping=true;buildSteps();setPlay(resume);
+  steps.forEach(S=>radars.forEach(r=>{const f=pick(r,S);if(f&&map.getBounds().intersects(r.bounds))wanted.set(frameUrl(r.key,f,size),r.bounds);}));
   cache.forEach((c,url)=>{if(!wanted.has(url)){map.removeLayer(c.layer);cache.delete(url);}});
   let n=0;
-  const all=[...wanted].map(([url,b])=>frameLayer(url,b).done.then(()=>{if(open&&looping&&mine===token)status("Carregando loop "+(++n)+"/"+wanted.size);}));
+  const all=[...wanted].map(([url,b])=>frameLayer(url,b).done.then(()=>{if(open&&looping&&mine===loopId)status("Carregando loop "+(++n)+"/"+wanted.size);}));
   await Promise.all(all);
-  if(!open||!looping||mine!==token)return;
+  if(!open||!looping||mine!==loopId)return;
   layers.forEach(x=>{x.layer.setOpacity(0);if(x.old)x.old.setOpacity(0);});
   const bad=[...cache.values()].filter(c=>c.failed).length;
   status("Loop pronto"+(bad?" · "+bad+" quadros sem cálculo":""));
@@ -15085,8 +15096,8 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  function el(cls,text){const d=document.createElement("div");if(cls)d.className=cls;if(text)d.textContent=text;return d;}
  function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
  function progress(){
-  const all=[...layers.values()],ok=all.filter(x=>x.ok).length,bad=all.filter(x=>x.failed).length;
-  status(ok+"/"+total+" radares na tela"+(bad?" · "+bad+" sem cálculo":"")+(offline?" · "+offline+" fora do ar":""));
+  total=visible().length;const all=[...layers.values()],ok=all.filter(x=>x.ok).length,bad=all.filter(x=>x.failed).length;
+  status(ok+"/"+total+" radares nesta área ("+radars.length+" no total)"+(bad?" · "+bad+" sem cálculo":"")+(offline?" · "+offline+" fora do ar":""));
  }
  function legend(stops){
   const lo=-100,hi=100,pct=v=>((v-lo)/(hi-lo)*100).toFixed(1)+"%",rgb=c=>"rgb("+c.join(",")+")",parts=[];
@@ -15095,7 +15106,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  }
  function add(radar){
   const last=radar.frames[radar.frames.length-1];
-  const url=frameUrl(radar.key,last,small()?1024:1600);
+  const url=frameUrl(radar.key,last,liveSize());
   const old=layers.get(radar.key);
   if(old&&old.url===url&&!old.failed)return;
   const layer=L.imageOverlay(url,radar.bounds,{opacity:0,interactive:false,zIndex:655,className:"cgsv-raster"});
@@ -15114,7 +15125,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  function live(){
   token++;stopLoop();
   layers.forEach(x=>{if(x.ok)x.layer.setOpacity(.95);else if(x.old)x.old.setOpacity(.95);});
-  radars.forEach(add);progress();liveLabel();
+  visible().forEach(add);progress();liveLabel();
  }
  async function load(){
   const mine=++token;
@@ -15129,11 +15140,9 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
    const keep=new Set(data.radars.map(x=>x.key));
    [...layers.keys()].forEach(k=>{if(!keep.has(k))drop(k);});
    if(!total){status("Nenhum radar com quadro recente agora"+(offline?" · "+offline+" fora do ar":""));return;}
-   if(!fitted){fitted=true;map.fitBounds(L.latLngBounds(data.radars.flatMap(x=>x.bounds)),{padding:[10,10]});}
-   progress();
-   radars=data.radars;
+      radars=data.radars;
    if(looping){startLoop();return;}
-   radars.forEach(add);
+   visible().forEach(add);progress();
    liveLabel();
   }catch(error){if(open&&mine===token)status("Falha ao carregar ("+error.message+"). Nova tentativa em 5 min.");}
  }
@@ -15158,11 +15167,13 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
    return box;
   };
   control.addTo(map);
+  map.setView([-24.6,-51.5],6);
+  map.on("moveend",onMove);
   load();timer=setInterval(load,300000);
  }
  function close(){
   if(!open)return;
-  stopLoop();open=false;token++;clearInterval(timer);radars=[];
+  map.off("moveend",onMove);stopLoop();open=false;token++;clearInterval(timer);radars=[];
   [...layers.keys()].forEach(drop);
   if(sat)map.removeLayer(sat);
   if(control)map.removeControl(control);

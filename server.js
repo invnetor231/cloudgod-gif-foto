@@ -2037,6 +2037,7 @@ async function cgGetStation(key) {
     const s = CG_VEL_STATIONS[key];
     return Object.assign({ source: 'cptec', widthKm: 2 * s.rangeKm, heightKm: 2 * s.rangeKm }, s);
   }
+  if (CG_SR_PR[key]) return CG_SR_PR[key];
   if (key.startsWith('stac_')) {
     if (!cgStacStations.has(key)) await cgDiscoverStac();
     return cgStacStations.get(key) || null;
@@ -2045,11 +2046,13 @@ async function cgGetStation(key) {
 }
 
 async function cgStationTimes(key, station) {
+  if (station.source === 'simepar') return (await cgSimeparFrames()).map((f) => f.time);
   if (station.source === 'stac') return (await cgStacFrameList(key, station)).map((f) => f.time);
   return cgExtractTimes(await cgCptecJson(`/paths/radar/layers/${station.path}/times`));
 }
 
 async function cgEchoFrameAny(key, station, time, legend) {
+  if (station.source === 'simepar') return cgSimeparEcho(station, time);
   if (station.source !== 'stac') return cgEchoFrame(station, time, legend);
   const cacheKey = key + '|' + time;
   const hit = cgFieldCache.get(cacheKey);
@@ -2484,9 +2487,108 @@ function cgSrNeighbors(radars, radar, time) {
   return out;
 }
 
+// ---------- Catálogo INPE/BDC: uma única varredura traz todos os radares e quadros recentes ----------
+async function cgSrCrawlStac() {
+  const end = new Date(Date.now() + 15 * 60000), start = new Date(Date.now() - 100 * 60000);
+  const iso = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
+  let url = `${CG_STAC_ROOT}/collections/${CG_STAC_COLLECTION}/items?limit=100&datetime=${iso(start)}/${iso(end)}`;
+  const found = new Map();
+  for (let page = 0; page < 30 && url; page++) {
+    const payload = await cgStacJson(url);
+    for (const f of payload.features || []) {
+      const radar = cgStacRadarOf(f), p = f.properties || {};
+      const href = cgStacThumb(f), time = cgIsoToCompact(p.datetime || p.start_datetime);
+      if (!radar || !href || !time || !Array.isArray(f.bbox) || f.bbox.length < 4) continue;
+      const key = 'stac_' + radar;
+      const name = String(p.radar || radar);
+      const label = String(p.owner || 'INPE').toUpperCase() + ' · ' + name.charAt(0).toUpperCase() + name.slice(1);
+      cgStacStations.set(key, cgStacStationFrom(radar, f.bbox.slice(0, 4), label));
+      if (!found.has(key)) found.set(key, new Map());
+      found.get(key).set(time, { time, url: href });
+    }
+    const next = (payload.links || []).find((l) => l.rel === 'next');
+    url = next && next.href ? new URL(next.href, url).href : null;
+  }
+  for (const [key, frames] of found) {
+    cgStacTimes.set(key, { list: [...frames.values()].sort((a, b) => a.time.localeCompare(b.time)), expiresAt: Date.now() + 5 * 60000 });
+  }
+}
+
+// ---------- PARANÁ: mosaico do SIMEPAR (imagem JPEG pública, posição aproximada) ----------
+// Requer o pacote jpeg-js (npm install jpeg-js).
+const CG_SR_PR = {
+  pr_teixeira: { source: 'simepar', label: 'SIMEPAR · Teixeira Soares (PR)', center: [-25.5058, -50.3617], rangeKm: 240, widthKm: 480, heightKm: 480 },
+  pr_cascavel: { source: 'simepar', label: 'SIMEPAR · Cascavel (PR)', center: [-24.88, -53.53], rangeKm: 240, widthKm: 480, heightKm: 480 }
+};
+const CG_SIMEPAR_SITE = CG_SR_PR.pr_teixeira.center;   // mesma referência do mapa SIMEPAR do site
+const CG_SIMEPAR_WIDTH_KM = 960;
+let cgSimeparList = { at: 0, promise: null };
+
+function cgSimeparFrames() {
+  if (cgSimeparList.promise && Date.now() - cgSimeparList.at < 2 * 60000) return cgSimeparList.promise;
+  const promise = (async () => {
+    let jpeg;
+    try { jpeg = require('jpeg-js'); } catch (_e) { throw new Error('Instale o pacote jpeg-js no servidor para ativar o Paraná.'); }
+    const got = await mapWithConcurrency([8, 7, 6, 5, 4, 3, 2, 1], 3, async (n) => {
+      try {
+        const r = await fetchWithTimeout(SIMEPAR_RADAR_BASE + n + '.jpeg?t=' + Math.floor(Date.now() / 120000), { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD/1.0)' } }, 15000);
+        if (!r.ok) return null;
+        return { n, body: Buffer.from(await r.arrayBuffer()), modified: Date.parse(r.headers.get('last-modified') || '') };
+      } catch (_e) { return null; }
+    });
+    const ok = got.filter(Boolean);              // do mais antigo (8) ao mais novo (1)
+    if (ok.length < 2) throw new Error('SIMEPAR indisponível.');
+    // Usa o horário do servidor do SIMEPAR; sem ele, presume 10 minutos entre quadros.
+    const real = ok.every((f, i) => Number.isFinite(f.modified) && (!i || f.modified - ok[i - 1].modified >= 60000));
+    const newest = Number.isFinite(ok[ok.length - 1].modified) ? ok[ok.length - 1].modified : Math.floor(Date.now() / 600000) * 600000;
+    return ok.map((f) => {
+      const ms = real ? f.modified : newest - (f.n - 1) * 600000;
+      return { time: cgIsoToCompact(new Date(ms).toISOString()), body: f.body, image: null };
+    });
+  })();
+  cgSimeparList = { at: Date.now(), promise };
+  promise.catch(() => { cgSimeparList.at = Date.now() - 90000; });
+  return promise;
+}
+
+async function cgSimeparEcho(station, time) {
+  const frames = await cgSimeparFrames();
+  const index = frames.findIndex((f) => f.time === time);
+  if (index < 0) throw Object.assign(new Error('Quadro do SIMEPAR não encontrado.'), { status: 404 });
+  const decode = (f) => f.image || (f.image = require('jpeg-js').decode(f.body, { useTArray: true, maxResolutionInMP: 16 }));
+  const img = decode(frames[index]);
+  // Logotipo e legenda ficam iguais em todos os quadros: cor saturada parada não é eco.
+  const still = [frames[0], frames[frames.length - 1]].filter((f) => f !== frames[index]).map(decode);
+  const rad = Math.PI / 180, R = 6378137;
+  const mx = (lon) => R * lon * rad, my = (lat) => R * Math.log(Math.tan(Math.PI / 4 + lat * rad / 2));
+  const w = CG_SIMEPAR_WIDTH_KM * 1000 / Math.cos(CG_SIMEPAR_SITE[0] * rad), h = w * img.height / img.width;
+  const left = mx(CG_SIMEPAR_SITE[1]) - w / 2, top = my(CG_SIMEPAR_SITE[0]) + h / 2;
+  const size = 480, field = new Float32Array(size * size);
+  const [lat0, lon0] = station.center;
+  let echoes = 0;
+  for (let y = 0; y < size; y++) {
+    const lat = lat0 - (y + 0.5 - size / 2) / 111.32;
+    const py = Math.floor((top - my(lat)) / h * img.height);
+    if (py < 0 || py >= img.height) continue;
+    for (let x = 0; x < size; x++) {
+      const lon = lon0 + (x + 0.5 - size / 2) / (111.32 * Math.cos(lat0 * rad));
+      const px = Math.floor((mx(lon) - left) / w * img.width);
+      if (px < 0 || px >= img.width) continue;
+      const o = (py * img.width + px) * 4, d = img.data;
+      const r = d[o], g = d[o + 1], b = d[o + 2];
+      if (Math.max(r, g, b) - Math.min(r, g, b) < 90) continue;   // mapa de fundo
+      if (still.length && still.every((s) => s.width === img.width && Math.abs(s.data[o] - r) + Math.abs(s.data[o + 1] - g) + Math.abs(s.data[o + 2] - b) < 24)) continue;
+      field[y * size + x] = cgHueIntensity(r, g, b);
+      echoes++;
+    }
+  }
+  return { width: size, height: size, field, echoes };
+}
+
 async function cgSrBuildList() {
-  await cgDiscoverStac();
-  const keys = [...Object.keys(CG_VEL_STATIONS), ...cgStacStations.keys()];
+  try { await cgSrCrawlStac(); } catch (error) { console.warn('[CLOUDGOD SUPER RES] catálogo INPE:', error?.message || error); }
+  // CPTEC primeiro, depois Paraná, depois o catálogo INPE/BDC (sem repetir radar no mesmo lugar).
+  const keys = [...Object.keys(CG_VEL_STATIONS), ...Object.keys(CG_SR_PR), ...cgStacStations.keys()];
   const radars = [], offline = [];
   await mapWithConcurrency(keys, 4, async (key) => {
     let station;
@@ -2505,7 +2607,11 @@ async function cgSrBuildList() {
       offline.push({ key, label: station?.label || key, reason: error?.message || 'indisponível' });
     }
   });
-  radars.sort((a, b) => a.key.localeCompare(b.key));
+  radars.sort((a, b) => keys.indexOf(a.key) - keys.indexOf(b.key));
+  for (let i = radars.length - 1; i > 0; i--) {
+    const a = radars[i];
+    if (radars.slice(0, i).some((b) => Math.hypot((a.center[0] - b.center[0]) * 111.32, (a.center[1] - b.center[1]) * 111.32 * Math.cos(a.center[0] * Math.PI / 180)) < 15)) radars.splice(i, 1);
+  }
   // A versão de cada quadro só muda se os vizinhos usados no recorte mudarem (o loop reaproveita o cache).
   for (const r of radars) {
     r.frames = r.recent.map((time) => ({
