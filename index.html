@@ -15107,17 +15107,18 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
 </style>
 <script id="cgsv-script">
 /* SUPER RES VELOCITY · CLOUDGOD: todos os radares de uma vez, sem seletor.
-   O loop (45 quadros) roda na ANIMAÇÃO TEMPORAL, a barra embaixo do mapa. */
+   O loop (42 quadros) roda na ANIMAÇÃO TEMPORAL, a barra embaixo do mapa. */
 (function(){
  "use strict";
  const KEY="cg_superres_vel",SAT="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
- const MAX_STEPS=45,MAX_IMAGES=225,LOOP_SIZE=512,STEP_MS=600000;
+ const MAX_STEPS=42,MAX_IMAGES=504,STEP_MS=600000;
  const $=id=>document.getElementById(id);
  const layers=new Map(); /* ao vivo: radar -> {layer,url,ok,failed,old} */
  const cache=new Map();  /* loop: url -> {layer,done,ok,failed} */
  let open=false,token=0,timer=null,sat=null,control=null,box=null,total=0,offline=0,offlineList=[],fitted=false,retry=null,barTimer=null,moveTimer=null;
  let loopId=0,radars=[],steps=[],step=0,looping=false,playing=false,anim=null,cur=new Set(),limited=false;
  const small=()=>window.innerWidth<900;
+const loopSize=()=>visible().length>5?384:512; /* muitos radares: imagem menor para caber 42 quadros */
  /* com muitos radares, carrega só os que estão na tela (afaste o mapa para ver todos) */
  const visible=()=>radars.filter(r=>map.getBounds().intersects(r.bounds));
  const liveSize=()=>map.getZoom()<6?768:(small()?1024:1600);
@@ -15155,7 +15156,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  }
  function allUrls(){
   const m=new Map();
-  steps.forEach(S=>visible().forEach(r=>{const f=pick(r,S);if(f)m.set(frameUrl(r.key,f,LOOP_SIZE),r.bounds);}));
+  steps.forEach(S=>visible().forEach(r=>{const f=pick(r,S);if(f)m.set(frameUrl(r.key,f,loopSize()),r.bounds);}));
   return m;
  }
  function frameLayer(url,bounds){
@@ -15167,7 +15168,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  }
  const ready=i=>{
   let ok=true;
-  visible().forEach(r=>{const f=pick(r,steps[i]);if(!f)return;const c=cache.get(frameUrl(r.key,f,LOOP_SIZE));if(!c||!(c.ok||c.failed))ok=false;});
+  visible().forEach(r=>{const f=pick(r,steps[i]);if(!f)return;const c=cache.get(frameUrl(r.key,f,loopSize()));if(!c||!(c.ok||c.failed))ok=false;});
   return ok;
  };
  function paint(){cache.forEach((c,u)=>c.layer.setOpacity(cur.has(u)&&c.ok?.95:0));}
@@ -15177,7 +15178,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
   const mine=new Set();
   visible().forEach(r=>{
    const f=pick(r,steps[step]);if(!f)return;
-   const u=frameUrl(r.key,f,LOOP_SIZE);mine.add(u);
+   const u=frameUrl(r.key,f,loopSize());mine.add(u);
    const c=frameLayer(u,r.bounds);
    if(!c.ok&&!c.failed)c.done.then(()=>{if(open&&cur===mine)paint();});
   });
@@ -15214,7 +15215,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
   await Promise.all(Array.from({length:6},worker));
   if(open&&mine===loopId){
    const bad=[...cache.values()].filter(c=>c.failed).length;
-   status("Loop pronto · "+steps.length+" quadros"+(bad?" · "+bad+" imagens sem cálculo":""));
+   status("Loop pronto · "+steps.length+" quadros"+simepar()+(bad?" · "+bad+" imagens sem cálculo":""));
    paint();
   }
  }
@@ -15245,11 +15246,16 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
   visible().forEach(add);buildSteps();progress();
  }
  function el(cls,text){const d=document.createElement("div");if(cls)d.className=cls;if(text)d.textContent=text;return d;}
- function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
+ /* mostra quantos quadros o SIMEPAR já juntou, ou por que está fora */
+function simepar(){
+const on=radars.filter(r=>r.key.startsWith("pr_")),off=offlineList.find(o=>o.key.startsWith("pr_"));
+return on.length?" · SIMEPAR "+Math.min(42,on[0].frames.length)+"/42":off?" · SIMEPAR fora: "+off.reason:"";
+}
+function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
  function progress(){
   total=visible().length;const all=[...layers.values()],ok=all.filter(x=>x.ok).length,bad=all.filter(x=>x.failed).length;
   if(looping)return;
-  status(radars.length+" radares disponíveis · "+ok+"/"+total+" nesta área"+(bad?" · "+bad+" sem cálculo":"")+(offline?" · "+offline+" indisponíveis agora":""));
+  status(radars.length+" radares disponíveis · "+ok+"/"+total+" nesta área"+(bad?" · "+bad+" sem cálculo":"")+(offline?" · "+offline+" indisponíveis agora":"")+simepar());
   const st=box&&box.querySelector("[data-st]");
   if(st)st.title=offlineList.map(o=>o.label+": "+o.reason).join("\n");
  }
@@ -15314,7 +15320,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
    const st=el();st.dataset.st="1";const tm=el();tm.dataset.time="1";
    const ticks=el("cgsv-ticks");["-100","-50","0","+50","+100 MPH"].forEach(t=>{const s=document.createElement("span");s.textContent=t;ticks.append(s);});
    L.DomEvent.disableScrollPropagation(box);
-   box.append(title,st,tm,el("cgsv-bar"),ticks,el("cgsv-hint","Loop de até 45 quadros: use ▶ INICIAR na ANIMAÇÃO TEMPORAL, embaixo do mapa."),el("cgsv-warn","Estimada pelo movimento dos ecos. Não é Doppler e não mostra rotação de tornado."));
+   box.append(title,st,tm,el("cgsv-bar"),ticks,el("cgsv-hint","Loop de até 42 quadros: use ▶ INICIAR na ANIMAÇÃO TEMPORAL, embaixo do mapa."),el("cgsv-warn","Estimada pelo movimento dos ecos. Não é Doppler e não mostra rotação de tornado."));
    L.DomEvent.disableClickPropagation(box);
    return box;
   };

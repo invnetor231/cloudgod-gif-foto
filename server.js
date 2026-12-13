@@ -2536,8 +2536,38 @@ const CG_SIMEPAR_SITE = CG_SR_PR.pr_teixeira.center;   // mesma referência do m
 const CG_SIMEPAR_WIDTH_KM = 960;
 let cgSimeparList = { at: 0, promise: null };
 
+// O SIMEPAR publica só 8 quadros: o servidor vai guardando os novos até juntar 48.
+const CG_SIMEPAR_KEEP = 48;
+const CG_SIMEPAR_DIR = require('path').join(require('os').tmpdir(), 'cg_simepar');
+const cgSimeparHist = new Map();   // time -> { time, body (JPEG) }
+const cgSimeparImgs = new Map();   // no máximo 4 imagens decodificadas na memória
+const cgSimeparFile = (time) => require('path').join(CG_SIMEPAR_DIR, time + '.jpg');
+try {
+  const fs = require('fs');
+  fs.mkdirSync(CG_SIMEPAR_DIR, { recursive: true });
+  for (const name of fs.readdirSync(CG_SIMEPAR_DIR).sort().slice(-CG_SIMEPAR_KEEP)) {
+    const time = name.replace('.jpg', '');
+    if (/^20\d{10}$/.test(time)) cgSimeparHist.set(time, { time, body: fs.readFileSync(cgSimeparFile(time)) });
+  }
+} catch (_e) {}
+const cgSimeparSorted = () => [...cgSimeparHist.values()].sort((a, b) => a.time.localeCompare(b.time));
+function cgSimeparStore(time, body) {
+  if (cgSimeparHist.has(time) || [...cgSimeparHist.values()].some((f) => f.body.equals(body))) return;
+  cgSimeparHist.set(time, { time, body });
+  try { require('fs').writeFileSync(cgSimeparFile(time), body); } catch (_e) {}
+  for (const old of cgSimeparSorted().slice(0, -CG_SIMEPAR_KEEP)) {
+    cgSimeparHist.delete(old.time);
+    try { require('fs').unlinkSync(cgSimeparFile(old.time)); } catch (_e) {}
+  }
+}
+// Busca sozinho a cada 5 min, mesmo sem ninguém olhando o mapa.
+setTimeout(() => cgSimeparFrames().catch(() => {}), 3000).unref();
+setInterval(() => cgSimeparFrames().catch(() => {}), 5 * 60000).unref();
+
 function cgSimeparFrames() {
-  if (cgSimeparList.promise && Date.now() - cgSimeparList.at < 2 * 60000) return cgSimeparList.promise;
+  // Com histórico guardado, responde na hora (não estoura o limite de 10 s do mosaico).
+  const ready = () => cgSimeparHist.size >= 2 ? Promise.resolve(cgSimeparSorted()) : cgSimeparList.promise;
+  if (cgSimeparList.promise && Date.now() - cgSimeparList.at < 2 * 60000) return ready();
   const promise = (async () => {
     let jpeg;
     try { jpeg = require('jpeg-js'); } catch (_e) { throw new Error('Instale o pacote jpeg-js no servidor para ativar o Paraná.'); }
@@ -2553,21 +2583,30 @@ function cgSimeparFrames() {
     // Usa o horário do servidor do SIMEPAR; sem ele, presume 10 minutos entre quadros.
     const real = ok.every((f, i) => Number.isFinite(f.modified) && (!i || f.modified - ok[i - 1].modified >= 60000));
     const newest = Number.isFinite(ok[ok.length - 1].modified) ? ok[ok.length - 1].modified : Math.floor(Date.now() / 600000) * 600000;
-    return ok.map((f) => {
+    ok.forEach((f) => {
       const ms = real ? f.modified : newest - (f.n - 1) * 600000;
-      return { time: cgIsoToCompact(new Date(ms).toISOString()), body: f.body, image: null };
+      cgSimeparStore(cgIsoToCompact(new Date(ms).toISOString()), f.body);
     });
+    return cgSimeparSorted();
   })();
   cgSimeparList = { at: Date.now(), promise };
   promise.catch(() => { cgSimeparList.at = Date.now() - 90000; });
-  return promise;
+  return ready();
 }
 
 async function cgSimeparEcho(station, time) {
   const frames = await cgSimeparFrames();
   const index = frames.findIndex((f) => f.time === time);
   if (index < 0) throw Object.assign(new Error('Quadro do SIMEPAR não encontrado.'), { status: 404 });
-  const decode = (f) => f.image || (f.image = require('jpeg-js').decode(f.body, { useTArray: true, maxResolutionInMP: 16 }));
+  const decode = (f) => {
+    let img = cgSimeparImgs.get(f.time);
+    if (!img) {
+      img = require('jpeg-js').decode(f.body, { useTArray: true, maxResolutionInMP: 16 });
+      cgSimeparImgs.set(f.time, img);
+      if (cgSimeparImgs.size > 4) cgSimeparImgs.delete(cgSimeparImgs.keys().next().value);
+    }
+    return img;
+  };
   const img = decode(frames[index]);
   // Logotipo e legenda ficam iguais em todos os quadros: cor saturada parada não é eco.
   const still = [frames[0], frames[frames.length - 1]].filter((f) => f !== frames[index]).map(decode);
@@ -2732,7 +2771,7 @@ app.get('/api/cloudgod-superres/frame', async (req, res) => {
   applyRadarImageCors(res);
   const key = String(req.query.station || '').toLowerCase();
   const time = String(req.query.time || '');
-  const size = [512, 768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
+  const size = [384, 512, 768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
   if (!/^[a-z0-9_]{2,45}$/.test(key) || !/^20\d{10}$/.test(time)) return res.status(400).type('text/plain').send('Parâmetros inválidos.');
   try {
     const list = await cgSrManifest();
