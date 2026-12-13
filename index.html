@@ -15444,7 +15444,7 @@ function show(){
    O loop (45 quadros) roda na ANIMAÇÃO TEMPORAL, a barra embaixo do mapa. */
 (function(){
  "use strict";
- const KEY="cg_superres_refl",SAT="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
+ const KEY="cg_superres_refl",SAT="https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16";
  const MAX_STEPS=45,MAX_IMAGES=225,LOOP_SIZE=512,STEP_MS=600000;
  const $=id=>document.getElementById(id);
  const layers=new Map(); /* ao vivo: radar -> {layer,url,ok,failed,old} */
@@ -15640,7 +15640,7 @@ function show(){
  }
  function show(){
   open=true;fitted=false;looping=false;steps=[];step=0;
-  sat=L.tileLayer(SAT,{maxZoom:19,attribution:"Tiles © Esri"}).addTo(map);sat.setZIndex(5);
+  sat=L.tileLayer(SAT,{maxZoom:19,attribution:"© OpenStreetMap contributors © CARTO"}).addTo(map);sat.setZIndex(5);
   control=L.control({position:"bottomleft"});
   control.onAdd=()=>{
    box=el("cgsv-box");
