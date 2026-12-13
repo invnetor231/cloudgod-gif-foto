@@ -15019,6 +15019,9 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
 .cgsv-box strong{display:block;font-size:12px}
 .cgsv-bar{height:10px;border-radius:3px;margin:6px 0 2px}
 .cgsv-ticks{display:flex;justify-content:space-between;color:#aab6c5;font-size:9px}
+.cgsv-btns{display:flex;gap:6px;margin-top:6px}
+.cgsv-btns button{flex:1;min-height:34px;border:1px solid #2a3544;border-radius:8px;background:#172231;color:#e8eef6;font-weight:bold}
+.cgsv-box input[type=range]{width:100%;margin:6px 0 0}
 .cgsv-warn{color:#ffd27a;margin-top:4px}
 </style>
 <script id="cgsv-script">
@@ -15027,6 +15030,57 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  "use strict";
  const KEY="cg_superres_vel",SAT="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
  const layers=new Map(); /* radar -> {layer,url,ok,failed} */
+ /* loop */
+ const cache=new Map(); /* url -> {layer,done,ok} */
+ let radars=[],steps=[],step=0,looping=false,playing=false,anim=null;
+ const small=()=>window.innerWidth<900;
+ const frameUrl=(key,f,size)=>"/api/cloudgod-superres/frame?station="+encodeURIComponent(key)+"&time="+f.time+"&size="+size+"&v="+f.v;
+ const ms=t=>Date.UTC(+t.slice(0,4),+t.slice(4,6)-1,+t.slice(6,8),+t.slice(8,10),+t.slice(10,12));
+ /* quadro de cada radar no passo S: o mais novo até S, com no máximo 20 min */
+ const pick=(r,S)=>[...r.frames].reverse().find(f=>ms(f.time)<=S&&S-ms(f.time)<=1200000);
+ function frameLayer(url,bounds){
+  let c=cache.get(url);
+  if(c)return c;
+  c={layer:L.imageOverlay(url,bounds,{opacity:0,interactive:false,zIndex:655,className:"cgsv-raster"})};
+  c.done=new Promise(res=>{c.layer.on("load",()=>{c.ok=true;res();});c.layer.on("error",()=>{c.failed=true;res();});});
+  cache.set(url,c);c.layer.addTo(map);return c;
+ }
+ function buildSteps(){
+  const set=new Set();radars.forEach(r=>r.frames.forEach(f=>set.add(Math.ceil(ms(f.time)/600000)*600000)));
+  steps=[...set].sort((a,b)=>a-b).slice(-6);
+  const sl=box.querySelector("input");sl.max=String(Math.max(0,steps.length-1));
+ }
+ function showStep(i){
+  if(!steps.length)return;
+  step=(i+steps.length)%steps.length;
+  const visible=new Set(),size=small()?768:1024;
+  radars.forEach(r=>{const f=pick(r,steps[step]);if(f)visible.add(frameUrl(r.key,f,size));});
+  cache.forEach((c,url)=>c.layer.setOpacity(visible.has(url)&&c.ok?.95:0));
+  box.querySelector("input").value=String(step);
+  const d=new Date(steps[step]).toISOString();
+  box.querySelector("[data-time]").textContent="Loop "+(step+1)+"/"+steps.length+" · "+d.slice(11,16)+" UTC";
+ }
+ function tick(){clearTimeout(anim);if(!playing)return;showStep(step+1);anim=setTimeout(tick,step===steps.length-1?1500:600);}
+ function setPlay(on){playing=on;clearTimeout(anim);box.querySelector("[data-play]").textContent=on?"⏸ Pausar":"▶ Loop";}
+ async function startLoop(){
+  if(!radars.length)return;
+  const mine=token,size=small()?768:1024,wanted=new Map();
+  looping=true;buildSteps();setPlay(true);
+  steps.forEach(S=>radars.forEach(r=>{const f=pick(r,S);if(f)wanted.set(frameUrl(r.key,f,size),r.bounds);}));
+  cache.forEach((c,url)=>{if(!wanted.has(url)){map.removeLayer(c.layer);cache.delete(url);}});
+  let n=0;
+  const all=[...wanted].map(([url,b])=>frameLayer(url,b).done.then(()=>{if(open&&looping&&mine===token)status("Carregando loop "+(++n)+"/"+wanted.size);}));
+  await Promise.all(all);
+  if(!open||!looping||mine!==token)return;
+  layers.forEach(x=>{x.layer.setOpacity(0);if(x.old)x.old.setOpacity(0);});
+  const bad=[...cache.values()].filter(c=>c.failed).length;
+  status("Loop pronto"+(bad?" · "+bad+" quadros sem cálculo":""));
+  step=-1;if(playing)tick();else showStep(steps.length-1);
+ }
+ function stopLoop(){
+  looping=false;if(box)setPlay(false);clearTimeout(anim);
+  cache.forEach(c=>map.removeLayer(c.layer));cache.clear();
+ }
  let open=false,token=0,timer=null,sat=null,control=null,box=null,total=0,offline=0,fitted=false;
  function el(cls,text){const d=document.createElement("div");if(cls)d.className=cls;if(text)d.textContent=text;return d;}
  function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
@@ -15039,20 +15093,29 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
   stops.forEach((s,i)=>{const n=stops[i+1];if(!n||n.v<lo||s.v>hi)return;parts.push(rgb(s.a)+" "+pct(s.v),rgb(s.b||n.a)+" "+pct(n.v));});
   box.querySelector(".cgsv-bar").style.background="linear-gradient(90deg,"+parts.join(",")+")";
  }
- function add(radar,sig){
-  const size=window.innerWidth<900?1024:1600;
-  const url="/api/cloudgod-superres/frame?station="+encodeURIComponent(radar.key)+"&time="+radar.time+"&size="+size+"&v="+sig;
+ function add(radar){
+  const last=radar.frames[radar.frames.length-1];
+  const url=frameUrl(radar.key,last,small()?1024:1600);
   const old=layers.get(radar.key);
   if(old&&old.url===url&&!old.failed)return;
   const layer=L.imageOverlay(url,radar.bounds,{opacity:0,interactive:false,zIndex:655,className:"cgsv-raster"});
   const entry={layer:layer,url:url,ok:false,failed:false,old:old&&old.ok?old.layer:(old&&old.old)||null};
   if(old&&old.layer!==entry.old)map.removeLayer(old.layer);
   layers.set(radar.key,entry);
-  layer.on("load",()=>{if(layers.get(radar.key)!==entry)return;entry.ok=true;layer.setOpacity(.95);if(entry.old){map.removeLayer(entry.old);entry.old=null;}progress();});
+  layer.on("load",()=>{if(layers.get(radar.key)!==entry)return;entry.ok=true;layer.setOpacity(looping?0:.95);if(entry.old){map.removeLayer(entry.old);entry.old=null;}progress();});
   layer.on("error",()=>{if(layers.get(radar.key)!==entry)return;entry.failed=true;map.removeLayer(layer);if(entry.old){map.removeLayer(entry.old);entry.old=null;}progress();});
   layer.addTo(map);
  }
  function drop(key){const x=layers.get(key);if(!x)return;map.removeLayer(x.layer);if(x.old)map.removeLayer(x.old);layers.delete(key);}
+ function liveLabel(){
+  const times=radars.map(x=>x.time).sort(),hm=t=>t.slice(8,10)+":"+t.slice(10,12);
+  if(times.length)box.querySelector("[data-time]").textContent="Ao vivo · "+hm(times[0])+" a "+hm(times[times.length-1])+" UTC";
+ }
+ function live(){
+  token++;stopLoop();
+  layers.forEach(x=>{if(x.ok)x.layer.setOpacity(.95);else if(x.old)x.old.setOpacity(.95);});
+  radars.forEach(add);progress();liveLabel();
+ }
  async function load(){
   const mine=++token;
   if(!layers.size)status("Procurando radares…");
@@ -15068,9 +15131,10 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
    if(!total){status("Nenhum radar com quadro recente agora"+(offline?" · "+offline+" fora do ar":""));return;}
    if(!fitted){fitted=true;map.fitBounds(L.latLngBounds(data.radars.flatMap(x=>x.bounds)),{padding:[10,10]});}
    progress();
-   data.radars.forEach(x=>add(x,data.sig));
-   const times=data.radars.map(x=>x.time).sort(),hm=t=>t.slice(8,10)+":"+t.slice(10,12);
-   box.querySelector("[data-time]").textContent="Quadros de "+hm(times[0])+" a "+hm(times[times.length-1])+" UTC";
+   radars=data.radars;
+   if(looping){startLoop();return;}
+   radars.forEach(add);
+   liveLabel();
   }catch(error){if(open&&mine===token)status("Falha ao carregar ("+error.message+"). Nova tentativa em 5 min.");}
  }
  function show(){
@@ -15082,7 +15146,14 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
    const title=document.createElement("strong");title.textContent="SUPER RES VELOCITY · CLOUDGOD";
    const st=el();st.dataset.st="1";const tm=el();tm.dataset.time="1";
    const ticks=el("cgsv-ticks");["-100","-50","0","+50","+100 MPH"].forEach(t=>{const s=document.createElement("span");s.textContent=t;ticks.append(s);});
-   box.append(title,st,tm,el("cgsv-bar"),ticks,el("cgsv-warn","Estimada pelo movimento dos ecos. Não é Doppler e não mostra rotação de tornado."));
+   const bt=el("cgsv-btns");
+   const button=(text,fn)=>{const x=document.createElement("button");x.type="button";x.textContent=text;x.onclick=fn;bt.append(x);return x;};
+   button("▶ Loop",()=>{if(!looping)startLoop();else{setPlay(!playing);if(playing)tick();}}).dataset.play="1";
+   button("Ao vivo",live);
+   const sl=document.createElement("input");sl.type="range";sl.min="0";sl.max="0";sl.value="0";sl.setAttribute("aria-label","Quadro do loop");
+   sl.oninput=()=>{if(!looping)return;setPlay(false);showStep(+sl.value);};
+   L.DomEvent.disableScrollPropagation(box);
+   box.append(title,st,tm,bt,sl,el("cgsv-bar"),ticks,el("cgsv-warn","Estimada pelo movimento dos ecos. Não é Doppler e não mostra rotação de tornado."));
    L.DomEvent.disableClickPropagation(box);
    return box;
   };
@@ -15091,7 +15162,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  }
  function close(){
   if(!open)return;
-  open=false;token++;clearInterval(timer);
+  stopLoop();open=false;token++;clearInterval(timer);radars=[];
   [...layers.keys()].forEach(drop);
   if(sat)map.removeLayer(sat);
   if(control)map.removeControl(control);

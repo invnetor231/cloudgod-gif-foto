@@ -2383,6 +2383,7 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
 // ============================================================================
 const CG_SR_AZ_DEG = 0.5;
 const CG_SR_GATE_KM = 0.25;
+const CG_SR_LOOP_FRAMES = 6;
 const CG_SR_MAX_AGE_MS = 90 * 60 * 1000;   // quadro mais velho que isso fica fora do mosaico
 
 const CG_SR_PAL_DEFAULT = `units: MPH
@@ -2460,10 +2461,27 @@ function cgSrGrid(key, time) {
   let entry = cgSrGrids.get(id);
   if (!entry) {
     entry = { promise: cgVelSlot(() => cgComputeVelocity(key, time, 'velocity', true)) };
-    cgCachePut(cgSrGrids, id, entry, 60);
+    cgCachePut(cgSrGrids, id, entry, 120);
     entry.promise.catch(() => cgSrGrids.delete(id));
   }
   return entry.promise;
+}
+
+// Radares que se sobrepõem a este, cada um com o quadro mais próximo do horário pedido.
+function cgSrNeighbors(radars, radar, time) {
+  const out = [];
+  for (const o of radars) {
+    if (o.key === radar.key || Math.hypot(
+      (o.center[1] - radar.center[1]) * 111.32 * Math.cos(radar.center[0] * Math.PI / 180),
+      (o.center[0] - radar.center[0]) * 111.32) >= radar.rangeKm + o.rangeKm) continue;
+    let best = null, gap = 15 * 60000 + 1;
+    for (const t of o.recent) {
+      const d = Math.abs(cgTimeToMs(t) - cgTimeToMs(time));
+      if (d < gap) { gap = d; best = t; }
+    }
+    if (best) out.push({ key: o.key, center: o.center, rangeKm: o.rangeKm, time: best });
+  }
+  return out;
 }
 
 async function cgSrBuildList() {
@@ -2478,17 +2496,24 @@ async function cgSrBuildList() {
       const time = times[times.length - 1];
       if (times.length < 2) throw new Error('sem quadros suficientes');
       if (Date.now() - cgTimeToMs(time) > CG_SR_MAX_AGE_MS) throw new Error('último quadro antigo (' + time + ' UTC)');
+      const recent = times.filter((t) => Date.now() - cgTimeToMs(t) <= CG_SR_MAX_AGE_MS).slice(-CG_SR_LOOP_FRAMES);
       const range = cgSrRange(station);
       const [lat, lon] = station.center;
       const dLat = range / 111.32, dLon = range / (111.32 * Math.cos(lat * Math.PI / 180));
-      radars.push({ key, label: station.label, time, center: station.center, rangeKm: range, bounds: [[lat - dLat, lon - dLon], [lat + dLat, lon + dLon]] });
+      radars.push({ key, label: station.label, time, recent, center: station.center, rangeKm: range, bounds: [[lat - dLat, lon - dLon], [lat + dLat, lon + dLon]] });
     } catch (error) {
       offline.push({ key, label: station?.label || key, reason: error?.message || 'indisponível' });
     }
   });
   radars.sort((a, b) => a.key.localeCompare(b.key));
-  const sig = require('crypto').createHash('sha1').update(radars.map((r) => r.key + r.time).join('|')).digest('hex').slice(0, 10);
-  return { radars, offline, sig };
+  // A versão de cada quadro só muda se os vizinhos usados no recorte mudarem (o loop reaproveita o cache).
+  for (const r of radars) {
+    r.frames = r.recent.map((time) => ({
+      time,
+      v: require('crypto').createHash('sha1').update(cgSrNeighbors(radars, r, time).map((n) => n.key + n.time).join('|')).digest('hex').slice(0, 8)
+    }));
+  }
+  return { radars, offline };
 }
 
 async function cgSrManifest() {
@@ -2568,7 +2593,7 @@ app.get('/api/cloudgod-superres', async (_req, res) => {
       product: 'SUPER RES VELOCITY',
       note: 'Velocidade radial ESTIMADA pelo CLOUDGOD (movimento dos ecos). Não é Doppler e não detecta rotação.',
       palette: { units: 'MPH', stops: cgSrPal.stops },
-      sig: list.sig, radars: list.radars, offline: list.offline
+      radars: list.radars, offline: list.offline
     });
   } catch (error) {
     res.status(502).json({ error: error?.message || 'Falha ao listar os radares.' });
@@ -2579,25 +2604,23 @@ app.get('/api/cloudgod-superres/frame', async (req, res) => {
   applyRadarImageCors(res);
   const key = String(req.query.station || '').toLowerCase();
   const time = String(req.query.time || '');
-  const size = req.query.size === '1600' ? 1600 : 1024;
+  const size = [768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
   if (!/^[a-z0-9_]{2,45}$/.test(key) || !/^20\d{10}$/.test(time)) return res.status(400).type('text/plain').send('Parâmetros inválidos.');
   try {
     const list = await cgSrManifest();
     const radar = list.radars.find((r) => r.key === key);
-    if (!radar) return res.status(404).type('text/plain').send('Radar fora do mosaico.');
-    const id = [key, time, size, list.sig].join('|');
+    const frame = radar && radar.frames.find((f) => f.time === time);
+    if (!frame) return res.status(404).type('text/plain').send('Quadro fora do mosaico.');
+    const id = [key, time, size, frame.v].join('|');
     let png = cgSrFrames.get(id);
     if (!png) {
       const own = await cgSrGrid(key, time);
-      const near = list.radars.filter((o) => o.key !== key && Math.hypot(
-        (o.center[1] - radar.center[1]) * 111.32 * Math.cos(radar.center[0] * Math.PI / 180),
-        (o.center[0] - radar.center[0]) * 111.32) < radar.rangeKm + o.rangeKm);
       // Só recorta contra vizinhos que realmente conseguiram calcular, para não abrir buracos.
-      const ok = await Promise.all(near.map((o) => cgSrGrid(o.key, o.time).then((g) => (g.grid ? o : null), () => null)));
+      const ok = await Promise.all(cgSrNeighbors(list.radars, radar, time).map((o) => cgSrGrid(o.key, o.time).then((g) => (g.grid ? o : null), () => null)));
       png = own.grid
         ? cgSrRender(radar, own.grid, ok.filter(Boolean), size)
         : cgEncodePng(new Uint8ClampedArray(4), 1, 1);
-      cgCachePut(cgSrFrames, id, png, 40);
+      cgCachePut(cgSrFrames, id, png, 100);
     }
     res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
     return res.status(200).send(png);
