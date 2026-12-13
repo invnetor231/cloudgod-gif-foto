@@ -2242,10 +2242,10 @@ async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity',
 
   // SUPER RES VELOCITY: devolve o campo completo (sem desenhar o PNG desta rota).
   if (keepGrid) {
-    const mask = new Uint8Array(width * height);
-    for (let k = 0; k < mask.length; k++) mask[k] = current.field[k] > 0 ? 1 : 0;
+    const total = width * height, mask = new Uint8Array((total + 7) >> 3);   // 1 bit por pixel
+    for (let k = 0; k < total; k++) if (current.field[k] > 0) mask[k >> 3] |= 1 << (k & 7);
+    // O quadro "later" fica no cache: é o "earlier" do próximo quadro do loop (evita baixar e decodificar duas vezes).
     cgFieldCache.delete((station.source === 'stac' ? stationKey : station.path) + '|' + earlier);
-    cgFieldCache.delete((station.source === 'stac' ? stationKey : station.path) + '|' + later);
     return { meta, grid: { u, v, nx, ny, xs, ys, cellX: width / G.gw, cellY: height / G.gh, width, height, kmX, kmY, mask } };
   }
 
@@ -2386,8 +2386,9 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
 // ============================================================================
 const CG_SR_AZ_DEG = 0.5;
 const CG_SR_GATE_KM = 0.25;
-const CG_SR_LOOP_FRAMES = 6;
-const CG_SR_MAX_AGE_MS = 90 * 60 * 1000;   // quadro mais velho que isso fica fora do mosaico
+const CG_SR_LOOP_FRAMES = 45;                    // quadros do loop por radar (barra de animação temporal)
+const CG_SR_HISTORY_MS = 9 * 60 * 60 * 1000;     // 45 quadros de ~10 min = 7,5 h; sobra margem
+const CG_SR_MAX_AGE_MS = 90 * 60 * 1000;   // radar cujo ÚLTIMO quadro é mais velho que isso fica fora do mosaico
 
 const CG_SR_PAL_DEFAULT = `units: MPH
 step: 10
@@ -2464,7 +2465,7 @@ function cgSrGrid(key, time) {
   let entry = cgSrGrids.get(id);
   if (!entry) {
     entry = { promise: cgVelSlot(() => cgComputeVelocity(key, time, 'velocity', true)) };
-    cgCachePut(cgSrGrids, id, entry, 120);
+    cgCachePut(cgSrGrids, id, entry, 600);
     entry.promise.catch(() => cgSrGrids.delete(id));
   }
   return entry.promise;
@@ -2488,12 +2489,14 @@ function cgSrNeighbors(radars, radar, time) {
 }
 
 // ---------- Catálogo INPE/BDC: uma única varredura traz todos os radares e quadros recentes ----------
+let cgSrCrawlCache = { at: 0, keys: null };
 async function cgSrCrawlStac() {
-  const end = new Date(Date.now() + 15 * 60000), start = new Date(Date.now() - 100 * 60000);
+  if (cgSrCrawlCache.keys && Date.now() - cgSrCrawlCache.at < 4 * 60000) return cgSrCrawlCache.keys;
+  const end = new Date(Date.now() + 15 * 60000), start = new Date(Date.now() - CG_SR_HISTORY_MS - 10 * 60000);
   const iso = (d) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
   let url = `${CG_STAC_ROOT}/collections/${CG_STAC_COLLECTION}/items?limit=100&datetime=${iso(start)}/${iso(end)}`;
   const found = new Map();
-  for (let page = 0; page < 30 && url; page++) {
+  for (let page = 0; page < 60 && url; page++) {
     const payload = await cgStacJson(url);
     for (const f of payload.features || []) {
       const radar = cgStacRadarOf(f), p = f.properties || {};
@@ -2512,7 +2515,8 @@ async function cgSrCrawlStac() {
   for (const [key, frames] of found) {
     cgStacTimes.set(key, { list: [...frames.values()].sort((a, b) => a.time.localeCompare(b.time)), expiresAt: Date.now() + 5 * 60000 });
   }
-  return new Set(found.keys());   // só os radares que realmente têm quadro recente
+  cgSrCrawlCache = { at: Date.now(), keys: new Set(found.keys()) };
+  return cgSrCrawlCache.keys;   // só os radares que têm algum quadro no histórico
 }
 
 // Falha rápida: um radar lento não pode travar a lista inteira.
@@ -2602,7 +2606,7 @@ async function cgSrBuildList() {
   const radars = [], offline = [];
   if (fresh) {
     for (const key of cgStacStations.keys()) {
-      if (!fresh.has(key)) offline.push({ key, label: cgStacStations.get(key)?.label || key, reason: 'sem quadros nos últimos 100 min' });
+      if (!fresh.has(key)) offline.push({ key, label: cgStacStations.get(key)?.label || key, reason: 'sem quadros nas últimas 9 h' });
     }
   }
   // CPTEC primeiro, depois Paraná, depois o catálogo INPE/BDC (sem repetir radar no mesmo lugar).
@@ -2616,7 +2620,7 @@ async function cgSrBuildList() {
       const time = times[times.length - 1];
       if (times.length < 2) throw new Error('sem quadros suficientes');
       if (Date.now() - cgTimeToMs(time) > CG_SR_MAX_AGE_MS) throw new Error('último quadro antigo (' + time + ' UTC)');
-      const recent = times.filter((t) => Date.now() - cgTimeToMs(t) <= CG_SR_MAX_AGE_MS).slice(-CG_SR_LOOP_FRAMES);
+      const recent = times.filter((t) => Date.now() - cgTimeToMs(t) <= CG_SR_HISTORY_MS).slice(-CG_SR_LOOP_FRAMES);
       const range = cgSrRange(station);
       const [lat, lon] = station.center;
       const dLat = range / 111.32, dLon = range / (111.32 * Math.cos(lat * Math.PI / 180));
@@ -2663,7 +2667,7 @@ function cgSrRender(radar, grid, others, size) {
   const cache = new Int32Array(azN * gateN).fill(-1);   // -1 = não calculado, 0 = vazio, senão RGBA
   const { u, v, nx, ny, xs, ys, cellX, cellY, width, height, kmX, kmY, mask } = grid;
   const stepX = xs.length > 1 ? xs[1] - xs[0] : 1, stepY = ys.length > 1 ? ys[1] - ys[0] : 1;
-  const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height) ? 0 : mask[y * width + x];
+  const at = (x, y) => { if (x < 0 || y < 0 || x >= width || y >= height) return 0; const k = y * width + x; return (mask[k >> 3] >> (k & 7)) & 1; };
 
   const gateColor = (ai, gi) => {
     const az = (ai + 0.5) * CG_SR_AZ_DEG * rad, r = (gi + 0.5) * CG_SR_GATE_KM;
@@ -2728,7 +2732,7 @@ app.get('/api/cloudgod-superres/frame', async (req, res) => {
   applyRadarImageCors(res);
   const key = String(req.query.station || '').toLowerCase();
   const time = String(req.query.time || '');
-  const size = [768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
+  const size = [512, 768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
   if (!/^[a-z0-9_]{2,45}$/.test(key) || !/^20\d{10}$/.test(time)) return res.status(400).type('text/plain').send('Parâmetros inválidos.');
   try {
     const list = await cgSrManifest();
@@ -2744,7 +2748,7 @@ app.get('/api/cloudgod-superres/frame', async (req, res) => {
       png = own.grid
         ? cgSrRender(radar, own.grid, ok.filter(Boolean), size)
         : cgEncodePng(new Uint8ClampedArray(4), 1, 1);
-      cgCachePut(cgSrFrames, id, png, 100);
+      cgCachePut(cgSrFrames, id, png, 800);
     }
     res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
     return res.status(200).send(png);
