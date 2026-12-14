@@ -2557,16 +2557,8 @@ function cgSrWithTimeout(promise, ms, what) {
   return Promise.race([promise, limit]).finally(() => clearTimeout(timer));
 }
 
-// jpeg-js (usado pelo SIMEPAR): se não veio no deploy, o servidor instala sozinho ao ligar.
-try { require.resolve('jpeg-js'); } catch (_e) {
-  console.log('[CLOUDGOD] instalando jpeg-js...');
-  require('child_process').exec('npm install jpeg-js@0.4.4 --no-save --no-audit --no-fund',
-    { cwd: __dirname, timeout: 180000 },
-    (error) => console.log(error ? '[CLOUDGOD] falha ao instalar jpeg-js: ' + error.message : '[CLOUDGOD] jpeg-js instalado.'));
-}
-
 // ---------- PARANÁ: mosaico do SIMEPAR (imagem JPEG pública, posição aproximada) ----------
-// Requer o pacote jpeg-js (npm install jpeg-js).
+// Usa o jpeg.js que fica ao lado do server.js (não precisa instalar nada).
 const CG_SR_PR = {
   pr_teixeira: { source: 'simepar', label: 'SIMEPAR · Teixeira Soares (PR)', center: [-25.5058, -50.3617], rangeKm: 240, widthKm: 480, heightKm: 480 },
   pr_cascavel: { source: 'simepar', label: 'SIMEPAR · Cascavel (PR)', center: [-24.88, -53.53], rangeKm: 240, widthKm: 480, heightKm: 480 }
@@ -2609,7 +2601,7 @@ function cgSimeparFrames() {
   if (cgSimeparList.promise && Date.now() - cgSimeparList.at < 2 * 60000) return ready();
   const promise = (async () => {
     let jpeg;
-    try { jpeg = require('jpeg-js'); } catch (_e) { throw new Error('Instale o pacote jpeg-js no servidor para ativar o Paraná.'); }
+    try { jpeg = require('./jpeg.js'); } catch (_e) { throw new Error('Falta o arquivo jpeg.js ao lado do server.js.'); }
     const got = await mapWithConcurrency([8, 7, 6, 5, 4, 3, 2, 1], 3, async (n) => {
       try {
         const r = await fetchWithTimeout(SIMEPAR_RADAR_BASE + n + '.jpeg?t=' + Math.floor(Date.now() / 120000), { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD/1.0)' } }, 15000);
@@ -2640,7 +2632,7 @@ async function cgSimeparEcho(station, time) {
   const decode = (f) => {
     let img = cgSimeparImgs.get(f.time);
     if (!img) {
-      img = require('jpeg-js').decode(f.body, { useTArray: true, maxResolutionInMP: 16 });
+      img = require('./jpeg.js').decode(f.body, { useTArray: true, maxResolutionInMP: 16 });
       cgSimeparImgs.set(f.time, img);
       if (cgSimeparImgs.size > 4) cgSimeparImgs.delete(cgSimeparImgs.keys().next().value);
     }
@@ -2832,7 +2824,7 @@ app.get('/api/cloudgod-superres/frame', async (req, res) => {
         : cgEncodePng(new Uint8ClampedArray(4), 1, 1);
       cgCachePut(cgSrFrames, id, png, 1500);
     }
-    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
+    res.set({ 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
     return res.status(200).send(png);
   } catch (error) {
     console.warn('[CLOUDGOD SUPER RES VELOCITY]', key, time, error?.message || error);
@@ -3025,7 +3017,7 @@ app.get('/api/cloudgod-superres-refl/frame', async (req, res) => {
   applyRadarImageCors(res);
   const key = String(req.query.station || '').toLowerCase();
   const time = String(req.query.time || '');
-  const size = [512, 768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
+  const size = [256, 384, 512, 768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
   if (!/^[a-z0-9_]{2,45}$/.test(key) || !/^20\d{10}$/.test(time)) return res.status(400).type('text/plain').send('Parâmetros inválidos.');
   try {
     const list = await cgSrManifest();
@@ -3044,7 +3036,7 @@ app.get('/api/cloudgod-superres-refl/frame', async (req, res) => {
         : cgEncodePng(new Uint8ClampedArray(4), 1, 1);
       cgCachePut(cgSrDbzFrames, id, png, 800);
     }
-    res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
+    res.set({ 'Cache-Control': 'public, max-age=3600', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
     return res.status(200).send(png);
   } catch (error) {
     console.warn('[CLOUDGOD SUPER RES REFLECTIVITY]', key, time, error?.message || error);
