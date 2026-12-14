@@ -2264,6 +2264,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <option value="brasil-wrf-21km-wrf-ecmwf">Brasil 21 km · ECMWF</option>
 <option value="cim-wrf-8km-wrf-gfs">CIM 8 km · GFS</option>
 <option value="cim-wrf-8km-wrf-ecmwf">CIM 8 km · ECMWF</option>
+<option value="tarc-wrf-3km-icon">TARC 3 km · ICON</option>
 </select></div>
 <div><label for="swHour">HORA DA PREVISÃO</label><select id="swHour"></select></div>
 <div><label for="swVar">PRODUTO</label><select id="swVar" disabled></select></div>
@@ -2304,12 +2305,235 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   return {lat,lon,fields};
  }
  function nice(key){
+  if(T3[key])return T3[key][0];
   const k=key.replace(/\.(values?|data)$/i,'').split('.').pop(),n=k.toLowerCase().replace(/[^a-z0-9]/g,'');
   const map=[[/refl|dbz/,'Refletividade'],[/rain|prec|apcp|qpf/,'Precipitação'],[/gust|rajada/,'Rajadas de vento'],[/dew|^td/,'Ponto de orvalho'],[/^t2|temp|^tmp|^tk|^tc/,'Temperatura'],[/^rh|humid/,'Umidade relativa'],[/slp|mslp|pres|psfc/,'Pressão'],[/^u(10|\d{3})?(ms)?$/,'Vento leste–oeste'],[/^v(10|\d{3})?(ms)?$/,'Vento norte–sul'],[/wind|wspd|vento/,'Velocidade do vento'],[/cape/,'CAPE'],[/cin/,'CIN'],[/srh|helic/,'Helicidade'],[/shear/,'Cisalhamento do vento'],[/pwat|^pw/,'Água precipitável'],[/cloud|cld/,'Nuvens'],[/snow/,'Neve'],[/hgt|terrain|height/,'Altura']];
   const hit=map.find(m=>m[0].test(n));
   if(!hit)return k.replace(/_/g,' ').replace(/^./,x=>x.toUpperCase());
   const lv=n.match(/1000|925|850|700|500|300|250|200/),m=n.match(/(10|2)m/)||n.match(/^[tuv](10|2)/);
   return hit[1]+(lv?' em '+lv[0]+' hPa':m?' a '+m[1]+' m':'');
+ }
+ // ===== TARC WRF 3 km: quadros .npz (zip de arrays NumPy) =====
+ // [rótulo, unidade, mín, máx, fator]  (sem mín/máx = escala automática)
+ const T3={
+  reflectivity_composite_dbz:['Refletividade composta','dBZ'],
+  reflectivity_column_max_dbz:['Refletividade máxima na coluna (REFD_MAX)','dBZ'],
+  reflectivity_native_dbz:['Refletividade nativa (REFL_10CM, nível mais baixo)','dBZ'],
+  rain_total_mm:['Precipitação acumulada total','mm'],
+  rainc_mm:['Precipitação convectiva acumulada','mm'],
+  rainnc_mm:['Precipitação de grade acumulada','mm'],
+  rainsh_mm:['Precipitação rasa acumulada','mm'],
+  snownc_mm:['Neve acumulada','mm',0,20],
+  graupelnc_mm:['Graupel acumulado','mm',0,20],
+  hailnc_mm:['Granizo acumulado','mm',0,20],
+  t2_c:['Temperatura a 2 m','°C',0,42],
+  td2_c:['Ponto de orvalho a 2 m','°C',-2,26],
+  rh2_pct:['Umidade relativa a 2 m','%',0,100],
+  q2_kgkg:['Razão de mistura a 2 m','g/kg',0,22,1000],
+  psfc_hpa:['Pressão à superfície','hPa'],
+  wind10_ms:['Vento a 10 m','m/s',0,25],
+  wind10m_max_ms:['Vento máximo a 10 m no intervalo (WSPD10MAX)','m/s',0,35],
+  wind10_dir_deg:['Direção do vento a 10 m','°',0,360],
+  u10_ms:['Vento leste–oeste a 10 m (U10)','m/s',-20,20],
+  v10_ms:['Vento norte–sul a 10 m (V10)','m/s',-20,20],
+  cloud_fraction:['Fração de nuvens','',0,1],
+  updraft_helicity_max_m2s2:['Helicidade de updraft máxima','m²/s²',0,200],
+  updraft_velocity_max_ms:['Velocidade máxima de updraft','m/s',0,30],
+  downdraft_velocity_max_ms:['Velocidade máxima de downdraft','m/s'],
+  interval_mean_vertical_velocity_ms:['Velocidade vertical média no intervalo','m/s'],
+  graupel_column_max_kgm2:['Graupel máximo na coluna','kg/m²',0,20],
+  hail_diameter_column_max_m:['Diâmetro máximo de granizo (coluna)','mm',0,60,1000],
+  hail_diameter_lowest_level_max_m:['Diâmetro máximo de granizo (nível mais baixo)','mm',0,60,1000],
+  severe_stp:['STP · parâmetro de tornado significativo','',0,5],
+  severe_scp:['SCP · parâmetro de supercélula','',0,10],
+  severe_srh01:['SRH 0–1 km','m²/s²',0,400],
+  severe_srh03:['SRH 0–3 km','m²/s²',0,600],
+  severe_bulkShear06:['Cisalhamento 0–6 km','m/s',0,40],
+  severe_effectiveBulkShear:['Cisalhamento efetivo','m/s',0,40],
+  severe_lclHeight:['Altura do LCL','m',0,3000],
+  severe_cin:['CIN','J/kg'],
+  severe_sbcape:['CAPE de superfície (SBCAPE)','J/kg',0,4000],
+  severe_mlcape:['MLCAPE','J/kg',0,4000],
+  severe_mucapeWrf2:['MUCAPE (WRF)','J/kg',0,4000],
+  severe_pwat:['Água precipitável (PWAT)','mm',0,70],
+  severe_kIndex:['Índice K',''],
+  severe_totalTotals:['Total Totals',''],
+  severe_thetaE850:['θe em 850 hPa','K'],
+  severe_thetaEAdvection:['Advecção de θe em 850 hPa','K/s'],
+  severe_wind850:['Vento em 850 hPa','m/s',0,40],
+  severe_wind500:['Vento em 500 hPa','m/s',0,60],
+  severe_vorticity500:['Vorticidade em 500 hPa','s⁻¹'],
+  severe_omega700:['Ômega em 700 hPa','Pa/s'],
+  severe_mslp:['Pressão ao nível do mar','hPa'],
+  severe_thickness:['Espessura da camada','m'],
+  severe_dewpoint2m:['Ponto de orvalho a 2 m (diagnóstico)','°C'],
+  severe_wind10mMax:['Vento máximo a 10 m (diagnóstico)','m/s',0,35],
+  severe_windGust10m:['Rajada a 10 m (diagnóstico)','m/s',0,35],
+  severe_updraftHelicityMax:['Helicidade de updraft máxima (diagnóstico)','m²/s²',0,200],
+  severe_updraftVelocityMax:['Velocidade máxima de updraft (diagnóstico)','m/s',0,30],
+  severe_downdraftVelocityMax:['Velocidade máxima de downdraft (diagnóstico)','m/s'],
+  severe_columnMeanVerticalVelocity:['Velocidade vertical média da coluna','m/s'],
+  severe_hourlyMeanVerticalVelocity:['Velocidade vertical média horária','m/s'],
+  severe_graupelColumnMax:['Graupel máximo na coluna (diagnóstico)','kg/m²',0,20],
+  severe_graupelColumnIntegral:['Graupel integrado na coluna','kg/m²',0,20],
+  severe_hailDiameterLowestLevelMax:['Diâmetro máximo de granizo, nível mais baixo (diagnóstico)','mm',0,60,1000],
+  severe_hailDiameterColumnMax:['Diâmetro máximo de granizo, coluna (diagnóstico)','mm',0,60,1000],
+  severe_reflectivityColumnMax:['Refletividade máxima na coluna (diagnóstico)','dBZ']
+ };
+ // Quadros publicados como frames/AAAAMMDD_HHMMSS.npz, em ordem cronológica
+ function npzList(m){
+  return m.files.map(f=>({f,x:f.path.match(/(?:^|\/)frames\/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)\.npz$/)})).filter(o=>o.x)
+   .map(o=>({f:o.f,t:Date.UTC(+o.x[1],+o.x[2]-1,+o.x[3],+o.x[4],+o.x[5],+o.x[6])})).sort((a,b)=>a.t-b.t);
+ }
+ // Índice do zip (diretório central), com suporte a zip64 como o gravado pelo NumPy.
+ // buf pode ser só o final do arquivo (base = posição absoluta do primeiro byte de buf)
+ function npzEntries(buf,base){
+  base=base||0;
+  const dv=new DataView(buf),u8=new Uint8Array(buf),td=new TextDecoder(),out={};
+  let e=buf.byteLength-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('arquivo .npz inválido');
+  let n=dv.getUint16(e+10,true),off=dv.getUint32(e+16,true);
+  if((n===0xffff||off===0xffffffff)&&e>=20&&dv.getUint32(e-20,true)===0x07064b50){
+   const z=Number(dv.getBigUint64(e-12,true))-base;
+   if(z>=0&&dv.getUint32(z,true)===0x06064b50){n=Number(dv.getBigUint64(z+32,true));off=Number(dv.getBigUint64(z+48,true));}
+  }
+  if(off<base)return {__need:off};
+  off-=base;
+  for(let i=0;i<n&&dv.getUint32(off,true)===0x02014b50;i++){
+   const method=dv.getUint16(off+10,true),nl=dv.getUint16(off+28,true),el=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true);
+   let csize=dv.getUint32(off+20,true),usize=dv.getUint32(off+24,true),lho=dv.getUint32(off+42,true);
+   const name=td.decode(u8.subarray(off+46,off+46+nl));
+   for(let x=off+46+nl,xe=x+el;x+4<=xe;){
+    const id=dv.getUint16(x,true),sz=dv.getUint16(x+2,true);
+    if(id===1){
+     let p=x+4;
+     if(usize===0xffffffff){usize=Number(dv.getBigUint64(p,true));p+=8;}
+     if(csize===0xffffffff){csize=Number(dv.getBigUint64(p,true));p+=8;}
+     if(lho===0xffffffff)lho=Number(dv.getBigUint64(p,true));
+    }
+    x+=4+sz;
+   }
+   out[name.replace(/\.npy$/,'')]={method,csize,usize,lho,nl,el};
+   off+=46+nl+el+cl;
+  }
+  return out;
+ }
+ // Lê um array .npy (descompactado) e devolve Float32Array; fill values enormes viram NaN
+ function npy(b){
+  const u=new Uint8Array(b),dv=new DataView(b);
+  if(u[0]!==0x93||String.fromCharCode(...u.subarray(1,6))!=='NUMPY')throw new Error('array .npy inválido');
+  const v1=u[6]===1,hl=v1?dv.getUint16(8,true):dv.getUint32(8,true),hs=v1?10:12;
+  const h=new TextDecoder().decode(u.subarray(hs,hs+hl));
+  const descr=(h.match(/'descr':\s*'([^']+)'/)||[])[1]||'',fortran=/'fortran_order':\s*True/.test(h);
+  const shape=((h.match(/'shape':\s*\(([^)]*)\)/)||[])[1]||'').split(',').map(s=>s.trim()).filter(Boolean).map(Number);
+  const cnt=shape.reduce((a,x)=>a*x,1),o=hs+hl;
+  if(descr[0]==='>')throw new Error('.npy big-endian não suportado ('+descr+')');
+  let a;
+  switch(descr.slice(1)){
+   case 'f4':a=new Float32Array(b,o,cnt);break;
+   case 'f8':a=new Float64Array(b,o,cnt);break;
+   case 'i1':a=new Int8Array(b,o,cnt);break;
+   case 'u1':case 'b1':a=new Uint8Array(b,o,cnt);break;
+   case 'i2':a=new Int16Array(b,o,cnt);break;
+   case 'u2':a=new Uint16Array(b,o,cnt);break;
+   case 'i4':a=new Int32Array(b,o,cnt);break;
+   case 'u4':a=new Uint32Array(b,o,cnt);break;
+   case 'i8':a=Float64Array.from(new BigInt64Array(b,o,cnt),Number);break;
+   case 'u8':a=Float64Array.from(new BigUint64Array(b,o,cnt),Number);break;
+   case 'f2':{
+    const s=new Uint16Array(b,o,cnt);a=new Float32Array(cnt);
+    for(let i=0;i<cnt;i++){const x=s[i],e=(x>>10)&31,m=x&1023;
+     a[i]=(x&32768?-1:1)*(e===0?m*2**-24:e===31?(m?NaN:Infinity):(1+m/1024)*2**(e-15));}
+    break;}
+   default:throw new Error('tipo .npy não suportado: '+descr);
+  }
+  const f=new Float32Array(cnt);
+  for(let i=0;i<cnt;i++){const x=a[i];f[i]=Math.abs(x)>1e20?NaN:x;}
+  if(fortran&&shape.length===2){
+   const [r,c]=shape,t=new Float32Array(cnt);
+   for(let i=0;i<r;i++)for(let j=0;j<c;j++)t[i*c+j]=f[j*r+i];
+   return {a:t,shape};
+  }
+  return {a:f,shape};
+ }
+ // Fontes de bytes: arquivo já baixado, ou HTTP com Range (baixa só os trechos necessários)
+ function bufSrc(buf){return {size:buf.byteLength,range:async(a,b)=>buf.slice(a,b+1)};}
+ function httpSrc(url,size){
+  const s={size,full:null,async range(a,b){
+   if(s.full)return s.full.slice(a,b+1);
+   b=Math.min(b,size-1);
+   let r;
+   for(let t=1;;t++){
+    try{r=await fetch(url,{headers:{Range:'bytes='+a+'-'+b}});if(r.ok)break;throw new Error('HTTP '+r.status);}
+    catch(e){if(t>=3)throw e;await new Promise(ok=>setTimeout(ok,1000*t));}
+   }
+   const ab=await r.arrayBuffer();
+   if(r.status===206)return ab;
+   s.full=ab;return ab.slice(a,b+1); // servidor ignorou o Range: já veio o arquivo inteiro
+  }};
+  return s;
+ }
+ async function npzRead(data,key){
+  const ent=data.entries[key];
+  if(!ent)throw new Error('o campo "'+key+'" não existe neste quadro');
+  const src=data.src,last=src.size-1;
+  let buf=await src.range(ent.lho,Math.min(last,ent.lho+30+ent.nl+Math.max(ent.el,64)+ent.csize+32));
+  let dv=new DataView(buf);
+  if(dv.getUint32(0,true)!==0x04034b50)throw new Error('.npz corrompido');
+  const start=30+dv.getUint16(26,true)+dv.getUint16(28,true);
+  if(start+ent.csize>buf.byteLength){buf=await src.range(ent.lho,ent.lho+start+ent.csize-1);}
+  const raw=new Uint8Array(buf,start,ent.csize);
+  let b;
+  if(ent.method===0)b=raw.slice().buffer;
+  else if(ent.method===8)b=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+  else throw new Error('compressão zip '+ent.method+' não suportada');
+  return npy(b);
+ }
+ // Abre o quadro lendo só o fim do arquivo (índice do zip). lat/lon são iguais em todos os quadros
+ // da rodada e ficam em cache; cada produto é decodificado quando escolhido.
+ let grid=null;
+ async function npzOpen(src,gkey){
+  const tl=Math.min(src.size,131072);
+  let base=src.size-tl,tail=await src.range(base,src.size-1),ents=npzEntries(tail,base);
+  if(ents.__need!==undefined){base=ents.__need;tail=await src.range(base,src.size-1);ents=npzEntries(tail,base);}
+  const data={npz:true,src,entries:ents,fields:{}};
+  if(!ents.lat||!ents.lon)throw new Error('quadro .npz sem lat/lon');
+  if(grid&&grid.key===gkey){data.lat=grid.lat;data.lon=grid.lon;data.nx=grid.nx;data.ny=grid.ny;return data;}
+  const la=await npzRead(data,'lat'),lo=await npzRead(data,'lon');
+  if(la.shape.length===1&&lo.shape.length===1){
+   const ny=la.a.length,nx=lo.a.length,lat=new Float32Array(ny*nx),lon=new Float32Array(ny*nx);
+   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){lat[j*nx+i]=la.a[j];lon[j*nx+i]=lo.a[i];}
+   data.lat=lat;data.lon=lon;data.nx=nx;data.ny=ny;
+  }else{
+   if(la.a.length!==lo.a.length)throw new Error('lat e lon com tamanhos diferentes');
+   data.lat=la.a;data.lon=lo.a;data.ny=la.shape[0];data.nx=la.shape[1];
+  }
+  grid={key:gkey,lat:data.lat,lon:data.lon,nx:data.nx,ny:data.ny};
+  return data;
+ }
+ async function npzNeed(data,key){
+  if(data.fields[key])return;
+  const r=await npzRead(data,key);
+  if(r.a.length!==data.lat.length)throw new Error('o campo "'+key+'" não tem o formato da grade');
+  if(!r.a.some(Number.isFinite))throw new Error('"'+nice(key)+'" não tem dados nesta rodada');
+  data.fields[key]=r.a;
+ }
+ function npzItems(data){
+  const keys=Object.keys(data.entries).filter(k=>k!=='lat'&&k!=='lon');
+  return Object.keys(T3).filter(k=>keys.includes(k)).concat(keys.filter(k=>!T3[k]).sort()).map(k=>({
+   key:k,label:T3[k]?T3[k][0]:k.replace(/_/g,' ').replace(/^./,x=>x.toUpperCase()),
+   group:/^severe_/.test(k)?'Diagnósticos de tempo severo':'Produtos do modelo'}));
+ }
+ function fillVars(items){
+  const groups={},nodes=[];
+  for(const o of items){
+   if(!o.group){nodes.push(new Option(o.label,o.key));continue;}
+   let g=groups[o.group];
+   if(!g){g=groups[o.group]=document.createElement('optgroup');g.label=o.group;nodes.push(g);}
+   g.appendChild(new Option(o.label,o.key));
+  }
+  $('swVar').replaceChildren(...nodes);
  }
  let geo;
  function borders(){
@@ -2352,14 +2576,21 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  }
  function render(data,key,hour,shapes,range,small){
   const {lat,lon}=data,title=nice(key);let v=data.fields[key],unit='',steps,colors;
+  const meta=T3[key];if(meta&&meta[4])v=v.map(x=>x*meta[4]);
   const peak=v.reduce((a,x)=>x>a?x:a,-Infinity);
   if(/^Refl/.test(title)){unit='dBZ';steps=[5,10,15,20,25,30,35,40,45,50,55,60,65,70];colors='#46a #17d #2be #0d5 #0b4 #082 #ee2 #fb0 #f70 #f32 #d11 #a00 #d3d #93b'.split(' ');}
   else if(/^Precip/.test(title)){unit='mm';steps=[.1,.5,1,2.5,5,10,15,20,25,30,40,50,75,100,150,200,300];colors='#ccc #999 #5cf #38f #55f #32d #0a9 #0b4 #3d0 #ff3 #fa0 #f00 #b00 #eb8 #a63 #fcf #808'.split(' ');}
   else{
-   if(/^Press/.test(title)){unit='hPa';if(peak>2000)v=v.map(x=>x/100);}
+   if(meta){
+    unit=meta[1];
+    if(unit==='hPa'&&peak>2000)v=v.map(x=>x/100);else if(unit==='°C'&&peak>150)v=v.map(x=>x-273.15);
+    if(meta[2]!==undefined&&!range.length)range.push(meta[2],meta[3]);
+   }
+   else if(/^Press/.test(title)){unit='hPa';if(peak>2000)v=v.map(x=>x/100);}
    else if(/^(Temp|Ponto)/.test(title)){unit='°C';if(peak>150)v=v.map(x=>x-273.15);}
    if(!range.length){let a=Infinity,b=-Infinity;for(const x of v)if(Number.isFinite(x)){a=Math.min(a,x);b=Math.max(b,x);}
-    if(unit==='°C'){a=-10;b=45;}if(unit==='hPa'){a=970;b=1040;}range.push(a,b);}
+    if(!meta){if(unit==='°C'){a=-10;b=45;}if(unit==='hPa'){a=970;b=1040;}}
+    if(!(b>a))b=a+1;range.push(a,b);}
    steps=Array.from({length:14},(_,i)=>range[0]+(range[1]-range[0])*i/14);
    colors=steps.map((_,i)=>'hsl('+Math.round(260-i*260/13)+',85%,52%)');
   }
@@ -2369,7 +2600,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const X=x=>L0+(x-c)/(d-c)*mw,Y=y=>T+(b-y)/(b-a)*mh;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
   g.fillStyle='#fff';g.fillRect(0,0,W,H);
-  let nx=1;while(nx<lon.length&&lon[nx]>lon[nx-1])nx++;
+  let nx=data.nx||1;if(!data.nx)while(nx<lon.length&&lon[nx]>lon[nx-1])nx++;
   if(nx<3||v.length%nx)nx=Math.round(Math.sqrt(v.length));
   const val=raster(lon.map(x=>X(x)-L0),lat.map(y=>Y(y)-T),v,nx,mw,mh);
   const rgb=colors.map(col=>{g.fillStyle=col;g.fillRect(0,0,1,1);return g.getImageData(0,0,1,1).data.slice(0,3);});
@@ -2386,13 +2617,15 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const km=($('swRun').value.match(/(\d+)km/)||[])[1];
   g.fillStyle='#111';g.textAlign='left';g.font='bold 32px Arial';
   g.fillText($('swRun').selectedOptions[0].text+' | '+title+(unit?' ['+unit+']':''),L0,42);
-  g.font='24px Arial';g.fillText('WRF '+km+' km · publicado em '+data.date+' · previsão +'+Number(hour)+' h',L0,80);
+  g.font='24px Arial';g.fillText('WRF '+km+' km · publicado em '+data.date+' · previsão +'+Number(hour)+' h'+(data.valid?' · válido '+data.valid:''),L0,80);
   g.textAlign='right';g.font='22px Arial';
-  for(let y=Math.ceil(a/5)*5;y<=b;y+=5)g.fillText(Math.abs(y)+(y<0?'S':'N'),L0-8,Y(y)+8);
+  const ts=data.npz?2:5;
+  for(let y=Math.ceil(a/ts)*ts;y<=b;y+=ts)g.fillText(Math.abs(y)+(y<0?'S':'N'),L0-8,Y(y)+8);
   g.textAlign='center';
-  for(let x=Math.ceil(c/5)*5;x<=d;x+=5)g.fillText(Math.abs(x)+(x<0?'W':'E'),X(x),T+mh+30);
-  const bw=(W-100)/colors.length;
-  colors.forEach((col,i)=>{g.fillStyle=col;g.fillRect(50+i*bw,T+mh+55,bw,26);g.fillStyle='#111';g.fillText(+steps[i].toFixed(unit==='mm'?1:0),50+i*bw,T+mh+108);});
+  for(let x=Math.ceil(c/ts)*ts;x<=d;x+=ts)g.fillText(Math.abs(x)+(x<0?'W':'E'),X(x),T+mh+30);
+  const bw=(W-100)/colors.length,sp=Math.abs(steps[steps.length-1]-steps[0])/steps.length;
+  const dp=unit==='mm'?1:(meta&&!/^Refl/.test(title))?(sp<1?2:sp<3?1:0):0;
+  colors.forEach((col,i)=>{g.fillStyle=col;g.fillRect(50+i*bw,T+mh+55,bw,26);g.fillStyle='#111';g.fillText(+steps[i].toFixed(dp),50+i*bw,T+mh+108);});
   g.fillText('Dados: Sideral Meteorologia · Fronteiras: Natural Earth',W/2,H-12);
   if(!small)return cv.toDataURL('image/png');
   const mini=document.createElement('canvas');mini.width=900;mini.height=Math.round(H*900/W);
@@ -2406,11 +2639,20 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const base='https://raw.githubusercontent.com/sideralmeteorologia/sideral-web/sideral-data-'+$('swRun').value+'-latest/';
   const get=async u=>{for(let t=1;;t++){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r;}catch(e){if(t>=3)throw e;await new Promise(ok=>setTimeout(ok,1500*t));}}};
   const m=manifest||(manifest=await (await get(base+'manifest.json')).json());
-  const f=m.files.find(x=>x.path.endsWith('/fields/f'+hour+'.json.gz'));
-  if(!f)throw new Error('essa rodada não tem o horário +'+Number(hour)+' h');
-  const blobs=[];for(const p of f.parts)blobs.push(await (await get(p.url)).blob());
-  const data=parse(await new Response(new Blob(blobs).stream().pipeThrough(new DecompressionStream('gzip'))).json());
+  const f=m.files.find(x=>x.path.endsWith('/fields/f'+hour+'.json.gz')),nl=f?[]:npzList(m);
+  const o=nl.find(x=>Math.round((x.t-nl[0].t)/36e5)===Number(hour));
+  if(!f&&!o)throw new Error('essa rodada não tem o horário +'+Number(hour)+' h');
+  const full=async()=>{const blobs=[];for(const p of (f||o.f).parts)blobs.push(await (await get(p.url)).blob());return blobs;};
+  let data=null;
+  if(f)data=parse(await new Response(new Blob(await full()).stream().pipeThrough(new DecompressionStream('gzip'))).json());
+  else{
+   const gk=$('swRun').value+'|'+m.publishedAt,ps=o.f.parts,sz=ps.length===1?Number(ps[0].size||o.f.size):0;
+   // Rápido: Range HTTP baixa só o índice do zip + o produto escolhido (centenas de KB em vez de ~20 MB)
+   if(sz>0)try{data=await npzOpen(httpSrc(ps[0].url,sz),gk);}catch(e){data=null;}
+   if(!data)data=await npzOpen(bufSrc(await new Blob(await full()).arrayBuffer()),gk);
+  }
   data.date=new Date(m.publishedAt).toLocaleDateString('pt-BR');
+  if(o)data.valid=new Date(o.t).toLocaleString('pt-BR',{timeZone:'UTC',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' UTC';
   const keys=Object.keys(cache);if(keys.length>=3)delete cache[keys[0]];
   return cache[hour]=data;
  }
@@ -2427,6 +2669,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
     const r=await fetch(base+'manifest.json',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
     manifest=await r.json();if(mine!==token)return;
     for(const f of manifest.files){const x=f.path.match(/\/fields\/f(\d{3})\.json\.gz$/);if(x)hours.push(x[1]);}
+    if(!hours.length){const nl=npzList(manifest);nl.forEach(o=>hours.push(String(Math.round((o.t-nl[0].t)/36e5)).padStart(3,'0')));}
     hours.sort();if(!hours.length)throw new Error('a rodada não tem campos horários');
    }
    const failed=[];let streak=0;$('swPlay').disabled=all;
@@ -2435,11 +2678,12 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
     try{
      const data=await frame(hour);if(mine!==token)return;
      if(!list.length){
-      const old=$('swVar').value,items=unique(data),keys=items.map(o=>o.key);
-      $('swVar').replaceChildren(...items.map(o=>new Option(o.label,o.key)));
+      const old=$('swVar').value,items=data.npz?npzItems(data):unique(data),keys=items.map(o=>o.key);
+      fillVars(items);
       $('swVar').value=keys.includes(old)?old:keys.find(k=>/refl|dbz/i.test(k))||keys[0];$('swVar').disabled=false;
      }
      const key=$('swVar').value;
+     if(data.npz)await npzNeed(data,key);
      list.push({url:render(data,key,hour,shapes,range,all),label:nice(key)+' · +'+h+' h'+(shapes.length?'':' · sem fronteiras')});
      frames=list;if(list.length===1)show(0);streak=0;
     }catch(e){
