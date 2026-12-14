@@ -8,6 +8,267 @@ const dns = require('node:dns');
 const https = require('node:https');
 const httpPpivr = require('node:http');
 
+
+// ---------- DECODIFICADOR JPEG EMBUTIDO (antigo jpeg.js) ----------
+const cgJpeg = (() => {
+const ZZ = [0,1,8,16,9,2,3,10,17,24,32,25,18,11,4,5,12,19,26,33,40,48,41,34,27,20,13,6,7,14,21,28,
+  35,42,49,56,57,50,43,36,29,22,15,23,30,37,44,51,58,59,52,45,38,31,39,46,53,60,61,54,47,55,62,63];
+const AAN = [1,1.387039845,1.306562965,1.175875602,1,0.785694958,0.541196100,0.275899379];
+
+function huffTable(counts, symbols) {
+  const lut = new Int32Array(65536);          // (tamanho << 8) | símbolo
+  let code = 0, k = 0;
+  for (let len = 1; len <= 16; len++) {
+    for (let i = 0; i < counts[len - 1]; i++) {
+      const from = code << (16 - len);
+      lut.fill((len << 8) | symbols[k++], from, from + (1 << (16 - len)));
+      code++;
+    }
+    code <<= 1;
+  }
+  return lut;
+}
+
+function idct(coef, off, q, out, outPos, stride, ws) {
+  for (let i = 0; i < 64; i++) ws[i] = coef[off + i] * q[i];
+  for (let pass = 0; pass < 2; pass++) {
+    const step = pass ? 1 : 8, next = pass ? 8 : 1;
+    for (let n = 0, p = 0; n < 8; n++, p += next) {
+      const v0 = ws[p], v1 = ws[p + step], v2 = ws[p + 2 * step], v3 = ws[p + 3 * step];
+      const v4 = ws[p + 4 * step], v5 = ws[p + 5 * step], v6 = ws[p + 6 * step], v7 = ws[p + 7 * step];
+      let t10 = v0 + v4, t11 = v0 - v4;
+      const t13 = v2 + v6, t12 = (v2 - v6) * 1.414213562 - t13;
+      const e0 = t10 + t13, e3 = t10 - t13, e1 = t11 + t12, e2 = t11 - t12;
+      const z13 = v5 + v3, z10 = v5 - v3, z11 = v1 + v7, z12 = v1 - v7;
+      const o7 = z11 + z13;
+      t11 = (z11 - z13) * 1.414213562;
+      const z5 = (z10 + z12) * 1.847759065;
+      t10 = z5 - z12 * 1.082392200;
+      const t14 = z5 - z10 * 2.613125930;
+      const o6 = t14 - o7, o5 = t11 - o6, o4 = t10 - o5;
+      ws[p] = e0 + o7; ws[p + 7 * step] = e0 - o7;
+      ws[p + step] = e1 + o6; ws[p + 6 * step] = e1 - o6;
+      ws[p + 2 * step] = e2 + o5; ws[p + 5 * step] = e2 - o5;
+      ws[p + 3 * step] = e3 + o4; ws[p + 4 * step] = e3 - o4;
+    }
+  }
+  for (let y = 0; y < 8; y++) {
+    for (let x = 0; x < 8; x++) out[outPos + y * stride + x] = ws[y * 8 + x] / 8 + 128.5;   // Uint8ClampedArray limita 0..255
+  }
+}
+
+function decode(buf, options = {}) {
+  if (!buf || buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error('Não é um JPEG.');
+  const maxPixels = (options.maxResolutionInMP || 40) * 1e6;
+  const quant = [], dc = [], ac = [];
+  let frame = null, restart = 0, pos = 2, bits = 0, count = 0;
+  const u16 = (p) => (buf[p] << 8) | buf[p + 1];
+
+  const fill = () => {
+    while (count <= 16) {
+      let b = 0;
+      if (pos < buf.length) {
+        b = buf[pos];
+        if (b !== 0xff) pos++;
+        else if (buf[pos + 1] === 0) pos += 2;
+        else b = 0;                                   // chegou num marcador: completa com zeros
+      }
+      bits = ((bits << 8) | b) & 0xffffff;
+      count += 8;
+    }
+  };
+  const receive = (n) => {
+    if (!n) return 0;
+    if (count < n) fill();
+    count -= n;
+    return (bits >>> count) & ((1 << n) - 1);
+  };
+  const huff = (lut) => {
+    if (count < 16) fill();
+    const e = lut[(bits >>> (count - 16)) & 0xffff];
+    if (!e) throw new Error('JPEG corrompido (Huffman).');
+    count -= e >> 8;
+    return e & 255;
+  };
+  const extend = (v, n) => (n && v < (1 << (n - 1)) ? v - (1 << n) + 1 : v);
+
+  function scan(comps, ss, se, ah, al) {
+    bits = 0; count = 0;
+    let eob = 0, todo = restart;
+    const p1 = 1 << al;
+    const refine = (d, i) => {
+      if (receive(1) && !(d[i] & p1)) d[i] += d[i] > 0 ? p1 : -p1;
+    };
+    const block = (c, off) => {
+      const d = c.coef;
+      if (!frame.progressive) {
+        const s = huff(c.dc);
+        c.pred += extend(receive(s), s);
+        d[off] = c.pred;
+        for (let k = 1; k < 64; k++) {
+          const rs = huff(c.ac), n = rs & 15, r = rs >> 4;
+          if (!n) { if (r < 15) break; k += 15; continue; }
+          k += r;
+          d[off + ZZ[k]] = extend(receive(n), n);
+        }
+      } else if (ss === 0) {
+        if (ah) { if (receive(1)) d[off] |= p1; }
+        else {
+          const s = huff(c.dc);
+          c.pred += extend(receive(s), s);
+          d[off] = c.pred * p1;
+        }
+      } else if (!ah) {
+        if (eob > 0) { eob--; return; }
+        for (let k = ss; k <= se; k++) {
+          const rs = huff(c.ac), n = rs & 15, r = rs >> 4;
+          if (!n) {
+            if (r < 15) { eob = (1 << r) + receive(r) - 1; break; }
+            k += 15; continue;
+          }
+          k += r;
+          d[off + ZZ[k]] = extend(receive(n), n) * p1;
+        }
+      } else {
+        let k = ss;
+        if (!eob) {
+          for (; k <= se; k++) {
+            const rs = huff(c.ac), n = rs & 15;
+            let r = rs >> 4, value = 0;
+            if (n) value = receive(1) ? p1 : -p1;
+            else if (r < 15) { eob = (1 << r) + receive(r); break; }
+            for (; k <= se; k++) {
+              const i = off + ZZ[k];
+              if (d[i]) refine(d, i);
+              else if (r-- === 0) break;
+            }
+            if (value && k <= se) d[off + ZZ[k]] = value;
+          }
+        }
+        if (eob > 0) {
+          for (; k <= se; k++) { const i = off + ZZ[k]; if (d[i]) refine(d, i); }
+          eob--;
+        }
+      }
+    };
+    const single = comps.length === 1;
+    const cols = single ? comps[0].cols : frame.mcuX, rows = single ? comps[0].rows : frame.mcuY;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        if (restart && todo === 0) {
+          while (pos < buf.length && !(buf[pos] === 0xff && buf[pos + 1] >= 0xd0 && buf[pos + 1] <= 0xd7)) pos++;
+          pos += 2; bits = 0; count = 0; eob = 0; todo = restart;
+          comps.forEach((c) => { c.pred = 0; });
+        }
+        for (const c of comps) {
+          if (single) block(c, (y * c.stride + x) * 64);
+          else for (let v = 0; v < c.v; v++) for (let h = 0; h < c.h; h++) block(c, ((y * c.v + v) * c.stride + x * c.h + h) * 64);
+        }
+        todo--;
+      }
+    }
+  }
+
+  while (pos < buf.length) {
+    if (buf[pos] !== 0xff) { pos++; continue; }
+    const marker = buf[pos + 1];
+    if (marker === 0xff) { pos++; continue; }
+    pos += 2;
+    if (marker === 0xd9) break;
+    if (marker === 0 || marker === 1 || (marker >= 0xd0 && marker <= 0xd8)) continue;
+    const end = pos + u16(pos);
+    let p = pos + 2;
+    if (marker === 0xdb) {
+      while (p < end) {
+        const info = buf[p++], q = new Float32Array(64);
+        for (let i = 0; i < 64; i++) {
+          let v = buf[p++];
+          if (info >> 4) v = (v << 8) | buf[p++];
+          q[ZZ[i]] = v * AAN[ZZ[i] >> 3] * AAN[ZZ[i] & 7];
+        }
+        quant[info & 15] = q;
+      }
+    } else if (marker === 0xc4) {
+      while (p < end) {
+        const info = buf[p++], counts = buf.subarray(p, p + 16);
+        p += 16;
+        const total = counts.reduce((a, b) => a + b, 0);
+        (info >> 4 ? ac : dc)[info & 15] = huffTable(counts, buf.subarray(p, p + total));
+        p += total;
+      }
+    } else if (marker >= 0xc0 && marker <= 0xc2) {
+      const height = u16(p + 1), width = u16(p + 3), n = buf[p + 5];
+      if (!width || !height || width * height > maxPixels) throw new Error('JPEG grande demais ou inválido.');
+      if (n !== 1 && n !== 3) throw new Error('JPEG com ' + n + ' componentes não suportado.');
+      const comps = [];
+      for (let i = 0; i < n; i++) {
+        const o = p + 6 + i * 3;
+        comps.push({ id: buf[o], h: buf[o + 1] >> 4, v: buf[o + 1] & 15, q: buf[o + 2], pred: 0 });
+      }
+      const maxH = Math.max(...comps.map((c) => c.h)), maxV = Math.max(...comps.map((c) => c.v));
+      const mcuX = Math.ceil(width / (8 * maxH)), mcuY = Math.ceil(height / (8 * maxV));
+      for (const c of comps) {
+        c.cols = Math.ceil(Math.ceil(width * c.h / maxH) / 8);
+        c.rows = Math.ceil(Math.ceil(height * c.v / maxV) / 8);
+        c.stride = mcuX * c.h;
+        c.total = c.stride * mcuY * c.v;
+        c.coef = new Int16Array(c.total * 64);
+      }
+      frame = { width, height, comps, maxH, maxV, mcuX, mcuY, progressive: marker === 0xc2 };
+    } else if (marker >= 0xc3 && marker <= 0xcf && marker !== 0xc8 && marker !== 0xcc) {
+      throw new Error('Tipo de JPEG não suportado.');
+    } else if (marker === 0xdd) {
+      restart = u16(p);
+    } else if (marker === 0xda) {
+      if (!frame) throw new Error('JPEG sem cabeçalho de quadro.');
+      const n = buf[p++], comps = [];
+      for (let i = 0; i < n; i++) {
+        const c = frame.comps.find((k) => k.id === buf[p]);
+        c.dc = dc[buf[p + 1] >> 4]; c.ac = ac[buf[p + 1] & 15]; c.pred = 0;
+        comps.push(c); p += 2;
+      }
+      pos = end;
+      scan(comps, buf[p], buf[p + 1], buf[p + 2] >> 4, buf[p + 2] & 15);
+      continue;
+    }
+    pos = end;
+  }
+  if (!frame) throw new Error('JPEG sem imagem.');
+
+  const { width, height, maxH, maxV } = frame;
+  const ws = new Float32Array(64);
+  const planes = frame.comps.map((c) => {
+    const stride = c.stride * 8, data = new Uint8ClampedArray(c.total * 64);
+    for (let b = 0; b < c.total; b++) {
+      idct(c.coef, b * 64, quant[c.q], data, Math.floor(b / c.stride) * 8 * stride + (b % c.stride) * 8, stride, ws);
+    }
+    c.coef = null;
+    const xs = new Int32Array(width);
+    for (let x = 0; x < width; x++) xs[x] = Math.floor(x * c.h / maxH);
+    return { data, stride, xs, v: c.v };
+  });
+  const out = new Uint8ClampedArray(width * height * 4);
+  const [Y, Cb, Cr] = planes;
+  for (let y = 0, o = 0; y < height; y++) {
+    const rows = planes.map((c) => Math.floor(y * c.v / maxV) * c.stride);
+    for (let x = 0; x < width; x++, o += 4) {
+      const l = Y.data[rows[0] + Y.xs[x]];
+      if (planes.length === 1) { out[o] = out[o + 1] = out[o + 2] = l; }
+      else {
+        const b = Cb.data[rows[1] + Cb.xs[x]] - 128, r = Cr.data[rows[2] + Cr.xs[x]] - 128;
+        out[o] = l + 1.402 * r;
+        out[o + 1] = l - 0.344136 * b - 0.714136 * r;
+        out[o + 2] = l + 1.772 * b;
+      }
+      out[o + 3] = 255;
+    }
+  }
+  return { width, height, data: new Uint8Array(out.buffer) };
+}
+  return { decode };
+})();
+// -----------------------------------------------------------------
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 const CPTEC_BASE = 'https://nowcasting.cptec.inpe.br/api/v1';
@@ -2558,7 +2819,7 @@ function cgSrWithTimeout(promise, ms, what) {
 }
 
 // ---------- PARANÁ: mosaico do SIMEPAR (imagem JPEG pública, posição aproximada) ----------
-// Usa o jpeg.js que fica ao lado do server.js (não precisa instalar nada).
+// Usa o decodificador JPEG embutido neste próprio server.js.
 const CG_SR_PR = {
   pr_teixeira: { source: 'simepar', label: 'SIMEPAR · Teixeira Soares (PR)', center: [-25.5058, -50.3617], rangeKm: 240, widthKm: 480, heightKm: 480 },
   pr_cascavel: { source: 'simepar', label: 'SIMEPAR · Cascavel (PR)', center: [-24.88, -53.53], rangeKm: 240, widthKm: 480, heightKm: 480 }
@@ -2600,8 +2861,6 @@ function cgSimeparFrames() {
   const ready = () => cgSimeparHist.size >= 2 ? Promise.resolve(cgSimeparSorted()) : cgSimeparList.promise;
   if (cgSimeparList.promise && Date.now() - cgSimeparList.at < 2 * 60000) return ready();
   const promise = (async () => {
-    let jpeg;
-    try { jpeg = require('./jpeg.js'); } catch (_e) { throw new Error('Falta o arquivo jpeg.js ao lado do server.js.'); }
     const got = await mapWithConcurrency([8, 7, 6, 5, 4, 3, 2, 1], 3, async (n) => {
       try {
         const r = await fetchWithTimeout(SIMEPAR_RADAR_BASE + n + '.jpeg?t=' + Math.floor(Date.now() / 120000), { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; CLOUDGOD/1.0)' } }, 15000);
@@ -2632,7 +2891,7 @@ async function cgSimeparEcho(station, time) {
   const decode = (f) => {
     let img = cgSimeparImgs.get(f.time);
     if (!img) {
-      img = require('./jpeg.js').decode(f.body, { useTArray: true, maxResolutionInMP: 16 });
+      img = cgJpeg.decode(f.body, { useTArray: true, maxResolutionInMP: 16 });
       cgSimeparImgs.set(f.time, img);
       if (cgSimeparImgs.size > 4) cgSimeparImgs.delete(cgSimeparImgs.keys().next().value);
     }
