@@ -15243,7 +15243,7 @@ const loopSize=()=>{const n=visible().length;return n>14?256:(n>5?384:512);}; /*
  }
 const kid=(r,f)=>r.key+"|"+f.time;
 const tries=new Map(),retryAt=new Map(),inflight=new Set();let running=-1;
-const MAX_TRIES=3,WORKERS=6,LOAD_TIMEOUT=45000;
+const MAX_TRIES=10,WORKERS=4,LOAD_TIMEOUT=120000;
 function frameLayer(r,f){
 const k=kid(r,f);let c=cache.get(k);
 if(c)return c;
@@ -15338,7 +15338,7 @@ const k=e[0];inflight.add(k);
 const c=frameLayer(e[1][0],e[1][1]);
 const limit=setTimeout(()=>{if(!c.ok&&!c.failed)c.end();},LOAD_TIMEOUT);
 await c.done;clearTimeout(limit);inflight.delete(k);
-if(c.failed){const n=(tries.get(k)||0)+1;tries.set(k,n);retryAt.set(k,Date.now()+1500*n);}
+if(c.failed){const n=(tries.get(k)||0)+1;tries.set(k,n);retryAt.set(k,Date.now()+Math.min(8000,2000*n));}
 if(alive())report("Carregando");
 }
 };
