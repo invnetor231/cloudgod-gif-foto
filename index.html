@@ -2256,7 +2256,220 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <span><i style="background:#e33434"></i>Recente</span>
 </div>
 <div class="stsc-status" id="stscStatus">Camada desligada. Fonte: REDEMET/DECEA.</div>
-</section></div><div class="cg-tab-content" data-tab-content="modelos"><section class="mn-panel cg-search-item" data-search-item="1" id="modelosNumericos">
+</section></div><div class="cg-tab-content" data-tab-content="modelos"><section class="mn-panel cg-search-item" data-search-item="1" id="sideralWrf">
+<div class="mn-head"><div><h2>WRF · SIDERAL METEOROLOGIA</h2><small id="swStatus">Escolha a rodada e a hora.</small></div></div>
+<div class="mn-controls">
+<div><label for="swRun">RODADA</label><select id="swRun">
+<option value="brasil-wrf-21km-wrf-icon">Brasil 21 km · ICON</option>
+<option value="brasil-wrf-21km-wrf-ecmwf">Brasil 21 km · ECMWF</option>
+<option value="cim-wrf-8km-wrf-gfs">CIM 8 km · GFS</option>
+<option value="cim-wrf-8km-wrf-ecmwf">CIM 8 km · ECMWF</option>
+</select></div>
+<div><label for="swHour">HORA DA PREVISÃO</label><select id="swHour"></select></div>
+<div><label for="swVar">PRODUTO</label><select id="swVar" disabled></select></div>
+<div><label for="swSpeed">VELOCIDADE</label><select id="swSpeed"><option value="1200">Lento</option><option value="600" selected>Normal</option><option value="300">Rápido</option><option value="120">Muito rápido</option></select></div>
+<div><label>&nbsp;</label><button type="button" class="primary" id="swPlay">▶ LOOP</button> <button type="button" class="primary" id="swLoad">GERAR MAPA</button> <button type="button" class="secondary" id="swOff">REMOVER</button></div>
+</div>
+<img id="swMap" hidden alt="Mapa do modelo WRF" style="width:100%;height:auto;background:#fff">
+</section>
+<script>
+(function(){
+ const $=id=>document.getElementById(id),say=t=>$('swStatus').textContent=t;
+ for(let h=0;h<=48;h++)$('swHour').add(new Option('+'+h+' h',String(h).padStart(3,'0')));
+ $('swHour').value='006';
+ let token=0;
+ 
+ function parse(j){
+  let lat,lon;const fields={},seen=[];
+  (function walk(o,path,d){
+   for(const [k,v] of Object.entries(o)){
+    const name=path?path+'.'+k:k;
+    if(Array.isArray(v)){
+     const a=v.flat();seen.push(name+'['+a.length+']');
+     if(/^(x?lat|lats|latitudes?)$/i.test(k))lat=a;
+     else if(/^(x?lon|x?long|lons|lngs?|longitudes?)$/i.test(k))lon=a;
+     else fields[name]=a;
+    }else if(v&&typeof v==='object'&&d<4)walk(v,name,d+1);
+    else seen.push(name);
+   }
+  })(j,'',0);
+  if(lat&&lon){
+   const first=Object.values(fields)[0];
+   if(first&&lat.length*lon.length===first.length){
+    const la=lat,lo=lon;lat=la.flatMap(y=>lo.map(()=>y));lon=la.flatMap(()=>lo);
+   }
+   for(const k in fields)if(fields[k].length!==lat.length||!fields[k].some(Number.isFinite))delete fields[k];
+  }
+  if(!lat||!lon||!Object.keys(fields).length)throw new Error('formato não reconhecido. Estrutura: '+seen.slice(0,30).join(', '));
+  return {lat,lon,fields};
+ }
+ function nice(key){
+  const k=key.replace(/\.(values?|data)$/i,'').split('.').pop(),n=k.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const map=[[/refl|dbz/,'Refletividade'],[/rain|prec|apcp|qpf/,'Precipitação'],[/gust|rajada/,'Rajadas de vento'],[/dew|^td/,'Ponto de orvalho'],[/^t2|temp|^tmp|^tk|^tc/,'Temperatura'],[/^rh|humid/,'Umidade relativa'],[/slp|mslp|pres|psfc/,'Pressão'],[/^u(10|\d{3})?(ms)?$/,'Vento leste–oeste'],[/^v(10|\d{3})?(ms)?$/,'Vento norte–sul'],[/wind|wspd|vento/,'Velocidade do vento'],[/cape/,'CAPE'],[/cin/,'CIN'],[/srh|helic/,'Helicidade'],[/shear/,'Cisalhamento do vento'],[/pwat|^pw/,'Água precipitável'],[/cloud|cld/,'Nuvens'],[/snow/,'Neve'],[/hgt|terrain|height/,'Altura']];
+  const hit=map.find(m=>m[0].test(n));
+  if(!hit)return k.replace(/_/g,' ').replace(/^./,x=>x.toUpperCase());
+  const lv=n.match(/1000|925|850|700|500|300|250|200/),m=n.match(/(10|2)m/)||n.match(/^[tuv](10|2)/);
+  return hit[1]+(lv?' em '+lv[0]+' hPa':m?' a '+m[1]+' m':'');
+ }
+ let geo;
+ function borders(){
+  const u='https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_';
+  return geo||(geo=Promise.all(['admin_0_countries','admin_1_states_provinces_lines'].map(f=>fetch(u+f+'.geojson').then(r=>{if(!r.ok)throw 0;return r.json();}))).catch(()=>{geo=null;return [];}));
+ }
+ // Interpola a grade nativa em triângulos, pixel a pixel
+ function raster(px,py,v,nx,W,H){
+  const out=new Float32Array(W*H).fill(NaN);
+  function tri(i,j,k){
+   const x1=px[i],y1=py[i],x2=px[j],y2=py[j],x3=px[k],y3=py[k];
+   const den=(y2-y3)*(x1-x3)+(x3-x2)*(y1-y3);if(!den)return;
+   const X1=Math.min(W-1,Math.ceil(Math.max(x1,x2,x3))),Y1=Math.min(H-1,Math.ceil(Math.max(y1,y2,y3)));
+   for(let y=Math.max(0,Math.floor(Math.min(y1,y2,y3)));y<=Y1;y++)for(let x=Math.max(0,Math.floor(Math.min(x1,x2,x3)));x<=X1;x++){
+    const a=((y2-y3)*(x-x3)+(x3-x2)*(y-y3))/den,b=((y3-y1)*(x-x3)+(x1-x3)*(y-y3))/den,c=1-a-b;
+    if(a>=-.001&&b>=-.001&&c>=-.001)out[y*W+x]=a*v[i]+b*v[j]+c*v[k];
+   }
+  }
+  for(let i=0;i+nx+1<v.length;i++)if((i+1)%nx){tri(i,i+1,i+nx);tri(i+1,i+nx+1,i+nx);}
+  return out;
+ }
+ // Um item por produto: descarta cópias do mesmo campo (inclusive em K ou Pa)
+ function unique(data){
+  const list=[];
+  for(const key of Object.keys(data.fields)){
+   const name=nice(key),v=data.fields[key];
+   const norm=x=>/^(Temp|Ponto)/.test(name)&&x>150?x-273.15:/^Press/.test(name)&&x>2000?x/100:x;
+   const same=o=>o.name===name&&v.every((x,i)=>{const y=data.fields[o.key][i];return Object.is(x,y)||Math.abs(norm(x)-norm(y))<.05;});
+   if(!list.some(same))list.push({key,name});
+  }
+  return list.map(o=>{
+   const twin=list.filter(x=>x.name===o.name);
+   return {key:o.key,label:twin.length>1?o.name+' ('+(twin.indexOf(o)+1)+')':o.name};
+  });
+ }
+ function play(){
+  clearInterval(timer);
+  timer=setInterval(()=>show((at+1)%frames.length),Number($('swSpeed').value));
+  $('swPlay').textContent='⏸ PAUSAR';
+ }
+ function render(data,key,hour,shapes,range,small){
+  const {lat,lon}=data,title=nice(key);let v=data.fields[key],unit='',steps,colors;
+  const peak=v.reduce((a,x)=>x>a?x:a,-Infinity);
+  if(/^Refl/.test(title)){unit='dBZ';steps=[5,10,15,20,25,30,35,40,45,50,55,60,65,70];colors='#46a #17d #2be #0d5 #0b4 #082 #ee2 #fb0 #f70 #f32 #d11 #a00 #d3d #93b'.split(' ');}
+  else if(/^Precip/.test(title)){unit='mm';steps=[.1,.5,1,2.5,5,10,15,20,25,30,40,50,75,100,150,200,300];colors='#ccc #999 #5cf #38f #55f #32d #0a9 #0b4 #3d0 #ff3 #fa0 #f00 #b00 #eb8 #a63 #fcf #808'.split(' ');}
+  else{
+   if(/^Press/.test(title)){unit='hPa';if(peak>2000)v=v.map(x=>x/100);}
+   else if(/^(Temp|Ponto)/.test(title)){unit='°C';if(peak>150)v=v.map(x=>x-273.15);}
+   if(!range.length){let a=Infinity,b=-Infinity;for(const x of v)if(Number.isFinite(x)){a=Math.min(a,x);b=Math.max(b,x);}
+    if(unit==='°C'){a=-10;b=45;}if(unit==='hPa'){a=970;b=1040;}range.push(a,b);}
+   steps=Array.from({length:14},(_,i)=>range[0]+(range[1]-range[0])*i/14);
+   colors=steps.map((_,i)=>'hsl('+Math.round(260-i*260/13)+',85%,52%)');
+  }
+  let a=90,b=-90,c=180,d=-180;
+  for(let i=0;i<v.length;i++){a=Math.min(a,lat[i]);b=Math.max(b,lat[i]);c=Math.min(c,lon[i]);d=Math.max(d,lon[i]);}
+  const W=1600,L0=80,T=100,mw=W-L0-30,mh=Math.round(mw*(b-a)/((d-c)*Math.cos((a+b)*Math.PI/360))),H=T+mh+150;
+  const X=x=>L0+(x-c)/(d-c)*mw,Y=y=>T+(b-y)/(b-a)*mh;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  let nx=1;while(nx<lon.length&&lon[nx]>lon[nx-1])nx++;
+  if(nx<3||v.length%nx)nx=Math.round(Math.sqrt(v.length));
+  const val=raster(lon.map(x=>X(x)-L0),lat.map(y=>Y(y)-T),v,nx,mw,mh);
+  const rgb=colors.map(col=>{g.fillStyle=col;g.fillRect(0,0,1,1);return g.getImageData(0,0,1,1).data.slice(0,3);});
+  const img=g.createImageData(mw,mh);
+  for(let i=0;i<val.length;i++){
+   let j=steps.length-1;while(j>=0&&!(val[i]>=steps[j]))j--;
+   const p=j<0?[255,255,255]:rgb[j];img.data.set([p[0],p[1],p[2],255],i*4);
+  }
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.putImageData(img,L0,T);
+  g.save();g.beginPath();g.rect(L0,T,mw,mh);g.clip();g.strokeStyle='#111';g.lineWidth=1.6;
+  const walk=co=>{if(typeof co[0][0]!=='number')return co.forEach(walk);g.beginPath();co.forEach((p,i)=>g[i?'lineTo':'moveTo'](X(p[0]),Y(p[1])));g.stroke();};
+  shapes.forEach(s=>s.features.forEach(f=>f.geometry&&walk(f.geometry.coordinates)));
+  g.restore();g.strokeRect(L0,T,mw,mh);
+  const km=($('swRun').value.match(/(\d+)km/)||[])[1];
+  g.fillStyle='#111';g.textAlign='left';g.font='bold 32px Arial';
+  g.fillText($('swRun').selectedOptions[0].text+' | '+title+(unit?' ['+unit+']':''),L0,42);
+  g.font='24px Arial';g.fillText('WRF '+km+' km · publicado em '+data.date+' · previsão +'+Number(hour)+' h',L0,80);
+  g.textAlign='right';g.font='22px Arial';
+  for(let y=Math.ceil(a/5)*5;y<=b;y+=5)g.fillText(Math.abs(y)+(y<0?'S':'N'),L0-8,Y(y)+8);
+  g.textAlign='center';
+  for(let x=Math.ceil(c/5)*5;x<=d;x+=5)g.fillText(Math.abs(x)+(x<0?'W':'E'),X(x),T+mh+30);
+  const bw=(W-100)/colors.length;
+  colors.forEach((col,i)=>{g.fillStyle=col;g.fillRect(50+i*bw,T+mh+55,bw,26);g.fillStyle='#111';g.fillText(+steps[i].toFixed(unit==='mm'?1:0),50+i*bw,T+mh+108);});
+  g.fillText('Dados: Sideral Meteorologia · Fronteiras: Natural Earth',W/2,H-12);
+  if(!small)return cv.toDataURL('image/png');
+  const mini=document.createElement('canvas');mini.width=900;mini.height=Math.round(H*900/W);
+  mini.getContext('2d').drawImage(cv,0,0,mini.width,mini.height);return mini.toDataURL('image/jpeg',.88);
+ }
+ let cache={},manifest=null,frames=[],timer=null,at=0;
+ function stop(){clearInterval(timer);timer=null;$('swPlay').textContent='▶ LOOP';}
+ function reset(){token++;stop();$('swPlay').disabled=false;frames=[];$('swMap').hidden=true;}
+ async function frame(hour){
+  if(cache[hour])return cache[hour];
+  const base='https://raw.githubusercontent.com/sideralmeteorologia/sideral-web/sideral-data-'+$('swRun').value+'-latest/';
+  const get=async u=>{for(let t=1;;t++){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r;}catch(e){if(t>=3)throw e;await new Promise(ok=>setTimeout(ok,1500*t));}}};
+  const m=manifest||(manifest=await (await get(base+'manifest.json')).json());
+  const f=m.files.find(x=>x.path.endsWith('/fields/f'+hour+'.json.gz'));
+  if(!f)throw new Error('essa rodada não tem o horário +'+Number(hour)+' h');
+  const blobs=[];for(const p of f.parts)blobs.push(await (await get(p.url)).blob());
+  const data=parse(await new Response(new Blob(blobs).stream().pipeThrough(new DecompressionStream('gzip'))).json());
+  data.date=new Date(m.publishedAt).toLocaleDateString('pt-BR');
+  const keys=Object.keys(cache);if(keys.length>=3)delete cache[keys[0]];
+  return cache[hour]=data;
+ }
+ function show(i){at=i;$('swMap').src=frames[i].url;$('swMap').hidden=false;say(frames[i].label);}
+ async function run(all){
+  reset();const mine=token,range=[];
+  if(all){cache={};manifest=null;}
+  try{
+   say('Carregando contornos…');const shapes=await borders(),list=[];
+   let hours=[$('swHour').value];
+   if(all){
+    hours.length=0;
+    const base='https://raw.githubusercontent.com/sideralmeteorologia/sideral-web/sideral-data-'+$('swRun').value+'-latest/';
+    const r=await fetch(base+'manifest.json',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+    manifest=await r.json();if(mine!==token)return;
+    for(const f of manifest.files){const x=f.path.match(/\/fields\/f(\d{3})\.json\.gz$/);if(x)hours.push(x[1]);}
+    hours.sort();if(!hours.length)throw new Error('a rodada não tem campos horários');
+   }
+   const failed=[];let streak=0;$('swPlay').disabled=all;
+   for(let n=0;n<hours.length;n++){
+    const hour=hours[n],h=Number(hour);say('Gerando quadro '+(n+1)+' de '+hours.length+' (+'+h+' h)…');
+    try{
+     const data=await frame(hour);if(mine!==token)return;
+     if(!list.length){
+      const old=$('swVar').value,items=unique(data),keys=items.map(o=>o.key);
+      $('swVar').replaceChildren(...items.map(o=>new Option(o.label,o.key)));
+      $('swVar').value=keys.includes(old)?old:keys.find(k=>/refl|dbz/i.test(k))||keys[0];$('swVar').disabled=false;
+     }
+     const key=$('swVar').value;
+     list.push({url:render(data,key,hour,shapes,range,all),label:nice(key)+' · +'+h+' h'+(shapes.length?'':' · sem fronteiras')});
+     frames=list;if(list.length===1)show(0);streak=0;
+    }catch(e){
+     if(mine!==token)return;
+     failed.push('+'+h);if(!list.length||++streak>=3)throw e;
+    }
+    await new Promise(r=>setTimeout(r));
+    if(mine!==token)return;
+   }
+   if(all){
+    const note=' · loop até +'+Number(hours[hours.length-1])+' h'+(failed.length?' · falharam: '+failed.join(', ')+' h':'');
+    list.forEach(f=>f.label+=note);show(0);if(list.length>1)play();
+   }
+  }catch(e){if(mine===token)say('Parou após '+frames.length+' quadros: '+e.message);}
+  finally{if(mine===token)$('swPlay').disabled=false;}
+ }
+ $('swSpeed').onchange=()=>{if(timer)play();};
+ $('swLoad').onclick=()=>{manifest=null;cache={};run(false);};
+ $('swVar').onchange=()=>run(false);
+ $('swPlay').onclick=()=>{
+  if(timer)return stop();
+  if(frames.length>1)play();
+  else run(true);
+ };
+ $('swRun').onchange=()=>{reset();cache={};manifest=null;$('swVar').replaceChildren();$('swVar').disabled=true;say('Toque em Gerar mapa.');};
+ $('swHour').onchange=()=>{reset();say('Toque em Gerar mapa ou Loop.');};
+ $('swOff').onclick=()=>{reset();say('Mapa removido.');};
+})();
+</script>
+<section class="mn-panel cg-search-item" data-search-item="1" id="modelosNumericos">
 <div class="mn-head">
 <div>
 <h2>MODELOS NUMÉRICOS · AMÉRICA DO SUL</h2>
