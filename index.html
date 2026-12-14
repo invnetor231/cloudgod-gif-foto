@@ -15190,14 +15190,15 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
 (function(){
  "use strict";
  const KEY="cg_superres_vel",SAT="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}";
- const MAX_STEPS=42,MAX_IMAGES=504,STEP_MS=600000;
+ const MAX_STEPS=42,STEP_MS=600000;
+ const MAX_IMAGES=()=>small()?504:1600; /* teto de imagens na memória: celular 504, PC 1600 (antes 504 fixo = só 16 quadros com ~31 radares) */
  const $=id=>document.getElementById(id);
  const layers=new Map(); /* ao vivo: radar -> {layer,url,ok,failed,old} */
  const cache=new Map();  /* loop: url -> {layer,done,ok,failed} */
  let open=false,token=0,timer=null,sat=null,control=null,box=null,total=0,offline=0,offlineList=[],fitted=false,retry=null,barTimer=null,moveTimer=null;
  let loading=false,loopId=0,radars=[],steps=[],step=0,looping=false,playing=false,anim=null,cur=new Set(),limited=false;
  const small=()=>window.innerWidth<900;
-const loopSize=()=>visible().length>5?384:512; /* muitos radares: imagem menor para caber 42 quadros */
+const loopSize=()=>{const n=visible().length;return n>14?256:(n>5?384:512);}; /* muitos radares: imagem menor para caber 42 quadros */
  /* com muitos radares, carrega só os que estão na tela (afaste o mapa para ver todos) */
  const visible=()=>radars.filter(r=>map.getBounds().intersects(r.bounds));
  const liveSize=()=>map.getZoom()<6?768:(small()?1024:1600);
@@ -15228,7 +15229,7 @@ const loopSize=()=>visible().length>5?384:512; /* muitos radares: imagem menor p
   const vs=visible(),src=vs.length?vs:radars,set=new Set();
   src.forEach(r=>r.frames.forEach(f=>set.add(Math.ceil(ms(f.time)/STEP_MS)*STEP_MS)));
   /* limite de imagens na memória (celular): muitos radares na tela = menos quadros */
-  const R=Math.max(1,vs.length),cap=Math.max(10,Math.floor(MAX_IMAGES/R)),n=Math.min(want(),cap);
+  const R=Math.max(1,vs.length),cap=Math.max(10,Math.floor(MAX_IMAGES()/R)),n=Math.min(want(),cap);
   limited=want()>cap;
   const prev=steps[step];
   if(!set.size){steps=[];step=0;bar();return;}
@@ -15242,7 +15243,7 @@ const loopSize=()=>visible().length>5?384:512; /* muitos radares: imagem menor p
  }
 const kid=(r,f)=>r.key+"|"+f.time;
 const tries=new Map(),retryAt=new Map(),inflight=new Set();let running=-1;
-const MAX_TRIES=3,WORKERS=4,LOAD_TIMEOUT=60000;
+const MAX_TRIES=3,WORKERS=6,LOAD_TIMEOUT=45000;
 function frameLayer(r,f){
 const k=kid(r,f);let c=cache.get(k);
 if(c)return c;
@@ -15275,7 +15276,7 @@ return [k,j];
 return wait?"wait":null;
 }
 /* todas as respostas deste passo já chegaram (imagem ou erro) */
-const ready=(i,vs)=>(vs||visible()).every(r=>{const f=pick(r,steps[i]);if(!f)return true;const c=cache.get(kid(r,f));return !!c&&(c.ok||c.failed);});
+const ready=(i,vs)=>{vs=vs||visible();let tot=0,got=0;vs.forEach(r=>{const f=pick(r,steps[i]);if(!f)return;tot++;const c=cache.get(kid(r,f));if(c&&(c.ok||c.failed))got++;});return tot===0||got>=Math.ceil(tot*0.6);};
 function paint(){cache.forEach((c,u)=>c.layer.setOpacity(cur.has(u)&&c.ok?.95:0));}
 /* imagem carregada mais próxima do passo i (até 3 passos antes ou depois) */
 const shot=(r,i)=>{for(const d of [0,-1,1,-2,2,-3,3]){if(i+d<0||i+d>=steps.length)continue;const f=pick(r,steps[i+d]),c=f&&cache.get(kid(r,f));if(c&&c.ok)return kid(r,f);}return null;};
@@ -15288,7 +15289,7 @@ if(!steps.length)return;
 step=(i+steps.length)%steps.length;
 const mine=new Set();
 visible().forEach(r=>{
-const f=pick(r,steps[step]),c=f&&frameLayer(r,f);
+const f=pick(r,steps[step]),c=f&&cache.get(kid(r,f));
 if(c&&!c.failed){mine.add(kid(r,f));if(!c.ok)c.done.then(()=>{if(open&&cur===mine)paint();});return;}
 /* sem imagem neste horário: repete a vizinha */
 const u=shot(r,step);if(u)mine.add(u);

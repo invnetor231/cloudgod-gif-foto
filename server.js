@@ -1327,7 +1327,7 @@ const CG_VEL_MIN_CORR = 0.5;
 const CG_VEL_MAX_RANGE = 40;       // escala de cores ±40 m/s
 const CG_VEL_CACHE_MAX = 200;
 const CG_VEL_CACHE_MS = 60 * 60 * 1000;
-const CG_VEL_MAX_PARALLEL = 2;
+const CG_VEL_MAX_PARALLEL = 4;
 
 const cgVelCache = new Map();      // station|time|format -> { body, headers, expiresAt }
 const cgVelInflight = new Map();
@@ -2465,7 +2465,7 @@ function cgSrGrid(key, time) {
   let entry = cgSrGrids.get(id);
   if (!entry) {
     entry = { promise: cgVelSlot(() => cgComputeVelocity(key, time, 'velocity', true)) };
-    cgCachePut(cgSrGrids, id, entry, 600);
+    cgCachePut(cgSrGrids, id, entry, 1600);   // 31 radares × 42 quadros = ~1300; antes 600 e o cache se desfazia no loop
     entry.promise.catch(() => cgSrGrids.delete(id));
   }
   return entry.promise;
@@ -2779,7 +2779,7 @@ app.get('/api/cloudgod-superres/frame', async (req, res) => {
   applyRadarImageCors(res);
   const key = String(req.query.station || '').toLowerCase();
   const time = String(req.query.time || '');
-  const size = [384, 512, 768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
+  const size = [256, 384, 512, 768, 1024, 1600].includes(+req.query.size) ? +req.query.size : 1024;
   if (!/^[a-z0-9_]{2,45}$/.test(key) || !/^20\d{10}$/.test(time)) return res.status(400).type('text/plain').send('Parâmetros inválidos.');
   try {
     const list = await cgSrManifest();
@@ -2795,7 +2795,7 @@ app.get('/api/cloudgod-superres/frame', async (req, res) => {
       png = own.grid
         ? cgSrRender(radar, own.grid, ok.filter(Boolean), size)
         : cgEncodePng(new Uint8ClampedArray(4), 1, 1);
-      cgCachePut(cgSrFrames, id, png, 800);
+      cgCachePut(cgSrFrames, id, png, 2400);
     }
     res.set({ 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'image/png' });
     return res.status(200).send(png);
