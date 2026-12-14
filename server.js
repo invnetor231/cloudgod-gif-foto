@@ -2244,8 +2244,8 @@ async function cgComputeVelocity(stationKey, requestedTime, moment = 'velocity',
   if (keepGrid) {
     const total = width * height, mask = new Uint8Array((total + 7) >> 3);   // 1 bit por pixel
     for (let k = 0; k < total; k++) if (current.field[k] > 0) mask[k >> 3] |= 1 << (k & 7);
-    // O quadro "later" fica no cache: é o "earlier" do próximo quadro do loop (evita baixar e decodificar duas vezes).
-    cgFieldCache.delete((station.source === 'stac' ? stationKey : station.path) + '|' + earlier);
+    // Os dois quadros ficam no cache (o loop pede do mais novo ao mais antigo, e o "earlier" de um é o "later" do próximo):
+    // evita baixar e decodificar o mesmo quadro duas vezes.
     return { meta, grid: { u, v, nx, ny, xs, ys, cellX: width / G.gw, cellY: height / G.gh, width, height, kmX, kmY, mask } };
   }
 
@@ -2469,6 +2469,37 @@ function cgSrGrid(key, time) {
     entry.promise.catch(() => cgSrGrids.delete(id));
   }
   return entry.promise;
+}
+
+// PRÉ-AQUECIMENTO: calcula os campos de movimento em segundo plano (um por vez, do mais novo ao mais antigo, radar por radar
+// para aproveitar o cache de quadros). Quando alguém abre o loop, quase tudo já está pronto e só falta desenhar o PNG.
+let cgSrWarmRunning = false;
+const cgSrWarmFailed = new Map();   // station|time -> até quando não tentar de novo
+async function cgSrPrewarm() {
+  if (cgSrWarmRunning) return;
+  cgSrWarmRunning = true;
+  try {
+    for (let round = 0; round < 20; round++) {
+      const list = cgSrList.data;
+      if (!list || !list.radars.length) break;
+      const radars = list.radars;
+      const perRadar = Math.max(10, Math.min(CG_SR_LOOP_FRAMES, Math.floor(800 / radars.length)));   // cabe no cache de campos
+      let did = 0;
+      for (const [from, to] of [[0, 14], [14, perRadar]]) {          // primeiro os 14 quadros mais novos de todos os radares
+        for (const r of radars) {
+          const times = r.recent.slice(-perRadar).reverse();         // mais novo primeiro
+          for (const time of times.slice(from, to)) {
+            const id = r.key + '|' + time;
+            if (cgSrGrids.has(id) || (cgSrWarmFailed.get(id) || 0) > Date.now()) continue;
+            try { await cgSrGrid(r.key, time); did++; }
+            catch (_e) { cgSrWarmFailed.set(id, Date.now() + 10 * 60000); }
+            await new Promise((resolve) => setTimeout(resolve, 20));   // deixa o servidor atender quem está olhando o mapa
+          }
+        }
+      }
+      if (!did) break;   // nada novo para calcular
+    }
+  } finally { cgSrWarmRunning = false; }
 }
 
 // Radares que se sobrepõem a este, cada um com o quadro mais próximo do horário pedido.
@@ -2695,11 +2726,15 @@ async function cgSrManifest() {
   if (cgSrList.data && Date.now() - cgSrList.at < 60 * 1000) return cgSrList.data;
   if (!cgSrList.promise) {
     cgSrList.promise = cgSrBuildList()
-      .then((data) => { cgSrList = { at: Date.now(), data, promise: null }; return data; })
+      .then((data) => { cgSrList = { at: Date.now(), data, promise: null }; cgSrPrewarm().catch(() => {}); return data; })
       .catch((error) => { cgSrList.promise = null; throw error; });
   }
   return cgSrList.promise;
 }
+
+// Mantém a lista (e o pré-aquecimento) em dia mesmo sem ninguém olhando o mapa.
+setTimeout(() => cgSrManifest().catch(() => {}), 8000).unref();
+setInterval(() => cgSrManifest().catch(() => {}), 4 * 60000).unref();
 
 // Desenha um radar em gates polares. Onde outro radar com dados está mais perto, o pixel fica para ele.
 function cgSrRender(radar, grid, others, size) {
