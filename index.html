@@ -1607,13 +1607,16 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </details>
 <details class="pg" data-group="cptec">
-<summary><span class="pg-ico">◉</span><span class="pg-name">RADARES CPTEC/INPE</span><span class="pg-count">2</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">◉</span><span class="pg-name">RADARES CPTEC/INPE</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
 <div class="product" data-product="cptec_macae" onclick="selectProduct('cptec_macae')">
 <div><strong>CAPPI 3 KM · INEA MACAÉ</strong><small>Radar regional · CPTEC/INPE · Rio de Janeiro</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="cptec_ararangua" onclick="selectProduct('cptec_ararangua')">
 <div><strong>CAPPI 3 KM · SDCSC ARARANGUÁ</strong><small>Radar regional · CPTEC/INPE · Santa Catarina</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cptec_saoroque" onclick="selectProduct('cptec_saoroque')">
+<div><strong>CAPPI 3 KM · DECEA SÃO ROQUE</strong><small>Radar regional · CPTEC/INPE · São Paulo</small></div><div class="dot"></div>
 </div>
 <div class="cptec-radar-card cg-search-item" data-search-item="1" hidden="" id="cptecRadarProduct">
 <h4 id="cptecRadarCardTitle">CAMADA RADAR · CPTEC/INPE</h4>
@@ -1659,6 +1662,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <optgroup label="Sudeste">
 <option value="macae">Macaé · RJ (INEA)</option>
 <option value="picocouto">Pico do Couto · RJ (DECEA)</option>
+<option value="saoroque">São Roque · SP (DECEA)</option>
 </optgroup>
 <optgroup label="Sul">
 <option value="ararangua">Araranguá · SC (SDCSC)</option>
@@ -1677,6 +1681,9 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="product" data-product="cptec_vel_picocouto" onclick="selectProduct('cptec_vel_picocouto')">
 <div><strong>DOPPLER CPTEC · PICO DO COUTO (RJ)</strong><small>Velocidade radial medida · CPTEC/INPE</small></div><div class="dot"></div>
 </div>
+<div class="product" data-product="cptec_vel_saoroque" onclick="selectProduct('cptec_vel_saoroque')">
+<div><strong>DOPPLER CPTEC · SÃO ROQUE (SP)</strong><small>Velocidade radial medida · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
 <div class="product" data-product="cptec_vel_ararangua" onclick="selectProduct('cptec_vel_ararangua')">
 <div><strong>DOPPLER CPTEC · ARARANGUÁ (SC)</strong><small>Velocidade radial medida · CPTEC/INPE</small></div><div class="dot"></div>
 </div>
@@ -1691,6 +1698,9 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 <div class="product" data-product="cg_vel_picocouto" onclick="selectProduct('cg_vel_picocouto')">
 <div><strong>CLOUDGOD · PICO DO COUTO (RJ)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_vel_saoroque" onclick="selectProduct('cg_vel_saoroque')">
+<div><strong>CLOUDGOD · SÃO ROQUE (SP)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="cg_vel_ararangua" onclick="selectProduct('cg_vel_ararangua')">
 <div><strong>CLOUDGOD · ARARANGUÁ (SC)</strong><small>Velocidade radial estimada · CLOUDGOD</small></div><div class="dot"></div>
@@ -1707,6 +1717,9 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="product" data-product="cptec_sw_picocouto" onclick="selectProduct('cptec_sw_picocouto')">
 <div><strong>LARGURA ESPECTRAL CPTEC · PICO DO COUTO (RJ)</strong><small>Largura espectral Doppler · CPTEC/INPE</small></div><div class="dot"></div>
 </div>
+<div class="product" data-product="cptec_sw_saoroque" onclick="selectProduct('cptec_sw_saoroque')">
+<div><strong>LARGURA ESPECTRAL CPTEC · SÃO ROQUE (SP)</strong><small>Largura espectral Doppler · CPTEC/INPE</small></div><div class="dot"></div>
+</div>
 <div class="product" data-product="cptec_sw_ararangua" onclick="selectProduct('cptec_sw_ararangua')">
 <div><strong>LARGURA ESPECTRAL CPTEC · ARARANGUÁ (SC)</strong><small>Largura espectral Doppler · CPTEC/INPE</small></div><div class="dot"></div>
 </div>
@@ -1721,6 +1734,9 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 <div class="product" data-product="cg_sw_picocouto" onclick="selectProduct('cg_sw_picocouto')">
 <div><strong>LARGURA CLOUDGOD · PICO DO COUTO (RJ)</strong><small>Largura espectral estimada · CLOUDGOD</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="cg_sw_saoroque" onclick="selectProduct('cg_sw_saoroque')">
+<div><strong>LARGURA CLOUDGOD · SÃO ROQUE (SP)</strong><small>Largura espectral estimada · CLOUDGOD</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="cg_sw_ararangua" onclick="selectProduct('cg_sw_ararangua')">
 <div><strong>LARGURA CLOUDGOD · ARARANGUÁ (SC)</strong><small>Largura espectral estimada · CLOUDGOD</small></div><div class="dot"></div>
@@ -2544,7 +2560,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
    <div class="cg-chuvas-weather-item"><span>🌧️</span><b>Chovendo agora</b><small>Eco de precipitação sobre a coordenada, se a leitura do pixel estiver disponível.</small></div>
    <div class="cg-chuvas-weather-item"><span>⛈️</span><b>Tempestade</b><small>Eco convectivo intenso; raios exigem confirmação independente por detecção de descargas.</small></div>
   </div>
-  <div class="cg-cptec-product-info"><b>PRODUTO UTILIZADO · RADAR CAPPI 3 KM</b><span>Fontes oficiais: Araranguá (SDCSC), Gama (DECEA), Morro da Igreja (DECEA) e Pico do Couto (DECEA). A estação mais próxima dentro do alcance configurado será selecionada pela localização. Este módulo é independente do cálculo interno de CAPE/CIN do CLOUDGOD.</span></div>
+  <div class="cg-cptec-product-info"><b>PRODUTO UTILIZADO · RADAR CAPPI 3 KM</b><span>Fontes oficiais: Araranguá (SDCSC), Gama (DECEA), Morro da Igreja (DECEA), Pico do Couto (DECEA) e São Roque (DECEA). A estação mais próxima dentro do alcance configurado será selecionada pela localização. Este módulo é independente do cálculo interno de CAPE/CIN do CLOUDGOD.</span></div>
   <div class="cg-cptec-local-box" id="cgCptecRadarResult" aria-live="polite"><strong>AGUARDANDO LOCALIZAÇÃO</strong><p>Autorize a localização para selecionar o radar e carregar os horários e quadros CAPPI 3 km.</p><small>Refletividade em dBZ · altitude CAPPI: 3 km</small></div>
   <div class="cg-chuvas-readings" aria-live="polite">
    <div class="cg-chuvas-readings-head"><div><b>QUADRO DE LEITURAS</b><small>Dados do radar selecionado · atualização com cada quadro</small></div><span class="cg-readings-live">RADAR</span></div>
@@ -2558,7 +2574,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
    </div>
    <p class="cg-readings-note">O radar mostra ecos de precipitação. O valor dBZ de um ponto específico não é calculado automaticamente neste quadro; consulte a legenda e a imagem de refletividade. Sem dados disponíveis, a condição fica indeterminada.</p>
   </div>
-  <div class="cg-cptec-radar-links"><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/sdcsc~ararangua~cappi~cappi3km/times" target="_blank" rel="noopener">Araranguá · horários ↗</a><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/decea~gama~cappi~cappi3km/times" target="_blank" rel="noopener">Gama · horários ↗</a><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/decea~morroigreja~cappi~cappi3km/times" target="_blank" rel="noopener">Morro da Igreja · horários ↗</a><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/decea~picocouto~cappi~cappi3km/times" target="_blank" rel="noopener">Pico do Couto · horários ↗</a></div>
+  <div class="cg-cptec-radar-links"><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/decea~saoroque~cappi~cappi3km/times" target="_blank" rel="noopener">São Roque · horários ↗</a><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/sdcsc~ararangua~cappi~cappi3km/times" target="_blank" rel="noopener">Araranguá · horários ↗</a><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/decea~gama~cappi~cappi3km/times" target="_blank" rel="noopener">Gama · horários ↗</a><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/decea~morroigreja~cappi~cappi3km/times" target="_blank" rel="noopener">Morro da Igreja · horários ↗</a><a href="https://nowcasting.cptec.inpe.br/paths/radar/layers/decea~picocouto~cappi~cappi3km/times" target="_blank" rel="noopener">Pico do Couto · horários ↗</a></div>
   <div class="cg-nowcasting-foot"><span>Fonte: Nowcasting CPTEC/INPE · CAPPI 3 km</span><span>Não há garantia de 98,9%: essa taxa só pode ser afirmada após validação estatística com muitos casos observados. Ausência de eco não garante ausência futura de chuva.</span></div>
  </div>
 </section>
@@ -4686,6 +4702,13 @@ const CPTEC_RADAR_CONFIG = {
   rangeKm:250,
   times:[]
  },
+ saoroque: {
+  label:"DECEA · São Roque (SP)",
+  path:"decea~saoroque~cappi~cappi3km",
+  center:[-23.5989,-47.0978],
+  rangeKm:250,
+  times:[]
+ },
  picocouto: {
   label:"DECEA · Pico do Couto (RJ)",
   path:"decea~picocouto~cappi~cappi3km",
@@ -4697,9 +4720,9 @@ const CPTEC_RADAR_CONFIG = {
 // VELOCIDADE RADIAL (DOPPLER): uma entrada "<estação>_vel" por radar.
 // O id exato da camada de velocidade no Nowcasting/CPTEC é descoberto em tempo de execução.
 // Se você souber o id, preencha aqui (ex.: macae:"inea~macae~ppi~velocidade"):
-const CPTEC_VEL_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto:""};
+const CPTEC_VEL_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto:"",saoroque:""};
 // LARGURA ESPECTRAL (DOPPLER): mesmo esquema; id da camada, se você souber (ex.: macae:"inea~macae~ppi~largura").
-const CPTEC_SW_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto:""};
+const CPTEC_SW_OVERRIDE={macae:"",ararangua:"",gama:"",morroigreja:"",picocouto:"",saoroque:""};
 (function(){
  Object.keys(CPTEC_RADAR_CONFIG).forEach(function(k){
   const s=CPTEC_RADAR_CONFIG[k];
@@ -4770,6 +4793,15 @@ async function cptecResolveVelPath(station){
  const tails=isSw?["ppi~largura","ppi~larguraespectral","ppi~spectralwidth","ppi~width","ppi~sw","ppi~wrad","largura~largura","wrad~wrad"]:["ppi~velocidade","ppi~velocity","ppi~vrad","velocidade~velocidade","vrad~vrad"];
  for(const t of tails){const id=prefix+t;if(await cptecProbeLayer(id)){station.path=id;return true;}}
  return false;
+}
+// Confirma o id da camada de São Roque; se o padrão não responder, procura na lista do CPTEC.
+async function cptecResolveSaoRoque(station){
+ if(station.idOk||await cptecProbeLayer(station.path)){station.idOk=true;return;}
+ try{
+  const list=JSON.stringify(await cptecFetchJson("/paths/radar/layers"));
+  const m=list.match(/decea~s[a-z_-]*roque~cappi~cappi3km/i);
+  if(m){station.path=m[0];station.idOk=true;}
+ }catch(e){}
 }
 function cptecFmtUtc(t){return t?t.slice(6,8)+"/"+t.slice(4,6)+"/"+t.slice(0,4)+" "+t.slice(8,10)+":"+t.slice(10,12)+" UTC":"—";}
 function cptecDopplerReason(station,isSw){
@@ -5159,6 +5191,7 @@ async function cptecLoadStation(key){
    return;
   }
  }
+ if(key==="saoroque"){await cptecResolveSaoRoque(station);if(request!==cptecRadarRequest)return;}
  cptecLoadLegend(key,request);
  let times=[];
  try{
@@ -5219,6 +5252,11 @@ function cptecSelectProduct(product){
   cptec_gama:"gama",
   cptec_morroigreja:"morroigreja",
   cptec_picocouto:"picocouto",
+  cptec_saoroque:"saoroque",
+  cptec_vel_saoroque:"saoroque_vel",
+  cg_vel_saoroque:"saoroque_cgvel",
+  cptec_sw_saoroque:"saoroque_sw",
+  cg_sw_saoroque:"saoroque_cgsw",
   cptec_vel_macae:"macae_vel",
   cptec_vel_ararangua:"ararangua_vel",
   cptec_vel_gama:"gama_vel",
@@ -6126,7 +6164,7 @@ function selectProduct(product){
  if(product!=="cape_gfs")deactivateCapeGFS();
  const ozonePanel=document.getElementById("ozoneGfsPanel");if(ozonePanel)ozonePanel.style.display=product==="ozone_gfs"?"block":"none";
  if(product!=="ozone_gfs")deactivateOzoneGFS();
- if(["cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto","cg_vel_macae","cg_vel_ararangua","cg_vel_gama","cg_vel_morroigreja","cg_vel_picocouto","cptec_sw_macae","cg_sw_macae","cptec_sw_picocouto","cg_sw_picocouto","cptec_sw_ararangua","cg_sw_ararangua","cptec_sw_morroigreja","cg_sw_morroigreja","cptec_sw_gama","cg_sw_gama"].includes(product)||/^cg_(vel|sw)_stac_[a-z0-9]+$/.test(product)){
+ if(["cptec_saoroque","cptec_vel_saoroque","cg_vel_saoroque","cptec_sw_saoroque","cg_sw_saoroque","cptec_macae","cptec_ararangua","cptec_gama","cptec_morroigreja","cptec_picocouto","cptec_vel_macae","cptec_vel_ararangua","cptec_vel_gama","cptec_vel_morroigreja","cptec_vel_picocouto","cg_vel_macae","cg_vel_ararangua","cg_vel_gama","cg_vel_morroigreja","cg_vel_picocouto","cptec_sw_macae","cg_sw_macae","cptec_sw_picocouto","cg_sw_picocouto","cptec_sw_ararangua","cg_sw_ararangua","cptec_sw_morroigreja","cg_sw_morroigreja","cptec_sw_gama","cg_sw_gama"].includes(product)||/^cg_(vel|sw)_stac_[a-z0-9]+$/.test(product)){
   cptecSelectProduct(product);
   return;
  }
@@ -10753,11 +10791,11 @@ function cgCptecRequestLocation(){
    if(window.L&&window.map){if(cgCptecUserMarker&&map.hasLayer(cgCptecUserMarker))map.removeLayer(cgCptecUserMarker);cgCptecUserMarker=L.circleMarker(here,{radius:7,color:'#fff',weight:2,fillColor:'#16a6ff',fillOpacity:1}).addTo(map).bindPopup('Sua localização · análise CAPPI 3 km');}
   }catch(e){}
   const configs=CPTEC_RADAR_CONFIG||{};
-  const candidates=['ararangua','gama','morroigreja','picocouto'].map(key=>({key,station:configs[key]})).filter(x=>x.station).map(x=>({...x,distance:cgCptecDistanceKm(here,x.station.center)})).sort((a,b)=>a.distance-b.distance);
+  const candidates=['ararangua','gama','morroigreja','picocouto','saoroque'].map(key=>({key,station:configs[key]})).filter(x=>x.station).map(x=>({...x,distance:cgCptecDistanceKm(here,x.station.center)})).sort((a,b)=>a.distance-b.distance);
   const nearest=candidates[0];
   if(!nearest||nearest.distance>nearest.station.rangeKm){
    status.textContent='Localização obtida, mas nenhum dos quatro radares selecionados está dentro do alcance configurado. Não é possível concluir se está chovendo com esses radares.';
-   if(result)result.innerHTML='<strong>FORA DA COBERTURA CONFIGURADA</strong><p>Araranguá, Gama, Morro da Igreja e Pico do Couto não oferecem cobertura próxima suficiente para esta posição.</p><small>Não interpretar ausência de cobertura como ausência de chuva.</small>';
+   if(result)result.innerHTML='<strong>FORA DA COBERTURA CONFIGURADA</strong><p>Araranguá, Gama, Morro da Igreja, Pico do Couto e São Roque não oferecem cobertura próxima suficiente para esta posição.</p><small>Não interpretar ausência de cobertura como ausência de chuva.</small>';
   }else{
    const km=Math.round(nearest.distance);
    status.textContent=`Radar mais próximo: ${nearest.station.label} · aproximadamente ${km} km da sua posição. Carregando os horários e o CAPPI 3 km no mapa.`;
@@ -11782,7 +11820,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
  if(!body||!picker||!card||!cptecBody)return;
  const momBtns=[...body.querySelectorAll(".vr-mom-btn")];
  const srcBtns=[...body.querySelectorAll(".vr-seg-source .vr-seg-btn")];
- const NAMES={macae:"Macaé · RJ",picocouto:"Pico do Couto · RJ",ararangua:"Araranguá · SC",morroigreja:"Morro da Igreja · SC",gama:"Gama · DF"};
+ const NAMES={macae:"Macaé · RJ",picocouto:"Pico do Couto · RJ",ararangua:"Araranguá · SC",morroigreja:"Morro da Igreja · SC",gama:"Gama · DF",saoroque:"São Roque · SP"};
  const PREFIX={vel:{cptec:"cptec_vel_",cg:"cg_vel_"},sw:{cptec:"cptec_sw_",cg:"cg_sw_"}};
  const LABEL={vel:"Velocidade radial",sw:"Largura espectral"};
  let moment="vel",source="cptec";
