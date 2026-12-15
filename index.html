@@ -1606,6 +1606,20 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </div>
 </details>
+<details class="pg" data-group="inpe">
+<summary><span class="pg-ico">◉</span><span class="pg-name">RADAR INPE</span><span class="pg-count" id="inCount">…</span><i class="pg-chev"></i></summary>
+<div class="pg-body"><div class="cptec-radar-card">
+<h4>REDE BRASILEIRA DE RADARES · INPE</h4>
+<p>CAPPI 3 km, fonte oficial INPE/BIG (CC BY 4.0).</p>
+<div class="cptec-radar-controls">
+<button class="primary" type="button" id="inPlay">▶ LOOP</button>
+<button class="secondary" type="button" id="inOff">DESLIGAR</button>
+<button class="secondary" type="button" id="inReload">ATUALIZAR</button>
+</div>
+<div class="cptec-radar-status" id="inStatus" role="status">Abra a categoria para carregar.</div>
+<div id="inList"></div>
+</div></div>
+</details>
 <details class="pg" data-group="cptec">
 <summary><span class="pg-ico">◉</span><span class="pg-name">RADARES CPTEC/INPE</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
@@ -16308,6 +16322,85 @@ return on.length?" · SIMEPAR "+Math.min(42,on[0].frames.length)+"/42":off?" · 
   /* mantém o grupo próprio aberto e marcado (o "maxcappi" acima abriria o grupo dele) */
   setTimeout(()=>{if(!open)return;document.querySelectorAll("details.pg").forEach(d=>{const mine=d.dataset.group==="superres_refl";d.classList.toggle("has-active",mine);d.open=mine;});},50);
  };
+})();
+</script>
+<script>
+/* REDE OFICIAL DE RADARES · INPE/BIG (br-weather-radar-cappi-1, CC BY 4.0) no mapa principal */
+(function(){
+if(typeof L==='undefined'||typeof map==='undefined')return;
+const ITEMS='https://data.inpe.br/bdc/stac/v1/collections/br-weather-radar-cappi-1/items';
+const STEP=600000,FRAMES=7,MAXAGE=3600000;
+let on=false,radars=new Map(),layers=new Map(),times=[],i=0,loop=null,poll=null,busy=false,run=0;
+const $=id=>document.getElementById(id);
+const btn=$('inOff'),play=$('inPlay'),info=$('inStatus'),list=$('inList');
+let sel=null;
+const nome=k=>{const [o,r]=k.split('/');return r.replace(/[_-]/g,' ').toUpperCase()+(o?' · '+o.toUpperCase():'');};
+function menu(){
+ const keys=[...radars.keys()].sort((x,y)=>nome(x).localeCompare(nome(y),'pt-BR'));
+ $('inCount').textContent=keys.length;
+ list.replaceChildren(...['*',...keys].map(k=>{
+  const e=document.createElement('button');e.type='button';e.className=on&&sel===k?'primary':'secondary';
+  e.style.cssText='width:100%;margin-top:6px;text-align:left;padding:10px;font-size:10px';
+  e.textContent=k==='*'?'TODOS OS RADARES':nome(k);e.onclick=()=>pick(k);return e;}));
+}
+function pick(k){
+ stop();clear();sel=k;if(!on){on=true;run++;poll=setInterval(load,300000);}
+ menu();draw();
+ if(k!=='*'){const a=radars.get(k);if(a){const c=a[a.length-1].b;map.fitBounds([[c[1],c[0]],[c[3],c[2]]]);}}
+}
+btn.onclick=()=>{on=false;sel=null;run++;stop();clearInterval(poll);clear();menu();info.textContent='Radares desligados.';};
+play.onclick=()=>{if(on)toggleLoop();else info.textContent='Escolha um radar primeiro.';};
+$('inReload').onclick=()=>load();
+const g=document.querySelector('details[data-group="inpe"]');
+g.addEventListener('toggle',()=>{if(g.open&&!radars.size)load();});
+async function load(){
+ if(busy)return;busy=true;const my=run;
+ info.textContent='Consultando o INPE…';
+ try{
+  const now=Date.now(),iso=t=>new Date(t).toISOString().slice(0,19)+'Z';
+  const q='?limit=500&bbox=-75,-35,-33,6&datetime='+iso(now-3*3600000)+'/'+iso(now+600000);
+  let url=ITEMS+q;const found=new Map();
+  for(let p=0;p<15&&url;p++){
+   const r=await fetch(url);if(!r.ok)throw new Error('HTTP '+r.status);
+   const j=await r.json();
+   for(const f of j.features||[]){
+    const pr=f.properties||{},th=f.assets&&f.assets.thumbnail,t=Date.parse(pr.datetime||pr.start_datetime);
+    if(!th||!th.href||!f.bbox||!t)continue;
+    const k=(pr.owner||'')+'/'+(pr.radar||f.bbox.join());
+    if(!found.has(k))found.set(k,[]);
+    found.get(k).push({t,url:th.href.replace(/^http:/,'https:'),b:f.bbox});
+   }
+   const n=(j.links||[]).find(l=>l.rel==='next'&&l.href);url=n?new URL(n.href,url).href:null;
+  }
+  found.forEach(a=>a.sort((x,y)=>x.t-y.t));radars=found;
+  if(!found.size){clear();info.textContent='O INPE não devolveu imagens nas últimas 3 h.';return;}
+  const last=Math.max(...[...found.values()].map(a=>a[a.length-1].t));
+  const end=Math.floor(last/STEP)*STEP+STEP;
+  times=Array.from({length:FRAMES},(_,k)=>end-(FRAMES-1-k)*STEP);
+  found.forEach(a=>a.forEach(f=>{if(f.t>=times[0]-MAXAGE){new Image().src=f.url;}}));
+  if(!loop)i=FRAMES-1;menu();if(on)draw();else info.textContent=found.size+' radares disponíveis. Toque em um.';
+ }catch(e){if(my===run)info.textContent='Falha ao consultar o INPE: '+e.message;}
+ finally{busy=false;}
+}
+function draw(){
+ if(!on)return;const t=times[i];let n=0;
+ radars.forEach((a,k)=>{
+  if(sel!=='*'&&sel!==k)return;
+  let f=null;for(const x of a){if(x.t<=t)f=x;else break;}
+  let l=layers.get(k);
+  if(!f||t-f.t>MAXAGE){if(l){map.removeLayer(l);layers.delete(k);}return;}
+  const b=[[f.b[1],f.b[0]],[f.b[3],f.b[2]]];
+  if(!l){l=L.imageOverlay(f.url,b,{opacity:.85,zIndex:350,attribution:'Radar: INPE (CC BY 4.0)'}).addTo(map);layers.set(k,l);}
+  else if(l._url!==f.url){l.setUrl(f.url);l.setBounds(b);}
+  n++;
+ });
+ info.textContent=n+(n===1?' radar':' radares')+' · até '+new Date(t).toISOString().slice(11,16)+' UTC';
+}
+function stop(){clearInterval(loop);loop=null;if(play)play.textContent='▶ LOOP';}
+function toggleLoop(){if(loop){stop();i=FRAMES-1;draw();return;}
+ i=0;draw();play.textContent='❚❚ PARAR';let hold=0;
+ loop=setInterval(()=>{if(i===FRAMES-1&&++hold<3)return;hold=0;i=(i+1)%FRAMES;draw();},700);}
+function clear(){layers.forEach(l=>map.removeLayer(l));layers.clear();}
 })();
 </script>
 </body>
