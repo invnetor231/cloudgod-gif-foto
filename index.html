@@ -2282,7 +2282,8 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div><label for="swHour">HORA DA PREVISÃO</label><select id="swHour"></select></div>
 <div><label for="swVar">PRODUTO</label><select id="swVar" disabled></select></div>
 <div><label for="swSpeed">VELOCIDADE</label><select id="swSpeed"><option value="1200">Lento</option><option value="600" selected>Normal</option><option value="300">Rápido</option><option value="120">Muito rápido</option></select></div>
-<div><label>&nbsp;</label><button type="button" class="primary" id="swPlay">▶ LOOP</button> <button type="button" class="primary" id="swLoad">GERAR MAPA</button> <button type="button" class="secondary" id="swOff">REMOVER</button></div>
+<div><label for="swFmt">FORMATO DO DOWNLOAD</label><select id="swFmt"><option value="gif" selected>GIF animado</option><option value="video">Vídeo (MP4/WebM)</option></select></div>
+<div><label>&nbsp;</label><button type="button" class="primary" id="swPlay">▶ LOOP</button> <button type="button" class="primary" id="swLoad">GERAR MAPA</button> <button type="button" class="secondary" id="swOff">REMOVER</button> <button type="button" class="primary" id="swDl">⬇ BAIXAR LOOP</button></div>
 </div>
 <img id="swMap" hidden alt="Mapa do modelo WRF" style="width:100%;height:auto;background:#fff">
 </section>
@@ -2644,9 +2645,9 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const mini=document.createElement('canvas');mini.width=900;mini.height=Math.round(H*900/W);
   mini.getContext('2d').drawImage(cv,0,0,mini.width,mini.height);return mini.toDataURL('image/jpeg',.88);
  }
- let cache={},manifest=null,frames=[],timer=null,at=0;
+ let cache={},manifest=null,frames=[],timer=null,at=0,loopReady=false;
  function stop(){clearInterval(timer);timer=null;$('swPlay').textContent='▶ LOOP';}
- function reset(){token++;stop();$('swPlay').disabled=false;frames=[];$('swMap').hidden=true;}
+ function reset(){token++;stop();loopReady=false;$('swPlay').disabled=false;frames=[];$('swMap').hidden=true;}
  async function frame(hour){
   if(cache[hour])return cache[hour];
   const base='https://raw.githubusercontent.com/sideralmeteorologia/sideral-web/sideral-data-'+$('swRun').value+'-latest/';
@@ -2708,11 +2709,130 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
    }
    if(all){
     const note=' · loop até +'+Number(hours[hours.length-1])+' h'+(failed.length?' · falharam: '+failed.join(', ')+' h':'');
-    list.forEach(f=>f.label+=note);show(0);if(list.length>1)play();
+    list.forEach(f=>f.label+=note);show(0);if(list.length>1)play();loopReady=list.length>1;
    }
   }catch(e){if(mine===token)say('Parou após '+frames.length+' quadros: '+e.message);}
   finally{if(mine===token)$('swPlay').disabled=false;}
  }
+ // ===== BAIXAR LOOP: GIF animado (padrão) ou vídeo MP4/WebM =====
+ const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+ const loadImg=u=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error('quadro inválido'));im.src=u;});
+ // Paleta de 256 cores: as mais frequentes (agrupadas em 5 bits por canal), com a média real de cada grupo
+ function quant(list){
+  const N=32768,cnt=new Uint32Array(N),sr=new Float64Array(N),sg=new Float64Array(N),sb=new Float64Array(N);
+  for(const d of list)for(let p=0;p<d.length;p+=16){
+   const r=d[p],g=d[p+1],b=d[p+2],k=(r>>3)<<10|(g>>3)<<5|(b>>3);
+   cnt[k]++;sr[k]+=r;sg[k]+=g;sb[k]+=b;
+  }
+  const ids=[];for(let k=0;k<N;k++)if(cnt[k])ids.push(k);
+  ids.sort((a,b)=>cnt[b]-cnt[a]);
+  const pal=ids.slice(0,256),P=new Uint8Array(768);
+  pal.forEach((k,i)=>{P[i*3]=Math.round(sr[k]/cnt[k]);P[i*3+1]=Math.round(sg[k]/cnt[k]);P[i*3+2]=Math.round(sb[k]/cnt[k]);});
+  const lut=new Uint8Array(N);
+  for(let k=0;k<N;k++){
+   let r,g,b;
+   if(cnt[k]){r=sr[k]/cnt[k];g=sg[k]/cnt[k];b=sb[k]/cnt[k];}
+   else{r=(k>>10<<3)+4;g=((k>>5&31)<<3)+4;b=((k&31)<<3)+4;}
+   let best=0,bd=1e12;
+   for(let i=0;i<pal.length;i++){
+    const dr=r-P[i*3],dg=g-P[i*3+1],db=b-P[i*3+2],e=dr*dr*3+dg*dg*4+db*db*2;
+    if(e<bd){bd=e;best=i;}
+   }
+   lut[k]=best;
+  }
+  return {P,lut};
+ }
+ // Compressão LZW do GIF (tabela por hash em vetor tipado, com "geração" para limpar rápido)
+ const lzwTab=new Int32Array(1<<20);let lzwGen=0;
+ function lzw(px){
+  const clear=256,eoi=257,bytes=[];
+  let size=9,next=258,cur=0,sh=0;lzwGen++;
+  const put=c=>{cur|=c<<sh;sh+=size;while(sh>=8){bytes.push(cur&255);cur>>>=8;sh-=8;}};
+  put(clear);let ib=px[0];
+  for(let i=1;i<px.length;i++){
+   const k=px[i],key=ib<<8|k,v=lzwTab[key];
+   if(v>>>12===lzwGen){ib=v&4095;continue;}
+   put(ib);
+   if(next===4096){put(clear);next=258;size=9;lzwGen++;}
+   else{if(next>=(1<<size))size++;lzwTab[key]=lzwGen<<12|next++;}
+   ib=k;
+  }
+  put(ib);put(eoi);if(sh>0)bytes.push(cur&255);
+  const out=[];
+  for(let i=0;i<bytes.length;i+=255){const n=Math.min(255,bytes.length-i);out.push(n);for(let j=0;j<n;j++)out.push(bytes[i+j]);}
+  out.push(0);
+  return Uint8Array.from(out);
+ }
+ async function makeGif(urls,speed,mine){
+  const first=await loadImg(urls[0]),w=first.naturalWidth,h=first.naturalHeight;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const g=cv.getContext('2d',{willReadFrequently:true});
+  const grab=async u=>{const im=u===urls[0]?first:await loadImg(u);g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);return g.getImageData(0,0,w,h).data;};
+  // a paleta sai de alguns quadros espalhados pelo loop (a legenda tem as mesmas cores em todos)
+  const step=Math.max(1,Math.ceil(urls.length/8)),samp=[];
+  for(let i=0;i<urls.length;i+=step)samp.push(await grab(urls[i]));
+  if(mine!==token)return null;
+  const {P,lut}=quant(samp);
+  const cs=Math.max(2,Math.round(speed/10));
+  const parts=[Uint8Array.from([71,73,70,56,57,97,w&255,w>>8,h&255,h>>8,0xF7,0,0]),P,
+   Uint8Array.from([0x21,0xFF,11,78,69,84,83,67,65,80,69,50,46,48,3,1,0,0,0])];
+  const px=new Uint8Array(w*h);
+  for(let n=0;n<urls.length;n++){
+   if(mine!==token)return null;
+   say('Gerando GIF… quadro '+(n+1)+' de '+urls.length);
+   const d=await grab(urls[n]);
+   for(let i=0,p=0;i<px.length;i++,p+=4)px[i]=lut[(d[p]>>3)<<10|(d[p+1]>>3)<<5|(d[p+2]>>3)];
+   const dl=n===urls.length-1?Math.min(cs*2,600):cs;
+   parts.push(Uint8Array.from([0x21,0xF9,4,4,dl&255,dl>>8,0,0,0x2C,0,0,0,0,w&255,w>>8,h&255,h>>8,0,8]),lzw(px));
+   await sleep(0);
+  }
+  parts.push(Uint8Array.from([0x3B]));
+  return new Blob(parts,{type:'image/gif'});
+ }
+ async function makeVideo(urls,speed,mine){
+  const types=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  const mime=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));
+  if(!mime)throw new Error('este navegador não grava vídeo; escolha GIF animado');
+  const imgs=[];for(const u of urls)imgs.push(await loadImg(u));
+  if(mine!==token)return null;
+  const w=imgs[0].naturalWidth&~1,h=imgs[0].naturalHeight&~1;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d');
+  const draw=i=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(imgs[i],0,0,w,h);};
+  draw(0);
+  const rec=new MediaRecorder(cv.captureStream(30),{mimeType:mime,videoBitsPerSecond:5e6}),chunks=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+  const done=new Promise(ok=>rec.onstop=ok);
+  rec.start();
+  for(let i=0;i<imgs.length;i++){
+   if(mine!==token){rec.stop();return null;}
+   say('Gravando vídeo… quadro '+(i+1)+' de '+imgs.length);
+   draw(i);await sleep(i===imgs.length-1?speed*2:speed);
+  }
+  await sleep(150);rec.stop();await done;
+  const type=mime.split(';')[0];
+  return {blob:new Blob(chunks,{type}),ext:type==='video/mp4'?'mp4':'webm'};
+ }
+ function save(blob,name){
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),60000);
+ }
+ $('swDl').onclick=async()=>{
+  const btn=$('swDl');if(btn.disabled)return;btn.disabled=true;
+  try{
+   if(!loopReady)await run(true);   // ainda não há loop: gera primeiro
+   if(!loopReady)return;            // run() já mostrou o motivo no status
+   const mine=token,urls=frames.map(f=>f.url),speed=Number($('swSpeed').value),fmt=$('swFmt').value;
+   const name='WRF_SIDERAL_'+$('swRun').value+'_'+($('swVar').value||'loop').replace(/[^\w-]+/g,'_');
+   let res=null;
+   if(fmt==='gif'){const b=await makeGif(urls,speed,mine);if(b)res={blob:b,ext:'gif'};}
+   else res=await makeVideo(urls,speed,mine);
+   if(!res)return;                  // cancelado (mudou rodada/produto)
+   save(res.blob,name+'.'+res.ext);
+   say('Loop baixado: '+name+'.'+res.ext+' ('+(res.blob.size/1048576).toFixed(1)+' MB)');
+  }catch(e){say('Não foi possível baixar o loop: '+e.message);}
+  finally{btn.disabled=false;}
+ };
  $('swSpeed').onchange=()=>{if(timer)play();};
  $('swLoad').onclick=()=>{manifest=null;cache={};run(false);};
  $('swVar').onchange=()=>run(false);
