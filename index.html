@@ -1511,7 +1511,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="cg-live-count">Somente contas autenticadas com compartilhamento ativo aparecem no mapa. Posições antigas expiram automaticamente na visualização.</div>
 </section>
 </section>
-<aside class="side"><nav aria-label="Categorias do radar" class="cg-tab-nav"><button aria-selected="true" class="cg-tab-btn active" data-tab="radar" type="button">⌁ Radar</button><button aria-selected="false" class="cg-tab-btn" data-tab="nowcasting" type="button">◉ Nowcasting</button><button aria-selected="false" class="cg-tab-btn" data-tab="atmosfera" type="button">◉ Atmosfera</button><button aria-selected="false" class="cg-tab-btn" data-tab="previsoes" type="button">↗ Previsões</button><button aria-selected="false" class="cg-tab-btn" data-tab="modelos" type="button">▦ Modelos</button><button aria-selected="false" class="cg-tab-btn" data-tab="ferramentas" type="button">⚙ Ferramentas</button></nav>
+<aside class="side"><nav aria-label="Categorias do radar" class="cg-tab-nav"><button aria-selected="true" class="cg-tab-btn active" data-tab="radar" type="button">⌁ Radar</button><button aria-selected="false" class="cg-tab-btn" data-tab="nowcasting" type="button">◉ Nowcasting</button><button aria-selected="false" class="cg-tab-btn" data-tab="atmosfera" type="button">◉ Atmosfera</button><button aria-selected="false" class="cg-tab-btn" data-tab="previsoes" type="button">↗ Previsões</button><button aria-selected="false" class="cg-tab-btn" data-tab="modelos" type="button">▦ Modelos</button><button aria-selected="false" class="cg-tab-btn" data-tab="ferramentas" type="button">⚙ Ferramentas</button><button aria-selected="false" class="cg-tab-btn" data-tab="aviacao" type="button">✈ Aviação · METAR / TAF / SIGMET</button></nav>
 <div class="cg-tab-content active" data-tab-content="radar"><section class="panel" id="cgAvPanel">
 <div class="product" id="cgAvOpt" onclick="cgToggleAvisos()">
 <div><strong>AVISOS DA DEFESA CIVIL</strong><small id="cgAvInfo">Toque para ligar</small></div><div class="dot"></div>
@@ -3008,6 +3008,17 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button class="danger" onclick="clearAreaMeasurement()" style="width:100%;margin-top:7px">APAGAR MEDIDA DE ÁREA</button>
 <div id="areaStatus" style="font-size:10px;color:#75869a;margin-top:8px">Modo de área desativado.</div>
 <div id="locationStatus" style="font-size:10px;color:#75869a;margin-top:10px">Localização não solicitada.</div>
+</section></div><div class="cg-tab-content" data-tab-content="aviacao"><section class="panel cg-search-item" data-search-item="1" id="cgAvnPanel">
+<div class="panel-title"><h3>METEOROLOGIA AERONÁUTICA</h3><span>REDEMET · NOAA AWC</span></div>
+<div class="cgavn-ctl">
+<div><label for="cgAvnIcao">AERÓDROMO (ICAO)</label><input id="cgAvnIcao" value="SBGR" maxlength="4" list="cgAvnList" autocomplete="off" spellcheck="false"/><datalist id="cgAvnList"></datalist></div>
+<div><label for="cgAvnFir">FIR (PRODUTOS DE ÁREA)</label><select id="cgAvnFir"></select></div>
+<div><label for="cgAvnHours">HISTÓRICO</label><select id="cgAvnHours"><option value="1">Última 1 h</option><option value="3" selected>Últimas 3 h</option><option value="6">Últimas 6 h</option><option value="12">Últimas 12 h</option><option value="24">Últimas 24 h</option></select></div>
+<div><label for="cgAvnTime">HORÁRIO (UTC) · DECOLAGEM / WIND-TEMP</label><input id="cgAvnTime" type="time"/></div>
+</div>
+<div class="cgavn-btns"><button class="primary" id="cgAvnGo" type="button">CONSULTAR</button><button class="secondary" id="cgAvnMap" type="button">📍 NO MAPA</button><button class="secondary" id="cgAvnCopy" type="button">COPIAR</button></div>
+<div class="pg-list" id="cgAvnGroups"></div>
+<div class="cgavn-out" id="cgAvnOut">Escolha um produto acima para consultar o aeródromo informado.</div>
 </section></div><div class="cg-search-empty" hidden="True">Nenhuma opção encontrada nesta categoria.</div></aside>
 </div>
 </main>
@@ -16543,6 +16554,542 @@ window.addEventListener('change',e=>{const id=e.target.id;if(!on||(id!=='speed'&
  const was=loop;stop();if(id==='loopFrameCount'){build();draw();}if(was)start();},true);
 const prev=window.selectProduct;
 window.selectProduct=function(){off(false);return prev.apply(this,arguments);};
+})();
+</script>
+<style>
+/* CLOUDGOD · aba AVIAÇÃO (meteorologia aeronáutica) */
+.cg-tab-btn[data-tab="aviacao"]{grid-column:1/-1}
+#cgAvnPanel .cgavn-ctl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:2px 0 8px}
+#cgAvnPanel .cgavn-ctl label{display:block;margin:0 0 3px;font-size:9px;letter-spacing:.5px;color:#8d9bad}
+#cgAvnPanel .cgavn-ctl input,#cgAvnPanel .cgavn-ctl select{width:100%;height:34px;padding:0 9px;border:1px solid #2b435d;border-radius:9px;background:#0a1726;color:#c9e4ff;font:11px Arial,sans-serif;outline:none}
+#cgAvnPanel .cgavn-ctl input:focus,#cgAvnPanel .cgavn-ctl select:focus{border-color:#52c8ff}
+#cgAvnPanel #cgAvnIcao{text-transform:uppercase;letter-spacing:1.5px;font-weight:bold}
+#cgAvnPanel .cgavn-btns{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:6px;margin-bottom:12px}
+#cgAvnPanel .cgavn-btns button{padding:9px 6px;font-size:10px}
+.cgavn-out{margin-top:2px;padding:11px;min-height:64px;border:1px solid #2b435d;border-radius:12px;background:#0a1726;color:#c9e4ff;font-size:11px;line-height:1.45}
+.cgavn-title{font-size:11px;font-weight:bold;letter-spacing:.7px;color:#fff}
+.cgavn-src{margin-top:3px;font-size:9px;color:#8d9bad;letter-spacing:.4px}
+.cgavn-note{margin:8px 0;padding:8px 10px;border-radius:9px;background:#13202f;border:1px dashed #35516e;color:#b9d3ee;font-size:10px}
+.cgavn-msg{margin:8px 0;padding:9px 10px;border-left:3px solid #52c8ff;border-radius:8px;background:#0d131c}
+.cgavn-h{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:9px;letter-spacing:.5px;color:#8d9bad}
+.cgavn-msg pre{margin:6px 0 0;white-space:pre-wrap;word-break:break-word;font:11px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace;color:#e6f2ff}
+.cgavn-dec{display:flex;flex-wrap:wrap;gap:5px 12px;margin-top:8px;padding-top:7px;border-top:1px solid #22344a;font-size:10px;color:#b9d3ee}
+.cgavn-dec b{color:#8d9bad;font-weight:normal}
+.cgavn-badge{padding:2px 7px;border-radius:20px;font-size:9px;font-weight:bold;letter-spacing:.5px;background:#2b435d;color:#fff}
+.cgavn-badge.cavn-vfr{background:#16a34a}
+.cgavn-badge.cavn-mvfr{background:#2563eb}
+.cgavn-badge.cavn-ifr{background:#dc2626}
+.cgavn-badge.cavn-lifr{background:#a21caf}
+.cgavn-badge.cavn-amd{background:#d97706}
+.cgavn-badge.cavn-cor{background:#7c3aed}
+.cgavn-img{display:block;width:100%;margin:8px 0;border-radius:9px;border:1px solid #2b435d;background:#fff}
+.cgavn-links{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.cgavn-links a{padding:6px 10px;border:1px solid #35516e;border-radius:20px;background:#14283d;color:#c9e4ff;font-size:10px;text-decoration:none}
+.cgavn-links a:hover{border-color:#52c8ff}
+.cgavn-load{color:#8d9bad}
+@media(max-width:850px){.cg-tab-btn[data-tab="aviacao"]{grid-column:1/-1}}
+</style>
+<script>
+/* CLOUDGOD · aba AVIAÇÃO — METAR, SPECI, TAF, SIGMET, PIREP etc.
+   Fontes: REDEMET/DECEA (usa a mesma API_KEY do projeto), NOAA Aviation Weather Center,
+   NOAA SWPC e Open-Meteo (GFS). Produtos sem feed público aberto mostram a fonte oficial. */
+(function(){
+'use strict';
+var p2=function(n){return String(n).padStart(2,'0')};
+
+/* ---------- funções puras (decodificadores) ---------- */
+var WX={MI:'baixo',BC:'bancos de',PR:'parcial',DR:'levantada baixa de',BL:'soprada de',SH:'pancadas de',TS:'trovoada com',FZ:'congelante',DZ:'garoa',RA:'chuva',SN:'neve',SG:'grãos de neve',PL:'pelotas de gelo',GR:'granizo',GS:'granizo pequeno',UP:'precipitação desconhecida',BR:'névoa úmida',FG:'nevoeiro',FU:'fumaça',VA:'cinza vulcânica',DU:'poeira',SA:'areia',HZ:'névoa seca',PO:'redemoinhos',SQ:'rajada (squall)',FC:'tornado/tromba d\'água',SS:'tempestade de areia',DS:'tempestade de poeira'};
+var WXRE=/^(-|\+|VC)?((?:MI|BC|PR|DR|BL|SH|TS|FZ)?(?:DZ|RA|SN|SG|PL|GR|GS|UP|BR|FG|FU|VA|DU|SA|HZ|PO|SQ|FC|SS|DS)+|TS)$/;
+function decWx(t){
+  var m=t.match(WXRE);if(!m)return null;
+  var pre=m[1]==='-'?'leve ':m[1]==='+'?'forte ':m[1]==='VC'?'nas vizinhanças: ':'';
+  var parts=m[2].match(/.{2}/g).map(function(x){return WX[x]||x});
+  return pre+parts.join(' ');
+}
+function decMetar(text){
+  var tk=String(text||'').replace(/=+\s*$/,'').split(/\s+/),rows=[],sky=[],wx=[],o={},ceil=99999,visM=null,m,seenWind=false,rmk=false;
+  for(var i=0;i<tk.length;i++){
+    var k=tk[i];
+    if(k==='RMK'){rmk=true;continue}
+    if(rmk)continue;
+    if((m=k.match(/^(\d{2})(\d{2})(\d{2})Z$/))){o.time='dia '+m[1]+' · '+m[2]+':'+m[3]+' UTC';continue}
+    if((m=k.match(/^(VRB|\d{3})(\d{2,3})(?:G(\d{2,3}))?KT$/))){seenWind=true;o.wind=(m[1]==='VRB'?'variável':m[1]+'°')+' '+(+m[2])+' kt'+(m[3]?' (rajadas '+(+m[3])+' kt)':'');continue}
+    if(k==='CAVOK'){visM=10000;o.vis='≥ 10 km';sky.push('CAVOK (sem nuvens significativas)');continue}
+    if(seenWind&&visM===null&&/^\d{4}$/.test(k)){visM=+k;o.vis=k==='9999'?'≥ 10 km':(+k>=1000?(+k/1000).toFixed(+k%1000?1:0)+' km':(+k)+' m');continue}
+    if((m=k.match(/^(\d+)SM$/))){visM=+m[1]*1609;o.vis=m[1]+' SM';continue}
+    if((m=k.match(/^(FEW|SCT|BKN|OVC)(\d{3})(CB|TCU)?$/))){
+      var n={FEW:'poucas',SCT:'esparsas',BKN:'fragmentadas',OVC:'encoberto'}[m[1]],ft=+m[2]*100;
+      sky.push(n+' a '+ft+' ft'+(m[3]?' ('+m[3]+')':''));
+      if(m[1]==='BKN'||m[1]==='OVC')ceil=Math.min(ceil,ft);continue}
+    if((m=k.match(/^VV(\d{3})$/))){sky.push('visibilidade vertical '+(+m[1]*100)+' ft');ceil=Math.min(ceil,+m[1]*100);continue}
+    if(k==='NSC'||k==='SKC'||k==='CLR'||k==='NCD'){sky.push('sem nuvens significativas');continue}
+    if((m=k.match(/^(M?\d{2})\/(M?\d{2})?$/))){var f=function(s){return s?(s[0]==='M'?-1:1)*+s.replace('M',''):null};o.temp=f(m[1]);o.dew=f(m[2]);continue}
+    if((m=k.match(/^Q(\d{4})$/))){o.qnh=(+m[1])+' hPa';continue}
+    if((m=k.match(/^A(\d{4})$/))){o.qnh=(+m[1]/100).toFixed(2)+' inHg';continue}
+    var w=decWx(k);if(w){wx.push(w);continue}
+  }
+  if(o.time)rows.push(['Observação',o.time]);
+  if(o.wind)rows.push(['Vento',o.wind]);
+  if(o.vis)rows.push(['Visibilidade',o.vis]);
+  if(wx.length)rows.push(['Tempo presente',wx.join('; ')]);
+  if(sky.length)rows.push(['Nuvens',sky.join(', ')]);
+  if(o.temp!=null)rows.push(['Temp./Orvalho',o.temp+' °C / '+(o.dew==null?'—':o.dew+' °C')]);
+  if(o.qnh)rows.push(['QNH',o.qnh]);
+  var cat=null;
+  if(visM!==null||ceil<99999||sky.length){
+    var v=visM===null?99999:visM;
+    cat=(ceil<500||v<1600)?'LIFR':(ceil<1000||v<4800)?'IFR':(ceil<3000||v<8000)?'MVFR':'VFR';
+  }
+  return {rows:rows,cat:cat};
+}
+function resolveDay(dd,hh,mm,ref){
+  var y=ref.getUTCFullYear(),mo=ref.getUTCMonth(),d=new Date(Date.UTC(y,mo,dd,hh,mm||0)),diff=d-ref;
+  if(diff>20*864e5)d=new Date(Date.UTC(y,mo-1,dd,hh,mm||0));
+  else if(diff<-20*864e5)d=new Date(Date.UTC(y,mo+1,dd,hh,mm||0));
+  return d;
+}
+function parseTaf(txt,ref){
+  var tk=String(txt||'').replace(/=/g,' ').trim().split(/\s+/),i=0,m;
+  while(i<tk.length&&!/^\d{4}\/\d{4}$/.test(tk[i]))i++;
+  if(i>=tk.length)return null;
+  var v=tk[i].split('/'),vs=resolveDay(+v[0].slice(0,2),+v[0].slice(2),0,ref),ve=resolveDay(+v[1].slice(0,2),+v[1].slice(2),0,ref);
+  var segs=[],cur={type:'BASE',from:vs,to:ve,tokens:[]};
+  for(var j=i+1;j<tk.length;j++){
+    var t=tk[j];
+    if((m=t.match(/^FM(\d{2})(\d{2})(\d{2})$/))){segs.push(cur);cur={type:'FM',from:resolveDay(+m[1],+m[2],+m[3],ref),to:ve,tokens:[]};}
+    else if(t==='BECMG'||t==='TEMPO'||/^PROB\d{2}$/.test(t)){
+      var label=t,k=j+1;
+      if(/^PROB\d{2}$/.test(t)&&tk[k]==='TEMPO'){label=t+' TEMPO';k++}
+      var tm=(tk[k]||'').match(/^(\d{2})(\d{2})\/(\d{2})(\d{2})$/);
+      if(tm){segs.push(cur);cur={type:label,from:resolveDay(+tm[1],+tm[2],0,ref),to:resolveDay(+tm[3],+tm[4],0,ref),tokens:[]};j=k}
+      else cur.tokens.push(t);
+    }else cur.tokens.push(t);
+  }
+  segs.push(cur);
+  var fms=segs.filter(function(s){return s.type==='FM'}).sort(function(a,b){return a.from-b.from});
+  segs[0].to=fms.length?fms[0].from:ve;
+  fms.forEach(function(s,ix){s.to=ix+1<fms.length?fms[ix+1].from:ve});
+  return {head:tk.slice(0,i+1).join(' '),vs:vs,ve:ve,segs:segs};
+}
+function tafAt(taf,T){
+  var prev=null,done=[],trans=[],temp=[];
+  taf.segs.forEach(function(s){
+    if(s.type==='BASE'){if(T>=s.from&&T<s.to)prev=s}
+    else if(s.type==='FM'){if(T>=s.from&&T<s.to)prev=s}
+    else if(s.type==='BECMG'){if(T>=s.to)done.push(s);else if(T>=s.from)trans.push(s)}
+    else{if(T>=s.from&&T<s.to)temp.push(s)}
+  });
+  if(!prev&&T>=taf.segs[0].to){var fm=taf.segs.filter(function(s){return s.type==='FM'&&T>=s.from&&T<s.to})[0];prev=fm||null}
+  done=done.filter(function(s){return !prev||s.from>=prev.from});
+  return {prev:prev,done:done,trans:trans,temp:temp,outside:T<taf.vs||T>=taf.ve};
+}
+try{window.__cgAvnPure={decMetar:decMetar,decWx:decWx,parseTaf:parseTaf,tafAt:tafAt}}catch(_){}
+
+/* ---------- interface ---------- */
+var panel=document.getElementById('cgAvnPanel');
+if(!panel)return;
+var $=function(id){return document.getElementById(id)};
+function el(tag,cls,txt){var e=document.createElement(tag);if(cls)e.className=cls;if(txt!=null)e.textContent=txt;return e}
+var RED='https://api-redemet.decea.mil.br',AWX='https://aviationweather.gov/api/data';
+function key(){try{return typeof API_KEY!=='undefined'?API_KEY:''}catch(_){return ''}}
+
+var AP={SBGR:[-23.435,-46.473,'Guarulhos'],SBSP:[-23.626,-46.656,'Congonhas'],SBKP:[-23.007,-47.134,'Campinas/Viracopos'],SBGL:[-22.809,-43.250,'Rio/Galeão'],SBRJ:[-22.910,-43.163,'Rio/Santos Dumont'],SBBR:[-15.871,-47.918,'Brasília'],SBCF:[-19.624,-43.972,'Belo Horizonte/Confins'],SBCT:[-25.532,-49.176,'Curitiba/Afonso Pena'],SBBI:[-25.405,-49.232,'Curitiba/Bacacheri'],SBLO:[-23.333,-51.130,'Londrina'],SBMG:[-23.476,-52.012,'Maringá'],SBFI:[-25.595,-54.487,'Foz do Iguaçu'],SBPA:[-29.994,-51.171,'Porto Alegre'],SBCX:[-29.197,-51.188,'Caxias do Sul'],SBFL:[-27.670,-48.547,'Florianópolis'],SBJV:[-26.224,-48.797,'Joinville'],SBSV:[-12.911,-38.331,'Salvador'],SBRF:[-8.126,-34.923,'Recife'],SBFZ:[-3.776,-38.533,'Fortaleza'],SBNT:[-5.911,-35.248,'Natal'],SBMO:[-9.511,-35.792,'Maceió'],SBAR:[-10.984,-37.070,'Aracaju'],SBJP:[-7.146,-34.949,'João Pessoa'],SBSL:[-2.585,-44.234,'São Luís'],SBTE:[-5.060,-42.824,'Teresina'],SBBE:[-1.379,-48.476,'Belém'],SBEG:[-3.039,-60.050,'Manaus'],SBBV:[2.846,-60.690,'Boa Vista'],SBMQ:[0.051,-51.072,'Macapá'],SBRB:[-9.869,-67.898,'Rio Branco'],SBPV:[-8.709,-63.902,'Porto Velho'],SBCY:[-15.653,-56.117,'Cuiabá'],SBCG:[-20.469,-54.673,'Campo Grande'],SBGO:[-16.632,-49.221,'Goiânia'],SBPJ:[-10.292,-48.357,'Palmas'],SBVT:[-20.258,-40.286,'Vitória']};
+var FIRS=[['SBAZ','FIR Amazônica'],['SBBS','FIR Brasília'],['SBCW','FIR Curitiba'],['SBRE','FIR Recife'],['SBAO','FIR Oceânica Atlântico']];
+var VOLMET_LIST=['SBGR','SBSP','SBKP','SBBR','SBGL','SBCF','SBCT','SBPA','SBSV','SBRF','SBFZ'];
+var LK={
+  redemet:['REDEMET (DECEA)','https://www.redemet.aer.mil.br/'],
+  aisweb:['AISWEB (DECEA)','https://aisweb.decea.mil.br/'],
+  awc:['Aviation Weather Center (NOAA)','https://aviationweather.gov/'],
+  vaacba:['VAAC Buenos Aires','https://www.smn.gob.ar/vaac'],
+  vaacwa:['VAAC Washington','https://www.ssd.noaa.gov/VAAC/'],
+  nhc:['National Hurricane Center','https://www.nhc.noaa.gov/'],
+  swpc:['NOAA SWPC','https://www.swpc.noaa.gov/']
+};
+
+var GROUPS=[
+ {n:'OBSERVAÇÕES',ico:'◉',items:[
+  ['metar','METAR','Observação regular do aeródromo'],
+  ['speci','SPECI','Observação especial, por mudança significativa'],
+  ['metrep','MET REPORT / SPECIAL','Observações para uso local']]},
+ {n:'PREVISÃO',ico:'↗',items:[
+  ['taf','TAF / TAF AMD / TAF COR','Previsão de aeródromo, emendada ou corrigida'],
+  ['trend','TREND','Tendência para as próximas 2 h'],
+  ['tkof','Previsão de decolagem','Condições previstas para a partida'],
+  ['gamet','GAMET','Previsão de área para níveis baixos'],
+  ['sigwx','SIGWX','Carta de tempo significativo'],
+  ['windtemp','WIND/TEMP','Vento e temperatura em altitude']]},
+ {n:'AVISOS E ALERTAS',ico:'⚠',items:[
+  ['sigmet','SIGMET','Fenômenos perigosos em rota'],
+  ['airmet','AIRMET','Fenômenos em rota nos níveis baixos'],
+  ['aviso','Aviso de aeródromo','Riscos para aeronaves no solo e instalações'],
+  ['cortante','Aviso/alerta de cortante de vento','Windshear na aproximação ou decolagem']]},
+ {n:'ADVISORIES DE CENTROS ESPECIALIZADOS',ico:'☁',items:[
+  ['vaa','VAA / VAG','Cinzas vulcânicas, em texto e gráfico'],
+  ['qva','QVA','Informação quantitativa de cinzas vulcânicas'],
+  ['tca','TCA / TCG','Ciclones tropicais, em texto e gráfico'],
+  ['swxa','SWXA','Clima espacial (GNSS, HF, radiação)']]},
+ {n:'INFORMES DE AERONAVES',ico:'✈',items:[
+  ['airep','AIREP / AIREP SPECIAL','Reportes em voo'],
+  ['pirep','PIREP','Reporte de piloto'],
+  ['amdar','AMDAR','Dados automáticos da aeronave']]},
+ {n:'DIFUSÃO AO VOO',ico:'📡',items:[
+  ['atis','ATIS / D-ATIS','Informação do terminal, por voz ou datalink'],
+  ['volmet','VOLMET / D-VOLMET','Informação meteorológica para aeronaves em voo']]}
+];
+var NAMES={};GROUPS.forEach(function(g){g.items.forEach(function(i){NAMES[i[0]]=i[1]})});
+
+/* ---------- rede ---------- */
+async function getText(url,mode){
+  var routes=mode==='direct'?[function(u){return u}]:[function(u){return u},function(u){return 'https://corsproxy.io/?url='+encodeURIComponent(u)},function(u){return 'https://api.allorigins.win/raw?url='+encodeURIComponent(u)}];
+  var last;
+  for(var i=0;i<routes.length;i++){
+    var ctl=new AbortController(),t=setTimeout(function(){ctl.abort()},15000);
+    try{var r=await fetch(routes[i](url),{signal:ctl.signal,cache:'no-store'});clearTimeout(t);if(!r.ok){last=new Error('HTTP '+r.status);continue}return await r.text()}
+    catch(e){clearTimeout(t);last=e}
+  }
+  throw last||new Error('falha de rede');
+}
+function collect(o,out){
+  out=out||[];
+  if(Array.isArray(o))o.forEach(function(x){collect(x,out)});
+  else if(o&&typeof o==='object'){
+    if(typeof o.mens==='string')out.push({text:o.mens.trim(),time:String(o.validade_inicial||o.recebimento||'').replace(/:\d{2}$/,''),loc:o.id_localidade||''});
+    else Object.keys(o).forEach(function(k){collect(o[k],out)});
+  }
+  return out;
+}
+async function redemetMsgs(types,loc,hours){
+  var now=new Date(),ini=new Date(now-hours*36e5);
+  var f=function(d){return d.getUTCFullYear()+p2(d.getUTCMonth()+1)+p2(d.getUTCDate())+p2(d.getUTCHours())};
+  for(var i=0;i<types.length;i++){
+    try{
+      var u=RED+'/mensagens/'+types[i]+'/'+encodeURIComponent(loc)+'?'+new URLSearchParams({api_key:key(),data_ini:f(ini),data_fim:f(now)});
+      var rows=collect(JSON.parse(await getText(u,'direct')));
+      if(rows.length){rows.sort(function(a,b){return a.time<b.time?1:a.time>b.time?-1:0});return rows}
+    }catch(_){}
+  }
+  return null;
+}
+function splitRaw(txt){
+  var out=[];
+  String(txt||'').split(/\r?\n/).forEach(function(l){
+    if(!l.trim())return;
+    if(/^\s/.test(l)&&out.length)out[out.length-1]+='\n'+l.trim();else out.push(l.trim());
+  });
+  return out;
+}
+var COORD={};
+async function coords(icao){
+  if(AP[icao])return AP[icao];
+  if(COORD[icao])return COORD[icao];
+  try{var j=JSON.parse(await getText(AWX+'/metar?ids='+icao+'&format=json'));if(j&&j[0]&&j[0].lat!=null){COORD[icao]=[+j[0].lat,+j[0].lon,icao];return COORD[icao]}}catch(_){}
+  return null;
+}
+
+/* ---------- contexto ---------- */
+function ctx(){
+  var icao=($('cgAvnIcao').value||'').trim().toUpperCase();
+  var tv=($('cgAvnTime').value||'').split(':'),now=new Date();
+  var T=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate(),+tv[0]||now.getUTCHours(),+tv[1]||0));
+  if(T<now-2*36e5)T=new Date(T.getTime()+864e5);
+  return {icao:icao,fir:$('cgAvnFir').value,hours:+$('cgAvnHours').value||3,T:T};
+}
+function needIcao(c){if(!/^[A-Z]{4}$/.test(c.icao))throw new Error('Informe um código ICAO de 4 letras (ex.: SBGR).')}
+function fmtT(d){return p2(d.getUTCDate())+'/'+p2(d.getUTCMonth()+1)+' '+p2(d.getUTCHours())+':'+p2(d.getUTCMinutes())+'Z'}
+
+/* ---------- blocos reutilizáveis ---------- */
+function metarBlock(r,c){
+  var d=decMetar(r.text),isS=/^SPECI\b/.test(r.text);
+  return {head:(isS?'SPECI':'METAR')+' · '+(r.loc||c.icao)+(r.time?' · '+r.time+' UTC':''),text:r.text,badge:d.cat?[d.cat,'cavn-'+d.cat.toLowerCase()]:null,decode:d.rows};
+}
+async function getMetars(c,hours){
+  var rows=await redemetMsgs(['metar','speci'],c.icao,hours),src='REDEMET/DECEA';
+  if(!rows||!rows.length){
+    try{rows=splitRaw(await getText(AWX+'/metar?ids='+c.icao+'&format=raw&hours='+hours)).map(function(x){return {text:x}});src='aviationweather.gov (NOAA)'}catch(_){rows=[]}
+  }
+  return {rows:rows,src:src};
+}
+async function getTaf(c){
+  var rows=await redemetMsgs(['taf'],c.icao,12),src='REDEMET/DECEA';
+  if(!rows||!rows.length){
+    try{rows=splitRaw(await getText(AWX+'/taf?ids='+c.icao+'&format=raw')).map(function(x){return {text:x}});src='aviationweather.gov (NOAA)'}catch(_){rows=[]}
+  }
+  return {rows:rows,src:src};
+}
+function tafBadge(text){
+  if(/\bAMD\b/.test(text))return ['AMD','cavn-amd'];
+  if(/\bCOR\b/.test(text))return ['COR','cavn-cor'];
+  return null;
+}
+/* produto de mensagens textuais genérico: REDEMET -> (opcional) NOAA */
+function msgProduct(o){
+  return async function(c){
+    var loc=o.fir?c.fir:c.icao;
+    if(!o.fir)needIcao(c);
+    var rows=await redemetMsgs(o.types,loc,o.hours||c.hours),src='REDEMET/DECEA';
+    if((!rows||!rows.length)&&o.awx){
+      try{rows=await o.awx(c);src='aviationweather.gov (NOAA)'}catch(_){rows=null}
+    }
+    rows=(rows||[]).filter(o.filter||function(){return true}).slice(0,25);
+    var res={title:o.label+' · '+loc,source:rows.length?src:null,links:o.links||[LK.redemet,LK.awc]};
+    if(!rows.length){res.note=o.empty||('Nenhuma mensagem '+o.label+' encontrada para '+loc+' nas últimas '+(o.hours||c.hours)+' h — ou a fonte não respondeu agora.');return res}
+    res.blocks=rows.map(function(r){return {head:o.label+' · '+(r.loc||loc)+(r.time?' · '+r.time+' UTC':''),text:r.text}});
+    return res;
+  };
+}
+
+/* ---------- produtos ---------- */
+var H={};
+H.metar=async function(c){
+  needIcao(c);
+  var g=await getMetars(c,c.hours),rows=g.rows.filter(function(r){return !/^SPECI\b/.test(r.text)}).slice(0,24);
+  var res={title:'METAR · '+c.icao,source:rows.length?g.src:null,links:[LK.redemet,LK.awc]};
+  if(!rows.length)res.note='Nenhum METAR de '+c.icao+' nas últimas '+c.hours+' h. Confira o código ICAO ou tente outro horário.';
+  else res.blocks=rows.map(function(r){return metarBlock(r,c)});
+  return res;
+};
+H.speci=async function(c){
+  needIcao(c);
+  var g=await getMetars(c,Math.max(c.hours,6)),rows=g.rows.filter(function(r){return /^SPECI\b/.test(r.text)}).slice(0,24);
+  var res={title:'SPECI · '+c.icao,source:rows.length?g.src:null,links:[LK.redemet,LK.awc]};
+  if(!rows.length)res.note='Nenhum SPECI de '+c.icao+' nas últimas '+Math.max(c.hours,6)+' h (só é emitido quando há mudança significativa).';
+  else res.blocks=rows.map(function(r){return metarBlock(r,c)});
+  return res;
+};
+async function localRef(c,what){
+  needIcao(c);
+  var g=await getMetars(c,3),r=g.rows[0];
+  var res={title:what+' · '+c.icao,links:[LK.redemet,LK.aisweb],
+    note:what+' é um produto de uso local, entregue no próprio aeródromo (ATC, operadores) e sem feed público aberto. Abaixo, o último METAR/SPECI do mesmo aeródromo serve só como referência — não é o '+what+'.'};
+  if(r){res.source=g.src;res.blocks=[metarBlock(r,c)]}
+  return res;
+}
+H.metrep=function(c){return localRef(c,'MET REPORT / SPECIAL')};
+H.atis=function(c){
+  return localRef(c,'ATIS / D-ATIS').then(function(r){
+    r.note='ATIS e D-ATIS são difundidos por voz (frequência do aeródromo) ou datalink e não têm feed público aberto. A frequência fica no AIP/AISWEB. O último METAR/SPECI abaixo é só referência — não é o ATIS.';
+    return r;
+  });
+};
+H.taf=async function(c){
+  needIcao(c);
+  var g=await getTaf(c),rows=g.rows.slice(0,8);
+  var res={title:'TAF / TAF AMD / TAF COR · '+c.icao,source:rows.length?g.src:null,links:[LK.redemet,LK.awc]};
+  if(!rows.length)res.note='Nenhum TAF de '+c.icao+' encontrado (nem todo aeródromo emite TAF).';
+  else res.blocks=rows.map(function(r){
+    var m=r.text.match(/^(TAF(?:\s+(?:AMD|COR))?)/);
+    return {head:(m?m[1]:'TAF')+' · '+(r.loc||c.icao)+(r.time?' · '+r.time+' UTC':''),text:r.text,badge:tafBadge(r.text)};
+  });
+  return res;
+};
+H.trend=async function(c){
+  needIcao(c);
+  var g=await getMetars(c,3),rows=g.rows.slice(0,3);
+  var res={title:'TREND · '+c.icao,source:rows.length?g.src:null,links:[LK.redemet]};
+  if(!rows.length){res.note='Sem METAR/SPECI recente de '+c.icao+' para extrair o TREND.';return res}
+  var found=false;
+  res.blocks=rows.map(function(r){
+    var t=r.text.replace(/=+\s*$/,''),m=t.match(/\b(NOSIG|(?:BECMG|TEMPO)\b[\s\S]*?)(?=\bRMK\b|$)/);
+    if(m)found=true;
+    return {head:'TREND · '+(r.loc||c.icao)+(r.time?' · '+r.time+' UTC':''),text:m?m[1].trim():'(sem grupo de tendência neste relatório)'};
+  });
+  if(!found)res.note='Os METAR/SPECI recentes não trazem TREND — alguns aeródromos (inclusive vários do Brasil) não anexam tendência. Quando existir, ela aparece aqui (NOSIG, BECMG ou TEMPO, válida por 2 h).';
+  return res;
+};
+H.tkof=async function(c){
+  needIcao(c);
+  var g=await getTaf(c),res={title:'Previsão de decolagem · '+c.icao+' · '+fmtT(c.T),links:[LK.redemet,LK.aisweb]};
+  var r=g.rows[0];
+  if(!r){res.note='Sem TAF de '+c.icao+' para compor a previsão de decolagem.';return res}
+  var taf=parseTaf(r.text,new Date());
+  if(!taf){res.note='Não consegui interpretar o TAF recebido.';res.blocks=[{head:'TAF',text:r.text}];return res}
+  var at=tafAt(taf,c.T),blocks=[],line=function(s){return s.tokens.filter(function(t){return !/^T[XN]M?\d+\/\d{4}Z$/.test(t)}).join(' ')};
+  res.source=g.src+' · derivado do TAF vigente';
+  if(at.outside)res.note='O horário escolhido está fora da validade do TAF ('+fmtT(taf.vs)+' → '+fmtT(taf.ve)+'). Resultado pouco confiável.';
+  var prev=at.prev?line(at.prev):'';
+  at.done.forEach(function(s){prev+=' '+line(s)});
+  var d=decMetar(prev);
+  blocks.push({head:'PREVALECENTE às '+fmtT(c.T),text:prev.trim()||'(sem grupos)',badge:d.cat?[d.cat,'cavn-'+d.cat.toLowerCase()]:null,decode:d.rows.filter(function(x){return x[0]!=='Observação'})});
+  at.trans.forEach(function(s){blocks.push({head:'EM TRANSIÇÃO · BECMG '+fmtT(s.from)+' → '+fmtT(s.to),text:line(s)})});
+  at.temp.forEach(function(s){blocks.push({head:s.type+' · '+fmtT(s.from)+' → '+fmtT(s.to),text:line(s)})});
+  if(!at.trans.length&&!at.temp.length)blocks.push({head:'MUDANÇAS',text:'Nenhuma mudança temporária ou em transição cobre este horário.'});
+  blocks.push({head:'TAF ORIGINAL',text:r.text,badge:tafBadge(r.text)});
+  res.blocks=blocks;
+  if(!res.note)res.note='Previsão de decolagem montada a partir do TAF; não é o produto oficial (TAF de decolagem emitido pelo órgão MET).';
+  return res;
+};
+H.gamet=msgProduct({types:['gamet'],label:'GAMET',fir:true,hours:12,links:[LK.redemet],empty:'Nenhum GAMET disponível para esta FIR agora (ou a fonte não respondeu). Consulte a REDEMET.'});
+H.airmet=msgProduct({types:['airmet'],label:'AIRMET',fir:true,hours:12,links:[LK.redemet,LK.awc],empty:'Nenhum AIRMET vigente para esta FIR.'});
+H.aviso=msgProduct({types:['aviso'],label:'AVISO DE AERÓDROMO',hours:12,links:[LK.redemet],empty:'Nenhum aviso de aeródromo vigente.'});
+H.cortante=msgProduct({types:['aviso_cortante','cortante'],label:'AVISO DE CORTANTE DE VENTO',hours:12,links:[LK.redemet],empty:'Nenhum aviso/alerta de cortante de vento vigente.'});
+H.sigmet=msgProduct({types:['sigmet'],label:'SIGMET',fir:true,hours:12,links:[LK.redemet,LK.awc],
+  awx:async function(c){
+    var j=JSON.parse(await getText(AWX+'/isigmet?format=json')),out=[];
+    (Array.isArray(j)?j:[]).forEach(function(r){
+      var raw=r.rawSigmet||r.raw_text||r.text||'';
+      if(String(r.firId||'').indexOf(c.fir)===0||String(raw).indexOf(c.fir)>=0)out.push({text:String(raw).trim(),time:r.validTimeFrom?new Date(r.validTimeFrom*1000).toISOString().slice(0,16).replace('T',' '):'',loc:c.fir});
+    });
+    return out;
+  },empty:'Nenhum SIGMET vigente para esta FIR.'});
+H.vaa=msgProduct({types:['vaa','vag'],label:'VAA / VAG',fir:true,hours:48,links:[LK.vaacba,LK.vaacwa,LK.redemet],empty:'Sem advisory de cinzas vulcânicas disponível aqui. Os centros responsáveis (VAAC) publicam o texto e o gráfico:'});
+H.qva=msgProduct({types:['qva'],label:'QVA',fir:true,hours:48,links:[LK.vaacba,LK.vaacwa,LK.redemet],empty:'Sem QVA (informação quantitativa de cinzas) disponível aqui. Consulte o VAAC responsável:'});
+H.tca=msgProduct({types:['tca','tcg'],label:'TCA / TCG',fir:true,hours:48,links:[LK.nhc,LK.redemet],empty:'Sem advisory de ciclone tropical disponível aqui. Fonte oficial do Atlântico:'});
+H.airep=msgProduct({types:['airep'],label:'AIREP',hours:12,links:[LK.redemet,LK.awc],
+  awx:async function(c){
+    var t=await getText(AWX+'/pirep?id='+c.icao+'&distance=300&age='+c.hours+'&format=raw');
+    return splitRaw(t).filter(function(x){return /\bARP\b|AIREP/.test(x)}).map(function(x){return {text:x}});
+  },empty:'Nenhum AIREP nas últimas horas para esta região.'});
+H.pirep=msgProduct({types:['pirep'],label:'PIREP',hours:12,links:[LK.redemet,LK.awc],
+  awx:async function(c){
+    var t=await getText(AWX+'/pirep?id='+c.icao+'&distance=300&age='+c.hours+'&format=raw');
+    return splitRaw(t).filter(function(x){return !/\bARP\b|AIREP/.test(x)}).map(function(x){return {text:x}});
+  },empty:'Nenhum PIREP num raio de 300 NM nas últimas horas (a cobertura de reportes fora de EUA/Europa é esparsa).'});
+H.amdar=async function(){
+  return {title:'AMDAR',note:'O AMDAR (dados automáticos da aeronave) é distribuído às centrais meteorológicas por canais restritos da OMM e não tem feed público aberto. Os dados entram nos modelos numéricos; para observá-los, use os produtos de vento/temperatura (produto WIND/TEMP) ou a fonte oficial.',links:[LK.awc,LK.redemet]};
+};
+H.sigwx=async function(c){
+  var res={title:'SIGWX · '+c.fir,links:[LK.redemet,LK.awc]},imgs=[];
+  try{
+    var txt=await getText(RED+'/produtos/sigwx?'+new URLSearchParams({api_key:key()}),'direct'),re=/(https?:\/\/[^"'\\\s]+|\/[^"'\\\s]+)\.(?:png|gif|jpe?g)/gi,m;
+    while((m=re.exec(txt))&&imgs.length<4){var u=m[0].replace(/\\\//g,'/');imgs.push(u[0]==='/'?RED+u:u)}
+  }catch(_){}
+  if(imgs.length){res.source='REDEMET/DECEA';res.images=imgs}
+  else res.note='Não consegui obter a carta SIGWX pela API agora. A carta de tempo significativo (baixo/médio/alto nível) fica na REDEMET.';
+  return res;
+};
+H.windtemp=async function(c){
+  needIcao(c);
+  var res={title:'WIND/TEMP · '+c.icao+' · '+fmtT(c.T),links:[LK.redemet,LK.awc]},pos=await coords(c.icao);
+  if(!pos){res.note='Não encontrei as coordenadas de '+c.icao+'.';return res}
+  var L=[[925,'FL025'],[850,'FL050'],[700,'FL100'],[600,'FL140'],[500,'FL180'],[400,'FL240'],[300,'FL300'],[250,'FL340'],[200,'FL390']];
+  var vars=L.map(function(l){return 'temperature_'+l[0]+'hPa,wind_speed_'+l[0]+'hPa,wind_direction_'+l[0]+'hPa'}).join(',');
+  var q='?latitude='+pos[0]+'&longitude='+pos[1]+'&hourly='+vars+'&wind_speed_unit=kn&forecast_days=3&timezone=UTC',j;
+  try{j=JSON.parse(await getText('https://api.open-meteo.com/v1/gfs'+q))}catch(_){j=JSON.parse(await getText('https://api.open-meteo.com/v1/forecast'+q))}
+  var tm=j.hourly.time,best=0,bd=1e18;
+  tm.forEach(function(s,i){var d=Math.abs(new Date(s+':00Z')-c.T);if(d<bd){bd=d;best=i}});
+  var lines=['NÍVEL   VENTO       TEMP'];
+  L.forEach(function(l){
+    var h=j.hourly,dd=h['wind_direction_'+l[0]+'hPa'][best],ss=h['wind_speed_'+l[0]+'hPa'][best],tt=h['temperature_'+l[0]+'hPa'][best];
+    if(dd==null)return;
+    lines.push(l[1]+'   '+String(Math.round(dd)%360).padStart(3,'0')+'/'+String(Math.round(ss)).padStart(3,'0')+'KT   '+(tt>=0?'+':'')+Math.round(tt)+' °C');
+  });
+  res.source='NOAA GFS via Open-Meteo · válido '+tm[best].replace('T',' ')+'Z';
+  res.blocks=[{head:'WIND/TEMP · '+c.icao+' ('+pos[0].toFixed(2)+', '+pos[1].toFixed(2)+')',text:lines.join('\n')}];
+  res.note='Perfil de vento e temperatura do modelo GFS no ponto do aeródromo, convertido de níveis de pressão para FL aproximados. Não é o WINTEM oficial emitido pelo centro mundial de previsão de área (WAFC).';
+  return res;
+};
+H.swxa=async function(){
+  var res={title:'SWXA · Clima espacial',links:[LK.swpc]};
+  try{
+    var j=JSON.parse(await getText('https://services.swpc.noaa.gov/products/alerts.json'));
+    var rows=(Array.isArray(j)?j:[]).slice(0,8);
+    if(!rows.length)throw new Error('vazio');
+    res.source='NOAA SWPC · alertas e avisos que alimentam os SWXA';
+    res.blocks=rows.map(function(r){
+      var t=String(r.message||'').replace(/\r/g,'').replace(/\n{3,}/g,'\n\n').trim();
+      return {head:(r.product_id||'SWPC')+' · '+String(r.issue_datetime||'').slice(0,16)+' UTC',text:t.length>900?t.slice(0,900)+' […]':t};
+    });
+    res.note='Os SWXA (advisories ICAO de GNSS, HF e radiação) são emitidos pelos centros globais de clima espacial; abaixo estão os alertas/avisos do SWPC/NOAA, que são a base deles.';
+  }catch(e){res.note='Não consegui ler os alertas do SWPC agora.'}
+  return res;
+};
+H.volmet=async function(){
+  var res={title:'VOLMET / D-VOLMET · composição de texto',links:[LK.aisweb,LK.redemet]},lines=[];
+  try{
+    var t=await getText(AWX+'/metar?ids='+VOLMET_LIST.join(',')+'&format=raw&hours=2'),seen={};
+    splitRaw(t).forEach(function(l){var m=l.match(/^(?:METAR\s+|SPECI\s+)?([A-Z]{4})\b/);if(m&&!seen[m[1]]){seen[m[1]]=1;lines.push(l)}});
+    res.source='aviationweather.gov (NOAA)';
+  }catch(_){
+    for(var i=0;i<VOLMET_LIST.length&&lines.length<8;i++){var r=await redemetMsgs(['metar'],VOLMET_LIST[i],3);if(r&&r[0])lines.push(r[0].text);}
+    if(lines.length)res.source='REDEMET/DECEA';
+  }
+  if(lines.length){res.blocks=[{head:'ÚLTIMOS METAR/SPECI · AERÓDROMOS PRINCIPAIS',text:lines.join('\n')}];res.note='O VOLMET real é a difusão em voz/datalink (HF/VHF) de METAR, SPECI, TREND e SIGMET de vários aeródromos. Aqui está uma composição em texto com os principais aeródromos; não é a difusão oficial.'}
+  else res.note='Não consegui montar a composição agora. O VOLMET oficial é difundido por voz/datalink; frequências no AIP/AISWEB.';
+  return res;
+};
+
+/* ---------- renderização ---------- */
+var lastText='';
+function render(r){
+  var out=$('cgAvnOut'),all=[];
+  out.textContent='';
+  out.appendChild(el('div','cgavn-title',r.title||''));
+  if(r.source)out.appendChild(el('div','cgavn-src','Fonte: '+r.source));
+  if(r.note)out.appendChild(el('div','cgavn-note',r.note));
+  (r.blocks||[]).forEach(function(b){
+    var box=el('div','cgavn-msg'),h=el('div','cgavn-h');
+    h.appendChild(el('span',null,b.head||''));
+    if(b.badge)h.appendChild(el('span','cgavn-badge '+(b.badge[1]||''),b.badge[0]));
+    box.appendChild(h);
+    box.appendChild(el('pre',null,b.text));
+    if(b.decode&&b.decode.length){
+      var d=el('div','cgavn-dec');
+      b.decode.forEach(function(x){var s=el('span');s.appendChild(el('b',null,x[0]+': '));s.appendChild(document.createTextNode(x[1]));d.appendChild(s)});
+      box.appendChild(d);
+    }
+    out.appendChild(box);
+    all.push((b.head?b.head+'\n':'')+b.text);
+  });
+  (r.images||[]).forEach(function(u){
+    var a=document.createElement('a');a.href=u;a.target='_blank';a.rel='noopener noreferrer';
+    var im=new Image();im.src=u;im.alt='Carta';im.loading='lazy';im.className='cgavn-img';a.appendChild(im);out.appendChild(a);
+  });
+  if(r.links&&r.links.length){
+    var d2=el('div','cgavn-links');
+    r.links.forEach(function(l){var a=el('a',null,l[0]+' ↗');a.href=l[1];a.target='_blank';a.rel='noopener noreferrer';d2.appendChild(a)});
+    out.appendChild(d2);
+  }
+  lastText=all.join('\n\n');
+}
+var cur='metar',tok=0;
+async function run(id){
+  cur=id;
+  panel.querySelectorAll('.product[data-avn]').forEach(function(p){p.classList.toggle('active',p.dataset.avn===id)});
+  var my=++tok,out=$('cgAvnOut');
+  out.textContent='';out.appendChild(el('div','cgavn-load','Consultando '+NAMES[id]+'…'));
+  try{var r=await H[id](ctx());if(my===tok)render(r)}
+  catch(e){if(my===tok)render({title:NAMES[id],note:'Falha na consulta: '+(e&&e.message?e.message:e),links:[LK.redemet,LK.awc]})}
+}
+
+/* ---------- montagem ---------- */
+var tl=$('cgAvnList'),fir=$('cgAvnFir');
+Object.keys(AP).forEach(function(k){var o=document.createElement('option');o.value=k;o.label=AP[k][2];tl.appendChild(o)});
+FIRS.forEach(function(f){var o=document.createElement('option');o.value=f[0];o.textContent=f[0]+' · '+f[1];fir.appendChild(o)});
+var nw=new Date(Date.now()+36e5);$('cgAvnTime').value=p2(nw.getUTCHours())+':00';
+var gl=$('cgAvnGroups');
+GROUPS.forEach(function(g,gi){
+  var d=document.createElement('details');d.className='pg';d.dataset.group='avn'+gi;if(gi===0)d.open=true;
+  var s=document.createElement('summary');
+  s.appendChild(el('span','pg-ico',g.ico));s.appendChild(el('span','pg-name',g.n));s.appendChild(el('span','pg-count',String(g.items.length)));s.appendChild(el('i','pg-chev'));
+  d.appendChild(s);
+  var b=el('div','pg-body');
+  g.items.forEach(function(it){
+    var p=el('div','product');p.dataset.avn=it[0];
+    var w=document.createElement('div');w.appendChild(el('strong',null,it[1]));w.appendChild(el('small',null,it[2]));
+    p.appendChild(w);p.appendChild(el('div','dot'));
+    p.addEventListener('click',function(){run(it[0])});
+    b.appendChild(p);
+  });
+  d.appendChild(b);gl.appendChild(d);
+});
+$('cgAvnGo').addEventListener('click',function(){run(cur)});
+$('cgAvnIcao').addEventListener('keydown',function(e){if(e.key==='Enter')run(cur)});
+$('cgAvnIcao').addEventListener('input',function(){this.value=this.value.toUpperCase().replace(/[^A-Z]/g,'')});
+$('cgAvnCopy').addEventListener('click',function(){
+  var b=this;if(!lastText)return;
+  (navigator.clipboard?navigator.clipboard.writeText(lastText):Promise.reject()).then(function(){b.textContent='COPIADO ✓'},function(){b.textContent='SEM PERMISSÃO'}).then(function(){setTimeout(function(){b.textContent='COPIAR'},1500)});
+});
+$('cgAvnMap').addEventListener('click',async function(){
+  var c=ctx(),b=this;
+  try{needIcao(c)}catch(e){b.textContent='ICAO?';setTimeout(function(){b.textContent='📍 NO MAPA'},1500);return}
+  var pos=await coords(c.icao),map=window.map;
+  if(!pos||!map||!window.L){b.textContent='SEM MAPA';setTimeout(function(){b.textContent='📍 NO MAPA'},1500);return}
+  try{if(window.__cgAvnMarker)map.removeLayer(window.__cgAvnMarker)}catch(_){}
+  var g=await getMetars(c,3).catch(function(){return {rows:[]}}),txt=g.rows[0]?g.rows[0].text:'Sem METAR recente';
+  var pop=document.createElement('div');pop.appendChild(el('b',null,c.icao+(AP[c.icao]?' · '+AP[c.icao][2]:'')));pop.appendChild(document.createElement('br'));pop.appendChild(el('span',null,txt));pop.style.maxWidth='240px';pop.style.fontSize='11px';
+  window.__cgAvnMarker=L.marker([pos[0],pos[1]]).addTo(map).bindPopup(pop).openPopup();
+  map.flyTo([pos[0],pos[1]],9);
+});
 })();
 </script>
 </body>
