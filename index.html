@@ -8914,9 +8914,15 @@ function selectProduct(product){
 function selectedHistoryBaseHour(){
  const input=document.getElementById("loopDate");
  const value=input?.value;
- if(value && /^\\d{4}-\\d{2}-\\d{2}$/.test(value)){
-  // Usa o fim do dia escolhido em UTC para consultar o histórico daquela data.
-  return value.replaceAll("-","")+"23";
+ if(value && /^\d{4}-\d{2}-\d{2}$/.test(value)){
+  const now=utcHour();
+  const t=new Date();
+  const todayLocal=t.getFullYear()+"-"+String(t.getMonth()+1).padStart(2,"0")+"-"+String(t.getDate()).padStart(2,"0");
+  // Dia de hoje (ou futuro): usa a hora UTC atual. Pedir "23h" de hoje consultaria horas que ainda não existem.
+  if(value>=todayLocal)return now;
+  // Dia passado: usa o fim do dia escolhido em UTC, nunca depois de agora.
+  const picked=value.replaceAll("-","")+"23";
+  return picked>now?now:picked;
  }
  return utcHour();
 }
@@ -8942,7 +8948,7 @@ function buildURL(dataHour=selectedHistoryBaseHour(),frameLimit=15){
  return API[currentProduct]+"?"+params.toString();
 }
 
-async function fetchSelectedFrames(signal){
+async function fetchSelectedFrames(signal,onPartial){
  const requested=selectedFrameCount();
  const collected=new Map();
  const counter=document.getElementById("frameCounter");
@@ -9008,6 +9014,10 @@ async function fetchSelectedFrames(signal){
  }
  // Lote 0 primeiro: dele se descobre o intervalo entre quadros e o tamanho do recuo.
  await fetchBatch(0);
+ // Primeira imagem rápida: entrega o 1o lote já, sem esperar os outros ~13 lotes do histórico.
+ if(typeof onPartial==="function"&&collected.size){
+  try{onPartial([...collected.values()].sort((a,b)=>String(a.time).localeCompare(String(b.time))));}catch(_){}
+ }
  learnStride();
  const perBatch=intervalMin?Math.max(1,Math.round(strideH*60/intervalMin)):4;
  const maxBatches=Math.min(240,Math.ceil(requested/perBatch)+10);
@@ -9586,10 +9596,17 @@ async function showFrame(index){
  // no loop, um quadro lento não trava a animação: mostra o original e o SUPER RES entra na volta seguinte
  let slow=false;
  const pendingFlags=[];
+ const rasterTasks=[];
  const preparedSources=await Promise.all(proxySources.map((url,i)=>{
   const task=prepareRadarRaster(url,-1);
-  if(!loopActive||currentRenderQuality==="smooth")return task;
-  return Promise.race([task,new Promise(done=>setTimeout(()=>{slow=true;pendingFlags[i]=true;done(url);},2500))]);
+  rasterTasks[i]=task;
+  if(currentRenderQuality==="smooth")return task;
+  // Nunca deixa a imagem esperando o processamento pesado: passou do limite, mostra o original e melhora depois.
+  const cap=loopActive?2500:2000;
+  return new Promise(done=>{
+   const timer=setTimeout(()=>{slow=true;pendingFlags[i]=true;done(url);},cap);
+   task.then(v=>{clearTimeout(timer);done(v);},()=>{clearTimeout(timer);done(url);});
+  });
  }));
  if(renderToken!==frameRenderToken)return;
  const qualityClass=({smooth:"radar-quality-smooth",ultra:"radar-quality-ultra",realgod:"radar-quality-realgod",superres:"radar-quality-superres"})[currentRenderQuality]||"radar-quality-smooth";
@@ -9598,7 +9615,8 @@ async function showFrame(index){
   // diretamente para manter a refletividade visível no mapa (sem garantia de exportação CORS).
   const pending=Boolean(pendingFlags[i]); // ainda processando em segundo plano: não é falha
   const proxyFailed=!pending&&(!preparedSources[i]||preparedSources[i]===proxySources[i]);
-  const displaySource=pending?proxySources[i]:(proxyFailed?String(image.url||""):preparedSources[i]);
+  // Fora do loop a prévia usa o endereço direto da REDEMET (o proxy do Render pode estar "dormindo" e demorar dezenas de segundos).
+  const displaySource=pending?(loopActive?proxySources[i]:String(image.url||proxySources[i])):(proxyFailed?String(image.url||""):preparedSources[i]);
   const fallbackClass=proxyFailed?" radar-quality-css-fallback":(pending?" radar-quality-pending":"");
   if(currentRenderQuality!=="smooth"&&!pending){const k=currentRenderQuality+(proxyFailed?"|F":"|OK");if(k!==cgBadgeKey){cgBadgeKey=k;cgFxBadge(proxyFailed?(cgQName(currentRenderQuality)+" sem leitura de pixels — "+String(window.cgRasterFailReason||"motivo não registrado").slice(0,140)):(cgQName(currentRenderQuality)+" ativo ✔"+cgRasterInfoTxt()),!proxyFailed);}}
   if(proxyFailed&&currentRenderQuality!=="smooth"&&!slow){const m=document.getElementById("message");if(m)m.textContent="Perfil "+cgQName(currentRenderQuality)+" não processou os pixels ("+(window.cgRasterFailReason||"bloqueio CORS/proxy")+") — usando filtro de reserva.";}
@@ -9635,6 +9653,19 @@ async function showFrame(index){
   },loopActive?(loopFastRendering?1500:5000):15000);
  }));
  nextLayers.forEach(layer=>layer.addTo(radarGroup));
+ // Quando o raster processado (SUPER/REAL RES) termina, troca a prévia por ele sem recarregar o quadro.
+ if(!loopActive){
+  nextLayers.forEach((layer,i)=>{
+   if(!pendingFlags[i])return;
+   rasterTasks[i].then(ready=>{
+    if(!ready||ready===proxySources[i])return;
+    if(!radarGroup.hasLayer(layer))return;
+    layer.setUrl(ready);
+    const el=layer.getElement&&layer.getElement();
+    if(el)el.classList.remove("radar-quality-pending");
+   }).catch(()=>{});
+  });
+ }
  let loadResults=await Promise.all(loadPromises);
 
  // Se o proxy estiver indisponível, tenta a URL oficial diretamente.
@@ -9734,7 +9765,15 @@ async function refreshRadar(){
   const controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),180000);
   try{
-   const got=await fetchSelectedFrames(controller.signal);
+   let previewTime=null;
+   const got=await fetchSelectedFrames(controller.signal,partial=>{
+    // Mostra o quadro mais recente do 1o lote enquanto o restante do histórico ainda baixa.
+    if(currentProduct!==askedProduct||!partial.length||loopActive)return;
+    frames=partial;
+    currentFrame=partial.length-1;
+    previewTime=String(partial[currentFrame].time);
+    Promise.resolve(showFrame(currentFrame)).catch(()=>{});
+   });
    if(currentProduct!==askedProduct){setTimeout(()=>{if(currentProduct!=="brightness")refreshRadar();},0);return;}
    frames=got;
    if(!frames.length)throw new Error("A REDEMET não retornou imagens com coordenadas válidas para os quadros solicitados.");
@@ -9746,7 +9785,9 @@ async function refreshRadar(){
     document.getElementById("message").textContent=frames.length+" quadros / "+totalImages+" imagens recebidas.";
    }
    const initialIndexes=getLoopFrameIndexes();
-   currentFrame=initialIndexes.length?initialIndexes[0]:0;
+   // Se um quadro de pré-visualização já está na tela, continua nele (sem pulo); senão começa pelo primeiro.
+   const keptIdx=previewTime===null?-1:got.findIndex(f=>String(f.time)===previewTime);
+   currentFrame=(keptIdx>=0&&initialIndexes.includes(keptIdx))?keptIdx:(initialIndexes.length?initialIndexes[0]:0);
    showFrame(currentFrame);
    if(currentProduct==="infrared")document.getElementById("message").textContent="Infravermelho realçado: "+frames.length+" imagem(ns) recebida(s).";
    setStatus("MAPA E IMAGENS ATIVOS",true);
@@ -9900,7 +9941,7 @@ if(loopDateInput){
  loopDateInput.addEventListener("change",()=>{
   pauseLoop();
   const msg=document.getElementById("message");
-  if(msg)msg.textContent="Data selecionada: "+loopDateInput.value+". Toque em ATUALIZAR para buscar os quadros deste dia.";
+  if(msg)msg.textContent="Data selecionada: "+loopDateInput.value+". Toque em CARREGAR DATA para buscar os quadros deste dia.";
  });
 }
 document.getElementById("loopFrameCount").addEventListener("change",()=>{
