@@ -2269,7 +2269,627 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <span><i style="background:#e33434"></i>Recente</span>
 </div>
 <div class="stsc-status" id="stscStatus">Camada desligada. Fonte: REDEMET/DECEA.</div>
-</section></div><div class="cg-tab-content" data-tab-content="modelos"><section class="mn-panel cg-search-item" data-search-item="1" id="sideralWrf">
+</section></div><div class="cg-tab-content" data-tab-content="modelos"><section class="mn-panel cg-search-item" data-search-item="1" id="sherexWrf">
+<div class="mn-head"><div><h2>CLOUDGOD · WRF Sherex 28KM • ICON</h2><small id="sxStatus">Escolha a rodada e a hora.</small></div></div>
+<div class="mn-controls">
+<div><label for="sxRun">RODADA</label><select id="sxRun"><option value="brasil-wrf-21km-wrf-icon">CloudGod WRF Sherex 28KM • ICON</option></select></div>
+<div><label for="sxHour">HORA DA PREVISÃO</label><select id="sxHour"></select></div>
+<div><label for="sxVar">PRODUTO</label><select id="sxVar"></select></div>
+<div><label for="sxSpeed">VELOCIDADE</label><select id="sxSpeed"><option value="1200">Lento</option><option value="600" selected>Normal</option><option value="300">Rápido</option><option value="120">Muito rápido</option></select></div>
+<div><label for="sxFmt">FORMATO DO DOWNLOAD</label><select id="sxFmt"><option value="gif" selected>GIF animado</option><option value="video">Vídeo (MP4/WebM)</option></select></div>
+<div><label>&nbsp;</label><button type="button" class="primary" id="sxPlay">▶ LOOP</button> <button type="button" class="primary" id="sxLoad">GERAR MAPA</button> <button type="button" class="secondary" id="sxOff">REMOVER</button> <button type="button" class="primary" id="sxDl">⬇ BAIXAR LOOP</button></div>
+</div>
+<img id="sxMap" hidden alt="Mapa do modelo WRF" style="width:100%;height:auto;background:#fff">
+</section>
+<script>
+(function(){
+ // FONTE DOS DADOS: quando a CloudGod tiver a própria rodada, troque "base" e deixe "credito" vazio
+ const FONTE={base:'https://raw.githubusercontent.com/sideralmeteorologia/sideral-web/sideral-data-brasil-wrf-21km-wrf-icon-latest/',credito:'Sideral Meteorologia (WRF-ICON 21 km)'};
+ const $=id=>document.getElementById(id),say=t=>$('sxStatus').textContent=t;
+ for(let h=0;h<=50;h++)$('sxHour').add(new Option('+'+h+' h',String(h).padStart(3,'0')));
+ $('sxHour').value='006';
+ let token=0;
+ 
+ function parse(j){
+  let lat,lon;const fields={},seen=[];
+  (function walk(o,path,d){
+   for(const [k,v] of Object.entries(o)){
+    const name=path?path+'.'+k:k;
+    if(Array.isArray(v)){
+     const a=v.flat();seen.push(name+'['+a.length+']');
+     if(/^(x?lat|lats|latitudes?)$/i.test(k))lat=a;
+     else if(/^(x?lon|x?long|lons|lngs?|longitudes?)$/i.test(k))lon=a;
+     else fields[name]=a;
+    }else if(v&&typeof v==='object'&&d<4)walk(v,name,d+1);
+    else seen.push(name);
+   }
+  })(j,'',0);
+  if(lat&&lon){
+   const first=Object.values(fields)[0];
+   if(first&&lat.length*lon.length===first.length){
+    const la=lat,lo=lon;lat=la.flatMap(y=>lo.map(()=>y));lon=la.flatMap(()=>lo);
+   }
+   for(const k in fields)if(fields[k].length!==lat.length||!fields[k].some(Number.isFinite))delete fields[k];
+  }
+  if(!lat||!lon||!Object.keys(fields).length)throw new Error('formato não reconhecido. Estrutura: '+seen.slice(0,30).join(', '));
+  return {lat,lon,fields};
+ }
+ function nice(key){
+  if(T3[key])return T3[key][0];
+  const k=key.replace(/\.(values?|data)$/i,'').split('.').pop(),n=k.toLowerCase().replace(/[^a-z0-9]/g,'');
+  const map=[[/refl|dbz/,'Refletividade'],[/rain|prec|apcp|qpf/,'Precipitação'],[/gust|rajada/,'Rajadas de vento'],[/dew|^td/,'Ponto de orvalho'],[/^t2|temp|^tmp|^tk|^tc/,'Temperatura'],[/^rh|humid/,'Umidade relativa'],[/slp|mslp|pres|psfc/,'Pressão'],[/^u(10|\d{3})?(ms)?$/,'Vento leste–oeste'],[/^v(10|\d{3})?(ms)?$/,'Vento norte–sul'],[/wind|wspd|vento/,'Velocidade do vento'],[/cape/,'CAPE'],[/cin/,'CIN'],[/srh|helic/,'Helicidade'],[/shear/,'Cisalhamento do vento'],[/pwat|^pw/,'Água precipitável'],[/cloud|cld/,'Nuvens'],[/snow/,'Neve'],[/hgt|terrain|height/,'Altura']];
+  const hit=map.find(m=>m[0].test(n));
+  if(!hit)return k.replace(/_/g,' ').replace(/^./,x=>x.toUpperCase());
+  const lv=n.match(/1000|925|850|700|500|300|250|200/),m=n.match(/(10|2)m/)||n.match(/^[tuv](10|2)/);
+  return hit[1]+(lv?' em '+lv[0]+' hPa':m?' a '+m[1]+' m':'');
+ }
+ // ===== TARC WRF 3 km: quadros .npz (zip de arrays NumPy) =====
+ // [rótulo, unidade, mín, máx, fator]  (sem mín/máx = escala automática)
+ const T3={
+  reflectivity_composite_dbz:['Refletividade composta','dBZ'],
+  reflectivity_column_max_dbz:['Refletividade máxima na coluna (REFD_MAX)','dBZ'],
+  reflectivity_native_dbz:['Refletividade nativa (REFL_10CM, nível mais baixo)','dBZ'],
+  rain_total_mm:['Precipitação acumulada total','mm'],
+  rainc_mm:['Precipitação convectiva acumulada','mm'],
+  rainnc_mm:['Precipitação de grade acumulada','mm'],
+  rainsh_mm:['Precipitação rasa acumulada','mm'],
+  snownc_mm:['Neve acumulada','mm',0,20],
+  graupelnc_mm:['Graupel acumulado','mm',0,20],
+  hailnc_mm:['Granizo acumulado','mm',0,20],
+  t2_c:['Temperatura a 2 m','°C',0,42],
+  td2_c:['Ponto de orvalho a 2 m','°C',-2,26],
+  rh2_pct:['Umidade relativa a 2 m','%',0,100],
+  q2_kgkg:['Razão de mistura a 2 m','g/kg',0,22,1000],
+  psfc_hpa:['Pressão à superfície','hPa'],
+  wind10_ms:['Vento a 10 m','m/s',0,25],
+  wind10m_max_ms:['Vento máximo a 10 m no intervalo (WSPD10MAX)','m/s',0,35],
+  wind10_dir_deg:['Direção do vento a 10 m','°',0,360],
+  u10_ms:['Vento leste–oeste a 10 m (U10)','m/s',-20,20],
+  v10_ms:['Vento norte–sul a 10 m (V10)','m/s',-20,20],
+  cloud_fraction:['Fração de nuvens','',0,1],
+  updraft_helicity_max_m2s2:['Helicidade de updraft máxima','m²/s²',0,200],
+  updraft_velocity_max_ms:['Velocidade máxima de updraft','m/s',0,30],
+  downdraft_velocity_max_ms:['Velocidade máxima de downdraft','m/s'],
+  interval_mean_vertical_velocity_ms:['Velocidade vertical média no intervalo','m/s'],
+  graupel_column_max_kgm2:['Graupel máximo na coluna','kg/m²',0,20],
+  hail_diameter_column_max_m:['Diâmetro máximo de granizo (coluna)','mm',0,60,1000],
+  hail_diameter_lowest_level_max_m:['Diâmetro máximo de granizo (nível mais baixo)','mm',0,60,1000],
+  severe_stp:['STP · parâmetro de tornado significativo','',0,5],
+  severe_scp:['SCP · parâmetro de supercélula','',0,10],
+  severe_srh01:['SRH 0–1 km','m²/s²',0,400],
+  severe_srh03:['SRH 0–3 km','m²/s²',0,600],
+  severe_bulkShear06:['Cisalhamento 0–6 km','m/s',0,40],
+  severe_effectiveBulkShear:['Cisalhamento efetivo','m/s',0,40],
+  severe_lclHeight:['Altura do LCL','m',0,3000],
+  severe_cin:['CIN','J/kg'],
+  severe_sbcape:['CAPE de superfície (SBCAPE)','J/kg',0,4000],
+  severe_mlcape:['MLCAPE','J/kg',0,4000],
+  severe_mucapeWrf2:['MUCAPE (WRF)','J/kg',0,4000],
+  severe_pwat:['Água precipitável (PWAT)','mm',0,70],
+  severe_kIndex:['Índice K',''],
+  severe_totalTotals:['Total Totals',''],
+  severe_thetaE850:['θe em 850 hPa','K'],
+  severe_thetaEAdvection:['Advecção de θe em 850 hPa','K/s'],
+  severe_wind850:['Vento em 850 hPa','m/s',0,40],
+  severe_wind500:['Vento em 500 hPa','m/s',0,60],
+  severe_vorticity500:['Vorticidade em 500 hPa','s⁻¹'],
+  severe_omega700:['Ômega em 700 hPa','Pa/s'],
+  severe_mslp:['Pressão ao nível do mar','hPa'],
+  severe_thickness:['Espessura da camada','m'],
+  severe_dewpoint2m:['Ponto de orvalho a 2 m (diagnóstico)','°C'],
+  severe_wind10mMax:['Vento máximo a 10 m (diagnóstico)','m/s',0,35],
+  severe_windGust10m:['Rajada a 10 m (diagnóstico)','m/s',0,35],
+  severe_updraftHelicityMax:['Helicidade de updraft máxima (diagnóstico)','m²/s²',0,200],
+  severe_updraftVelocityMax:['Velocidade máxima de updraft (diagnóstico)','m/s',0,30],
+  severe_downdraftVelocityMax:['Velocidade máxima de downdraft (diagnóstico)','m/s'],
+  severe_columnMeanVerticalVelocity:['Velocidade vertical média da coluna','m/s'],
+  severe_hourlyMeanVerticalVelocity:['Velocidade vertical média horária','m/s'],
+  severe_graupelColumnMax:['Graupel máximo na coluna (diagnóstico)','kg/m²',0,20],
+  severe_graupelColumnIntegral:['Graupel integrado na coluna','kg/m²',0,20],
+  severe_hailDiameterLowestLevelMax:['Diâmetro máximo de granizo, nível mais baixo (diagnóstico)','mm',0,60,1000],
+  severe_hailDiameterColumnMax:['Diâmetro máximo de granizo, coluna (diagnóstico)','mm',0,60,1000],
+  severe_reflectivityColumnMax:['Refletividade máxima na coluna (diagnóstico)','dBZ']
+ };
+ // Quadros publicados como frames/AAAAMMDD_HHMMSS.npz, em ordem cronológica
+ function npzList(m){
+  return m.files.map(f=>({f,x:f.path.match(/(?:^|\/)frames\/(\d{4})(\d\d)(\d\d)_(\d\d)(\d\d)(\d\d)\.npz$/)})).filter(o=>o.x)
+   .map(o=>({f:o.f,t:Date.UTC(+o.x[1],+o.x[2]-1,+o.x[3],+o.x[4],+o.x[5],+o.x[6])})).sort((a,b)=>a.t-b.t);
+ }
+ // Índice do zip (diretório central), com suporte a zip64 como o gravado pelo NumPy.
+ // buf pode ser só o final do arquivo (base = posição absoluta do primeiro byte de buf)
+ function npzEntries(buf,base){
+  base=base||0;
+  const dv=new DataView(buf),u8=new Uint8Array(buf),td=new TextDecoder(),out={};
+  let e=buf.byteLength-22;
+  while(e>=0&&dv.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('arquivo .npz inválido');
+  let n=dv.getUint16(e+10,true),off=dv.getUint32(e+16,true);
+  if((n===0xffff||off===0xffffffff)&&e>=20&&dv.getUint32(e-20,true)===0x07064b50){
+   const z=Number(dv.getBigUint64(e-12,true))-base;
+   if(z>=0&&dv.getUint32(z,true)===0x06064b50){n=Number(dv.getBigUint64(z+32,true));off=Number(dv.getBigUint64(z+48,true));}
+  }
+  if(off<base)return {__need:off};
+  off-=base;
+  for(let i=0;i<n&&dv.getUint32(off,true)===0x02014b50;i++){
+   const method=dv.getUint16(off+10,true),nl=dv.getUint16(off+28,true),el=dv.getUint16(off+30,true),cl=dv.getUint16(off+32,true);
+   let csize=dv.getUint32(off+20,true),usize=dv.getUint32(off+24,true),lho=dv.getUint32(off+42,true);
+   const name=td.decode(u8.subarray(off+46,off+46+nl));
+   for(let x=off+46+nl,xe=x+el;x+4<=xe;){
+    const id=dv.getUint16(x,true),sz=dv.getUint16(x+2,true);
+    if(id===1){
+     let p=x+4;
+     if(usize===0xffffffff){usize=Number(dv.getBigUint64(p,true));p+=8;}
+     if(csize===0xffffffff){csize=Number(dv.getBigUint64(p,true));p+=8;}
+     if(lho===0xffffffff)lho=Number(dv.getBigUint64(p,true));
+    }
+    x+=4+sz;
+   }
+   out[name.replace(/\.npy$/,'')]={method,csize,usize,lho,nl,el};
+   off+=46+nl+el+cl;
+  }
+  return out;
+ }
+ // Lê um array .npy (descompactado) e devolve Float32Array; fill values enormes viram NaN
+ function npy(b){
+  const u=new Uint8Array(b),dv=new DataView(b);
+  if(u[0]!==0x93||String.fromCharCode(...u.subarray(1,6))!=='NUMPY')throw new Error('array .npy inválido');
+  const v1=u[6]===1,hl=v1?dv.getUint16(8,true):dv.getUint32(8,true),hs=v1?10:12;
+  const h=new TextDecoder().decode(u.subarray(hs,hs+hl));
+  const descr=(h.match(/'descr':\s*'([^']+)'/)||[])[1]||'',fortran=/'fortran_order':\s*True/.test(h);
+  const shape=((h.match(/'shape':\s*\(([^)]*)\)/)||[])[1]||'').split(',').map(s=>s.trim()).filter(Boolean).map(Number);
+  const cnt=shape.reduce((a,x)=>a*x,1),o=hs+hl;
+  if(descr[0]==='>')throw new Error('.npy big-endian não suportado ('+descr+')');
+  let a;
+  switch(descr.slice(1)){
+   case 'f4':a=new Float32Array(b,o,cnt);break;
+   case 'f8':a=new Float64Array(b,o,cnt);break;
+   case 'i1':a=new Int8Array(b,o,cnt);break;
+   case 'u1':case 'b1':a=new Uint8Array(b,o,cnt);break;
+   case 'i2':a=new Int16Array(b,o,cnt);break;
+   case 'u2':a=new Uint16Array(b,o,cnt);break;
+   case 'i4':a=new Int32Array(b,o,cnt);break;
+   case 'u4':a=new Uint32Array(b,o,cnt);break;
+   case 'i8':a=Float64Array.from(new BigInt64Array(b,o,cnt),Number);break;
+   case 'u8':a=Float64Array.from(new BigUint64Array(b,o,cnt),Number);break;
+   case 'f2':{
+    const s=new Uint16Array(b,o,cnt);a=new Float32Array(cnt);
+    for(let i=0;i<cnt;i++){const x=s[i],e=(x>>10)&31,m=x&1023;
+     a[i]=(x&32768?-1:1)*(e===0?m*2**-24:e===31?(m?NaN:Infinity):(1+m/1024)*2**(e-15));}
+    break;}
+   default:throw new Error('tipo .npy não suportado: '+descr);
+  }
+  const f=new Float32Array(cnt);
+  for(let i=0;i<cnt;i++){const x=a[i];f[i]=Math.abs(x)>1e20?NaN:x;}
+  if(fortran&&shape.length===2){
+   const [r,c]=shape,t=new Float32Array(cnt);
+   for(let i=0;i<r;i++)for(let j=0;j<c;j++)t[i*c+j]=f[j*r+i];
+   return {a:t,shape};
+  }
+  return {a:f,shape};
+ }
+ // Fontes de bytes: arquivo já baixado, ou HTTP com Range (baixa só os trechos necessários)
+ function bufSrc(buf){return {size:buf.byteLength,range:async(a,b)=>buf.slice(a,b+1)};}
+ function httpSrc(url,size){
+  const s={size,full:null,async range(a,b){
+   if(s.full)return s.full.slice(a,b+1);
+   b=Math.min(b,size-1);
+   let r;
+   for(let t=1;;t++){
+    try{r=await fetch(url,{headers:{Range:'bytes='+a+'-'+b}});if(r.ok)break;throw new Error('HTTP '+r.status);}
+    catch(e){if(t>=3)throw e;await new Promise(ok=>setTimeout(ok,1000*t));}
+   }
+   const ab=await r.arrayBuffer();
+   if(r.status===206)return ab;
+   s.full=ab;return ab.slice(a,b+1); // servidor ignorou o Range: já veio o arquivo inteiro
+  }};
+  return s;
+ }
+ async function npzRead(data,key){
+  const ent=data.entries[key];
+  if(!ent)throw new Error('o campo "'+key+'" não existe neste quadro');
+  const src=data.src,last=src.size-1;
+  let buf=await src.range(ent.lho,Math.min(last,ent.lho+30+ent.nl+Math.max(ent.el,64)+ent.csize+32));
+  let dv=new DataView(buf);
+  if(dv.getUint32(0,true)!==0x04034b50)throw new Error('.npz corrompido');
+  const start=30+dv.getUint16(26,true)+dv.getUint16(28,true);
+  if(start+ent.csize>buf.byteLength){buf=await src.range(ent.lho,ent.lho+start+ent.csize-1);}
+  const raw=new Uint8Array(buf,start,ent.csize);
+  let b;
+  if(ent.method===0)b=raw.slice().buffer;
+  else if(ent.method===8)b=await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer();
+  else throw new Error('compressão zip '+ent.method+' não suportada');
+  return npy(b);
+ }
+ // Abre o quadro lendo só o fim do arquivo (índice do zip). lat/lon são iguais em todos os quadros
+ // da rodada e ficam em cache; cada produto é decodificado quando escolhido.
+ let grid=null;
+ async function npzOpen(src,gkey){
+  const tl=Math.min(src.size,131072);
+  let base=src.size-tl,tail=await src.range(base,src.size-1),ents=npzEntries(tail,base);
+  if(ents.__need!==undefined){base=ents.__need;tail=await src.range(base,src.size-1);ents=npzEntries(tail,base);}
+  const data={npz:true,src,entries:ents,fields:{}};
+  if(!ents.lat||!ents.lon)throw new Error('quadro .npz sem lat/lon');
+  if(grid&&grid.key===gkey){data.lat=grid.lat;data.lon=grid.lon;data.nx=grid.nx;data.ny=grid.ny;return data;}
+  const la=await npzRead(data,'lat'),lo=await npzRead(data,'lon');
+  if(la.shape.length===1&&lo.shape.length===1){
+   const ny=la.a.length,nx=lo.a.length,lat=new Float32Array(ny*nx),lon=new Float32Array(ny*nx);
+   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){lat[j*nx+i]=la.a[j];lon[j*nx+i]=lo.a[i];}
+   data.lat=lat;data.lon=lon;data.nx=nx;data.ny=ny;
+  }else{
+   if(la.a.length!==lo.a.length)throw new Error('lat e lon com tamanhos diferentes');
+   data.lat=la.a;data.lon=lo.a;data.ny=la.shape[0];data.nx=la.shape[1];
+  }
+  grid={key:gkey,lat:data.lat,lon:data.lon,nx:data.nx,ny:data.ny};
+  return data;
+ }
+ async function npzNeed(data,key){
+  if(data.fields[key])return;
+  const r=await npzRead(data,key);
+  if(r.a.length!==data.lat.length)throw new Error('o campo "'+key+'" não tem o formato da grade');
+  if(!r.a.some(Number.isFinite))throw new Error('"'+nice(key)+'" não tem dados nesta rodada');
+  data.fields[key]=r.a;
+ }
+ function npzItems(data){
+  const keys=Object.keys(data.entries).filter(k=>k!=='lat'&&k!=='lon');
+  return Object.keys(T3).filter(k=>keys.includes(k)).concat(keys.filter(k=>!T3[k]).sort()).map(k=>({
+   key:k,label:T3[k]?T3[k][0]:k.replace(/_/g,' ').replace(/^./,x=>x.toUpperCase()),
+   group:/^severe_/.test(k)?'Diagnósticos de tempo severo':'Produtos do modelo'}));
+ }
+ function fillVars(items){
+  const groups={},nodes=[];
+  for(const o of items){
+   if(!o.group){nodes.push(new Option(o.label,o.key));continue;}
+   let g=groups[o.group];
+   if(!g){g=groups[o.group]=document.createElement('optgroup');g.label=o.group;nodes.push(g);}
+   g.appendChild(new Option(o.label,o.key));
+  }
+  $('sxVar').replaceChildren(...nodes);
+ }
+ let geo;
+ function borders(){
+  const u='https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_';
+  return geo||(geo=Promise.all(['admin_0_countries','admin_1_states_provinces_lines'].map(f=>fetch(u+f+'.geojson').then(r=>{if(!r.ok)throw 0;return r.json();}))).catch(()=>{geo=null;return [];}));
+ }
+ // Interpola a grade nativa em triângulos, pixel a pixel
+ function raster(px,py,v,nx,W,H){
+  const out=new Float32Array(W*H).fill(NaN);
+  function tri(i,j,k){
+   const x1=px[i],y1=py[i],x2=px[j],y2=py[j],x3=px[k],y3=py[k];
+   const den=(y2-y3)*(x1-x3)+(x3-x2)*(y1-y3);if(!den)return;
+   const X1=Math.min(W-1,Math.ceil(Math.max(x1,x2,x3))),Y1=Math.min(H-1,Math.ceil(Math.max(y1,y2,y3)));
+   for(let y=Math.max(0,Math.floor(Math.min(y1,y2,y3)));y<=Y1;y++)for(let x=Math.max(0,Math.floor(Math.min(x1,x2,x3)));x<=X1;x++){
+    const a=((y2-y3)*(x-x3)+(x3-x2)*(y-y3))/den,b=((y3-y1)*(x-x3)+(x1-x3)*(y-y3))/den,c=1-a-b;
+    if(a>=-.001&&b>=-.001&&c>=-.001)out[y*W+x]=a*v[i]+b*v[j]+c*v[k];
+   }
+  }
+  for(let i=0;i+nx+1<v.length;i++)if((i+1)%nx){tri(i,i+1,i+nx);tri(i+1,i+nx+1,i+nx);}
+  return out;
+ }
+ // Um item por produto: descarta cópias do mesmo campo (inclusive em K ou Pa)
+ function unique(data){
+  const list=[];
+  for(const key of Object.keys(data.fields)){
+   const name=nice(key),v=data.fields[key];
+   const norm=x=>/^(Temp|Ponto)/.test(name)&&x>150?x-273.15:/^Press/.test(name)&&x>2000?x/100:x;
+   const same=o=>o.name===name&&v.every((x,i)=>{const y=data.fields[o.key][i];return Object.is(x,y)||Math.abs(norm(x)-norm(y))<.05;});
+   if(!list.some(same))list.push({key,name});
+  }
+  return list.map(o=>{
+   const twin=list.filter(x=>x.name===o.name);
+   return {key:o.key,label:twin.length>1?o.name+' ('+(twin.indexOf(o)+1)+')':o.name};
+  });
+ }
+
+ // ===== Sherex 28 km: campos WRF-ICON 21 km (Sideral) interpolados para ~28 km =====
+ const S=.252,W0=-75,N0=6,NX=167,NY=163,PR={},n=x=>x.split(' ').map(Number);
+ const rainbow='#46a #17d #2be #0d5 #0b4 #082 #ee2 #fb0 #f70 #f32 #d11 #a00 #d3d #93b'.split(' ');
+ const DBZ=n('5 10 15 20 25 30 35 40 45 50 55 60 65 70'),MM=n('0.5 1 2.5 5 10 15 20 30 40 50 75 100 150 200'),CP=n('100 250 500 750 1000 1500 2000 2500 3000 3500 4000 4500 5000 6000'),
+  IX=n('0.1 0.5 1 1.5 2 3 4 5 6 8 10 12 16 20'),HL=n('25 50 100 150 200 250 300 350 400 450 500 600 700 800'),TC=n('-10 0 4 8 12 16 18 20 22 24 26 28 32 36');
+ function add(key,l,u,s,re,o){PR[key]=Object.assign({l,u,s,re,c:rainbow},o);const op=new Option(l,key);$('sxVar').add(op);}
+ $('sxVar').replaceChildren();
+ add('refl','Refletividade','dBZ',DBZ,[/reflectivitycomposite/,/refl|dbz/]);
+ add('rmax','Refletividade máxima na coluna','dBZ',DBZ,[/reflectivitycolumnmax|refdmax|mdbz/]);
+ add('rnat','Refletividade nativa','dBZ',DBZ,[/reflectivitynative|refl10cm/]);
+ add('rcomp','Refletividade composta','dBZ',DBZ,[/reflectivitycomposite|mdbz/]);
+ add('stp','STP','',IX,[/^stp/]);add('scp','SCP','',IX,[/^scp/]);
+ add('hail','Granizo acumulado','mm',MM,[/hailnc|hailaccum/]);
+ add('cld','Fração de nuvens','%',n('5 10 20 30 40 50 60 65 70 75 80 85 90 95'),[/cloudfrac|cldfra|cloudcover|^cloud/],{frac:1});
+ add('srh1','SRH 0–1 km','m²/s²',HL,[/srh0?1/]);add('srh3','SRH 0–3 km','m²/s²',HL,[/srh0?3|^srh$/]);
+ add('rain','Precipitação acumulada total','mm',MM,null,{rain:1});
+ for(let x=2;x<=22;x+=2)add('p'+x,'Precipitação ['+x+'h]','mm',MM,null,{rain:1,acc:x});
+ add('p24','Precipitação [24h máx]','mm',MM,null,{rain:1,acc:24,max:1});
+ add('td','Ponto de orvalho a 2 m','°C',TC,[/^td2|dewpoint2|^dewpoint|^td/],{k:1});
+ add('cape','CAPE','J/kg',CP,[/^sbcape/,/^cape/]);add('mucape','MUCAPE','J/kg',CP,[/mucape/]);
+ add('wup','Velocidade máx. de updraft','m/s',n('1 2 3 4 5 7 10 13 16 20 25 30 40 50'),[/updraftvelocity|wupmax|maxupdraft/]);
+ add('wdn','Velocidade máx. de downdraft','m/s',n('0.5 1 1.5 2 3 4 5 6 8 10 12 15 20 25'),[/downdraft|wdnmax/],{abs:1});
+ add('t2','Temperatura a 2 m','°C',TC,[/^t2(c|m|k)?$|temp.*2m/],{k:1});
+ add('rh','Umidade relativa a 2 m','%',n('10 20 30 40 50 55 60 65 70 75 80 85 90 95'),[/^rh2|humidity/]);
+ add('wind','Vento a 10 m','m/s',n('1 2 3 4 5 6 8 10 12 15 18 21 25 30'),[/^wind10(ms)?$|windspeed10|^wspd10$/]);
+ add('gust','Rajada a 10 m','m/s',n('3 5 8 10 12 15 18 20 23 26 30 35 40 45'),[/gust/]);
+ add('mslp','Pressão ao nível do mar','hPa',n('980 990 996 1000 1004 1008 1010 1012 1014 1016 1018 1020 1024 1030'),[/mslp|^slp|sealevel/],{pa:1});
+ add('cin','CIN (módulo)','J/kg',n('5 10 25 50 75 100 125 150 200 250 300 400 500 600'),[/^(sb|ml|mu)?cin/],{abs:1});
+ add('shear','Cisalhamento 0–6 km','m/s',n('5 8 10 13 15 18 20 23 25 28 30 35 40 50'),[/shear0?6|bulkshear/]);
+ add('uh','Helicidade de updraft máx.','m²/s²',HL,[/updrafthelicity|^uh/]);
+ const norm=k=>k.replace(/\.(values?|data)$/i,'').split('.').pop().toLowerCase().replace(/[^a-z0-9]/g,'').replace(/^severe/,'');
+ async function pick(data,res){
+  const keys=Object.keys(data.npz?data.entries:data.fields);
+  for(const re of res){const k=keys.find(k=>re.test(norm(k)));if(k){if(data.npz)await npzNeed(data,k);return data.fields[k];}}
+  return null;
+ }
+ async function source(data,P){
+  if(P.rain){
+   const t=await pick(data,[/^raintotal/,/^(total)?(rain|precip|precipitation|apcp|prec)(mm|total|accum)?$/]);if(t)return t;
+   const c=await pick(data,[/^rainc(mm)?$/]),g=await pick(data,[/^rainnc(mm)?$/]);
+   return c&&g?c.map((x,i)=>x+g[i]):null;
+  }
+  return pick(data,P.re);
+ }
+ // interpola para a grade de ~28 km
+ function regrid(data,v){
+  const {lat,lon}=data;let nx=data.nx||1;if(!data.nx)while(nx<lon.length&&lon[nx]>lon[nx-1])nx++;
+  if(nx<3||v.length%nx)nx=Math.round(Math.sqrt(v.length));
+  return raster(lon.map(x=>(x-W0)/S),lat.map(y=>(N0-y)/S),v,nx,NX,NY);
+ }
+ async function product(data,key,h){
+  const P=PR[key],missing=()=>{throw new Error('"'+P.l+'" não está disponível nesta rodada');};
+  let v=await source(data,P)||missing();
+  if(P.acc){
+   if(h<P.acc)throw new Error('escolha +'+P.acc+' h ou mais');
+   const at=async x=>{const d=x===h?data:await frame(String(x).padStart(3,'0'));return await source(d,P)||missing();};
+   const diff=async end=>{const x=await at(end),y=await at(end-P.acc);return x.map((q,i)=>Math.max(0,q-y[i]));};
+   v=await diff(h);
+   // 24h máx: maior janela de 24 h terminada até a hora escolhida (passo de 3 h)
+   if(P.max)for(let e=24;e<h;e+=3){const w=await diff(e);v=v.map((q,i)=>Math.max(q,w[i]));}
+  }
+  const peak=v.reduce((a,x)=>x>a?x:a,-Infinity);
+  if(P.k&&peak>150)v=v.map(x=>x-273.15);
+  if(P.pa&&peak>2000)v=v.map(x=>x/100);
+  if(P.frac&&peak<=1.001)v=v.map(x=>x*100);
+  if(P.abs)v=v.map(Math.abs);
+  const lat=[],lon=[];for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){lat.push(N0-j*S);lon.push(W0+i*S);}
+  return {nx:NX,lat,lon,date:data.date,valid:data.valid,fields:{[key]:regrid(data,v)}};
+ }
+ function play(){
+  clearInterval(timer);
+  timer=setInterval(()=>show((at+1)%frames.length),Number($('sxSpeed').value));
+  $('sxPlay').textContent='⏸ PAUSAR';
+ }
+ function render(data,key,hour,shapes,range,small){
+  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=P.c,meta=null;
+  let a=90,b=-90,c=180,d=-180;
+  for(let i=0;i<v.length;i++){a=Math.min(a,lat[i]);b=Math.max(b,lat[i]);c=Math.min(c,lon[i]);d=Math.max(d,lon[i]);}
+  const W=1600,L0=80,T=100,mw=W-L0-30,mh=Math.round(mw*(b-a)/((d-c)*Math.cos((a+b)*Math.PI/360))),H=T+mh+150;
+  const X=x=>L0+(x-c)/(d-c)*mw,Y=y=>T+(b-y)/(b-a)*mh;
+  const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  let nx=data.nx||1;if(!data.nx)while(nx<lon.length&&lon[nx]>lon[nx-1])nx++;
+  if(nx<3||v.length%nx)nx=Math.round(Math.sqrt(v.length));
+  const val=raster(lon.map(x=>X(x)-L0),lat.map(y=>Y(y)-T),v,nx,mw,mh);
+  const rgb=colors.map(col=>{g.fillStyle=col;g.fillRect(0,0,1,1);return g.getImageData(0,0,1,1).data.slice(0,3);});
+  const img=g.createImageData(mw,mh);
+  for(let i=0;i<val.length;i++){
+   let j=steps.length-1;while(j>=0&&!(val[i]>=steps[j]))j--;
+   const p=j<0?[255,255,255]:rgb[j];img.data.set([p[0],p[1],p[2],255],i*4);
+  }
+  g.fillStyle='#fff';g.fillRect(0,0,W,H);g.putImageData(img,L0,T);
+  g.save();g.beginPath();g.rect(L0,T,mw,mh);g.clip();g.strokeStyle='#111';g.lineWidth=1.6;
+  const walk=co=>{if(typeof co[0][0]!=='number')return co.forEach(walk);g.beginPath();co.forEach((p,i)=>g[i?'lineTo':'moveTo'](X(p[0]),Y(p[1])));g.stroke();};
+  shapes.forEach(s=>s.features.forEach(f=>f.geometry&&walk(f.geometry.coordinates)));
+  g.restore();g.strokeRect(L0,T,mw,mh);
+  const km=28;
+  g.fillStyle='#111';g.textAlign='left';g.font='bold 32px Arial';
+  g.fillText($('sxRun').selectedOptions[0].text+' | '+title+(unit?' ['+unit+']':''),L0,42);
+  g.font='24px Arial';g.fillText('WRF '+km+' km · publicado em '+data.date+' · previsão +'+Number(hour)+' h'+(data.valid?' · válido '+data.valid:''),L0,80);
+  g.textAlign='right';g.font='22px Arial';
+  const ts=5;
+  for(let y=Math.ceil(a/ts)*ts;y<=b;y+=ts)g.fillText(Math.abs(y)+(y<0?'S':'N'),L0-8,Y(y)+8);
+  g.textAlign='center';
+  for(let x=Math.ceil(c/ts)*ts;x<=d;x+=ts)g.fillText(Math.abs(x)+(x<0?'W':'E'),X(x),T+mh+30);
+  const bw=(W-100)/colors.length,sp=Math.abs(steps[steps.length-1]-steps[0])/steps.length;
+  
+  colors.forEach((col,i)=>{g.fillStyle=col;g.fillRect(50+i*bw,T+mh+55,bw,26);g.fillStyle='#111';g.fillText(steps[i],50+i*bw,T+mh+108);});
+  g.fillText('CloudGod'+(FONTE.credito?' · Dados de origem: '+FONTE.credito:'')+' · Fronteiras: Natural Earth',W/2,H-12);
+  if(!small)return cv.toDataURL('image/png');
+  const mini=document.createElement('canvas');mini.width=900;mini.height=Math.round(H*900/W);
+  mini.getContext('2d').drawImage(cv,0,0,mini.width,mini.height);return mini.toDataURL('image/jpeg',.88);
+ }
+ let cache={},manifest=null,frames=[],timer=null,at=0,loopReady=false;
+ function stop(){clearInterval(timer);timer=null;$('sxPlay').textContent='▶ LOOP';}
+ function reset(){token++;stop();loopReady=false;$('sxPlay').disabled=false;frames=[];$('sxMap').hidden=true;}
+ async function frame(hour){
+  if(cache[hour])return cache[hour];
+  const base=FONTE.base;
+  const get=async u=>{for(let t=1;;t++){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r;}catch(e){if(t>=3)throw e;await new Promise(ok=>setTimeout(ok,1500*t));}}};
+  const m=manifest||(manifest=await (await get(base+'manifest.json')).json());
+  const f=m.files.find(x=>x.path.endsWith('/fields/f'+hour+'.json.gz')),nl=f?[]:npzList(m);
+  const o=nl.find(x=>Math.round((x.t-nl[0].t)/36e5)===Number(hour));
+  if(!f&&!o)throw new Error('essa rodada não tem o horário +'+Number(hour)+' h');
+  const full=async()=>{const blobs=[];for(const p of (f||o.f).parts)blobs.push(await (await get(p.url)).blob());return blobs;};
+  let data=null;
+  if(f)data=parse(await new Response(new Blob(await full()).stream().pipeThrough(new DecompressionStream('gzip'))).json());
+  else{
+   const gk=$('sxRun').value+'|'+m.publishedAt,ps=o.f.parts,sz=ps.length===1?Number(ps[0].size||o.f.size):0;
+   // Rápido: Range HTTP baixa só o índice do zip + o produto escolhido (centenas de KB em vez de ~20 MB)
+   if(sz>0)try{data=await npzOpen(httpSrc(ps[0].url,sz),gk);}catch(e){data=null;}
+   if(!data)data=await npzOpen(bufSrc(await new Blob(await full()).arrayBuffer()),gk);
+  }
+  data.date=new Date(m.publishedAt).toLocaleDateString('pt-BR');
+  if(o)data.valid=new Date(o.t).toLocaleString('pt-BR',{timeZone:'UTC',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})+' UTC';
+  const keys=Object.keys(cache);if(keys.length>=3)delete cache[keys[0]];
+  return cache[hour]=data;
+ }
+ function show(i){at=i;$('sxMap').src=frames[i].url;$('sxMap').hidden=false;say(frames[i].label);}
+ async function run(all){
+  reset();const mine=token,range=[];
+  if(all){cache={};manifest=null;}
+  try{
+   say('Carregando contornos…');const shapes=await borders(),list=[];
+   let hours=[$('sxHour').value];
+   if(all){
+    hours.length=0;
+    const base=FONTE.base;
+    const r=await fetch(base+'manifest.json',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+    manifest=await r.json();if(mine!==token)return;
+    for(const f of manifest.files){const x=f.path.match(/\/fields\/f(\d{3})\.json\.gz$/);if(x)hours.push(x[1]);}
+    if(!hours.length){const nl=npzList(manifest);nl.forEach(o=>hours.push(String(Math.round((o.t-nl[0].t)/36e5)).padStart(3,'0')));}
+    hours.sort();if(!hours.length)throw new Error('a rodada não tem campos horários');
+   }
+   if(all){const min=PR[$('sxVar').value].acc||0;hours=hours.filter(x=>+x>=min&&+x<=50);if(!hours.length)throw new Error('a rodada não alcança '+min+' h');}
+   const failed=[];let streak=0;$('sxPlay').disabled=all;
+   for(let n=0;n<hours.length;n++){
+    const hour=hours[n],h=Number(hour);say('Gerando quadro '+(n+1)+' de '+hours.length+' (+'+h+' h)…');
+    try{
+     const data=await frame(hour);if(mine!==token)return;
+     const key=$('sxVar').value,d=await product(data,key,Number(hour));if(mine!==token)return;
+     list.push({url:render(d,key,hour,shapes,range,all),label:PR[key].l+' · +'+h+' h'+(shapes.length?'':' · sem fronteiras')});
+     frames=list;if(list.length===1)show(0);streak=0;
+    }catch(e){
+     if(mine!==token)return;
+     failed.push('+'+h);if(!list.length||++streak>=3)throw e;
+    }
+    await new Promise(r=>setTimeout(r));
+    if(mine!==token)return;
+   }
+   if(all){
+    const note=' · loop até +'+Number(hours[hours.length-1])+' h'+(failed.length?' · falharam: '+failed.join(', ')+' h':'');
+    list.forEach(f=>f.label+=note);show(0);if(list.length>1)play();loopReady=list.length>1;
+   }
+  }catch(e){if(mine===token)say('Parou após '+frames.length+' quadros: '+e.message);}
+  finally{if(mine===token)$('sxPlay').disabled=false;}
+ }
+ // ===== BAIXAR LOOP: GIF animado (padrão) ou vídeo MP4/WebM =====
+ const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+ const loadImg=u=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error('quadro inválido'));im.src=u;});
+ // Paleta de 256 cores: as mais frequentes (agrupadas em 5 bits por canal), com a média real de cada grupo
+ function quant(list){
+  const N=32768,cnt=new Uint32Array(N),sr=new Float64Array(N),sg=new Float64Array(N),sb=new Float64Array(N);
+  for(const d of list)for(let p=0;p<d.length;p+=16){
+   const r=d[p],g=d[p+1],b=d[p+2],k=(r>>3)<<10|(g>>3)<<5|(b>>3);
+   cnt[k]++;sr[k]+=r;sg[k]+=g;sb[k]+=b;
+  }
+  const ids=[];for(let k=0;k<N;k++)if(cnt[k])ids.push(k);
+  ids.sort((a,b)=>cnt[b]-cnt[a]);
+  const pal=ids.slice(0,256),P=new Uint8Array(768);
+  pal.forEach((k,i)=>{P[i*3]=Math.round(sr[k]/cnt[k]);P[i*3+1]=Math.round(sg[k]/cnt[k]);P[i*3+2]=Math.round(sb[k]/cnt[k]);});
+  const lut=new Uint8Array(N);
+  for(let k=0;k<N;k++){
+   let r,g,b;
+   if(cnt[k]){r=sr[k]/cnt[k];g=sg[k]/cnt[k];b=sb[k]/cnt[k];}
+   else{r=(k>>10<<3)+4;g=((k>>5&31)<<3)+4;b=((k&31)<<3)+4;}
+   let best=0,bd=1e12;
+   for(let i=0;i<pal.length;i++){
+    const dr=r-P[i*3],dg=g-P[i*3+1],db=b-P[i*3+2],e=dr*dr*3+dg*dg*4+db*db*2;
+    if(e<bd){bd=e;best=i;}
+   }
+   lut[k]=best;
+  }
+  return {P,lut};
+ }
+ // Compressão LZW do GIF (tabela por hash em vetor tipado, com "geração" para limpar rápido)
+ const lzwTab=new Int32Array(1<<20);let lzwGen=0;
+ function lzw(px){
+  const clear=256,eoi=257,bytes=[];
+  let size=9,next=258,cur=0,sh=0;lzwGen++;
+  const put=c=>{cur|=c<<sh;sh+=size;while(sh>=8){bytes.push(cur&255);cur>>>=8;sh-=8;}};
+  put(clear);let ib=px[0];
+  for(let i=1;i<px.length;i++){
+   const k=px[i],key=ib<<8|k,v=lzwTab[key];
+   if(v>>>12===lzwGen){ib=v&4095;continue;}
+   put(ib);
+   if(next===4096){put(clear);next=258;size=9;lzwGen++;}
+   else{if(next>=(1<<size))size++;lzwTab[key]=lzwGen<<12|next++;}
+   ib=k;
+  }
+  put(ib);put(eoi);if(sh>0)bytes.push(cur&255);
+  const out=[];
+  for(let i=0;i<bytes.length;i+=255){const n=Math.min(255,bytes.length-i);out.push(n);for(let j=0;j<n;j++)out.push(bytes[i+j]);}
+  out.push(0);
+  return Uint8Array.from(out);
+ }
+ async function makeGif(urls,speed,mine){
+  const first=await loadImg(urls[0]),w=first.naturalWidth,h=first.naturalHeight;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const g=cv.getContext('2d',{willReadFrequently:true});
+  const grab=async u=>{const im=u===urls[0]?first:await loadImg(u);g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);return g.getImageData(0,0,w,h).data;};
+  // a paleta sai de alguns quadros espalhados pelo loop (a legenda tem as mesmas cores em todos)
+  const step=Math.max(1,Math.ceil(urls.length/8)),samp=[];
+  for(let i=0;i<urls.length;i+=step)samp.push(await grab(urls[i]));
+  if(mine!==token)return null;
+  const {P,lut}=quant(samp);
+  const cs=Math.max(2,Math.round(speed/10));
+  const parts=[Uint8Array.from([71,73,70,56,57,97,w&255,w>>8,h&255,h>>8,0xF7,0,0]),P,
+   Uint8Array.from([0x21,0xFF,11,78,69,84,83,67,65,80,69,50,46,48,3,1,0,0,0])];
+  const px=new Uint8Array(w*h);
+  for(let n=0;n<urls.length;n++){
+   if(mine!==token)return null;
+   say('Gerando GIF… quadro '+(n+1)+' de '+urls.length);
+   const d=await grab(urls[n]);
+   for(let i=0,p=0;i<px.length;i++,p+=4)px[i]=lut[(d[p]>>3)<<10|(d[p+1]>>3)<<5|(d[p+2]>>3)];
+   const dl=n===urls.length-1?Math.min(cs*2,600):cs;
+   parts.push(Uint8Array.from([0x21,0xF9,4,4,dl&255,dl>>8,0,0,0x2C,0,0,0,0,w&255,w>>8,h&255,h>>8,0,8]),lzw(px));
+   await sleep(0);
+  }
+  parts.push(Uint8Array.from([0x3B]));
+  return new Blob(parts,{type:'image/gif'});
+ }
+ async function makeVideo(urls,speed,mine){
+  const types=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  const mime=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));
+  if(!mime)throw new Error('este navegador não grava vídeo; escolha GIF animado');
+  const imgs=[];for(const u of urls)imgs.push(await loadImg(u));
+  if(mine!==token)return null;
+  const w=imgs[0].naturalWidth&~1,h=imgs[0].naturalHeight&~1;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d');
+  const draw=i=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(imgs[i],0,0,w,h);};
+  draw(0);
+  const rec=new MediaRecorder(cv.captureStream(30),{mimeType:mime,videoBitsPerSecond:5e6}),chunks=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+  const done=new Promise(ok=>rec.onstop=ok);
+  rec.start();
+  for(let i=0;i<imgs.length;i++){
+   if(mine!==token){rec.stop();return null;}
+   say('Gravando vídeo… quadro '+(i+1)+' de '+imgs.length);
+   draw(i);await sleep(i===imgs.length-1?speed*2:speed);
+  }
+  await sleep(150);rec.stop();await done;
+  const type=mime.split(';')[0];
+  return {blob:new Blob(chunks,{type}),ext:type==='video/mp4'?'mp4':'webm'};
+ }
+ function save(blob,name){
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),60000);
+ }
+ $('sxDl').onclick=async()=>{
+  const btn=$('sxDl');if(btn.disabled)return;btn.disabled=true;
+  try{
+   if(!loopReady)await run(true);   // ainda não há loop: gera primeiro
+   if(!loopReady)return;            // run() já mostrou o motivo no status
+   const mine=token,urls=frames.map(f=>f.url),speed=Number($('sxSpeed').value),fmt=$('sxFmt').value;
+   const name='CLOUDGOD_SHEREX_28KM_'+$('sxRun').value+'_'+($('sxVar').value||'loop').replace(/[^\w-]+/g,'_');
+   let res=null;
+   if(fmt==='gif'){const b=await makeGif(urls,speed,mine);if(b)res={blob:b,ext:'gif'};}
+   else res=await makeVideo(urls,speed,mine);
+   if(!res)return;                  // cancelado (mudou rodada/produto)
+   save(res.blob,name+'.'+res.ext);
+   say('Loop baixado: '+name+'.'+res.ext+' ('+(res.blob.size/1048576).toFixed(1)+' MB)');
+  }catch(e){say('Não foi possível baixar o loop: '+e.message);}
+  finally{btn.disabled=false;}
+ };
+ $('sxSpeed').onchange=()=>{if(timer)play();};
+ $('sxLoad').onclick=()=>{manifest=null;cache={};run(false);};
+ $('sxVar').onchange=()=>run(false);
+ $('sxPlay').onclick=()=>{
+  if(timer)return stop();
+  if(frames.length>1)play();
+  else run(true);
+ };
+ $('sxRun').onchange=()=>{reset();cache={};manifest=null;$('sxVar').replaceChildren();$('sxVar').disabled=true;say('Toque em Gerar mapa.');};
+ $('sxHour').onchange=()=>{reset();say('Toque em Gerar mapa ou Loop.');};
+ $('sxOff').onclick=()=>{reset();say('Mapa removido.');};
+})();
+</script>
+<section class="mn-panel cg-search-item" data-search-item="1" id="sideralWrf">
 <div class="mn-head"><div><h2>WRF · SIDERAL METEOROLOGIA</h2><small id="swStatus">Escolha a rodada e a hora.</small></div></div>
 <div class="mn-controls">
 <div><label for="swRun">RODADA</label><select id="swRun">
