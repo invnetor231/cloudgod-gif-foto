@@ -2292,31 +2292,31 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  function rr(g,x,y,w,h,r){g.beginPath();g.moveTo(x+r,y);g.lineTo(x+w-r,y);g.quadraticCurveTo(x+w,y,x+w,y+r);g.lineTo(x+w,y+h-r);g.quadraticCurveTo(x+w,y+h,x+w-r,y+h);g.lineTo(x+r,y+h);g.quadraticCurveTo(x,y+h,x,y+h-r);g.lineTo(x,y+r);g.quadraticCurveTo(x,y,x+r,y);g.closePath();}
  window.cgChrome=function(o){
   const {g,W,H,L0,T,mw,mh,X,Y,a,b,c,d,ts,steps,colors,labels,unit,title,sub,credit}=o;
-  const F='"Segoe UI",Roboto,Arial,sans-serif',AC='#2dd4ff';
+  const F='"Segoe UI",Roboto,Arial,sans-serif',AC='#0e7fb8';
   // moldura do mapa
   g.lineWidth=2;g.strokeStyle=AC;g.strokeRect(L0,T,mw,mh);
   // cabeçalho
   g.fillStyle=AC;g.fillRect(L0,22,6,62);
-  g.textAlign='left';g.fillStyle='#fff';g.font='bold 34px '+F;g.fillText(title,L0+20,52);
-  g.fillStyle='#9fb3d1';g.font='21px '+F;g.fillText(sub,L0+20,82);
+  g.textAlign='left';g.fillStyle='#0f172a';g.font='bold 34px '+F;g.fillText(title,L0+20,52);
+  g.fillStyle='#475569';g.font='21px '+F;g.fillText(sub,L0+20,82);
   // selo CloudGod
-  const bw0=200;rr(g,W-30-bw0,20,bw0,36,18);g.fillStyle='#13203a';g.fill();g.lineWidth=1.5;g.strokeStyle=AC;g.stroke();
+  const bw0=200;rr(g,W-30-bw0,20,bw0,36,18);g.fillStyle='#eaf4fb';g.fill();g.lineWidth=1.5;g.strokeStyle=AC;g.stroke();
   g.fillStyle=AC;g.font='bold 18px '+F;g.textAlign='center';g.fillText('CLOUDGOD · WRF',W-30-bw0/2,44);
   // eixos com marcas
-  g.fillStyle='#9fb3d1';g.font='20px '+F;g.strokeStyle='rgba(45,212,255,.6)';g.lineWidth=1.5;
+  g.fillStyle='#334155';g.font='20px '+F;g.strokeStyle='rgba(14,127,184,.7)';g.lineWidth=1.5;
   g.textAlign='right';
   for(let y=Math.ceil(a/ts)*ts;y<=b;y+=ts){const yy=Y(y);g.beginPath();g.moveTo(L0-6,yy);g.lineTo(L0,yy);g.stroke();g.fillText(Math.abs(y)+(y<0?'S':'N'),L0-10,yy+7);}
   g.textAlign='center';
   for(let x=Math.ceil(c/ts)*ts;x<=d;x+=ts){const xx=X(x);g.beginPath();g.moveTo(xx,T+mh);g.lineTo(xx,T+mh+6);g.stroke();g.fillText(Math.abs(x)+(x<0?'W':'E'),xx,T+mh+28);}
   // legenda (barra segmentada em trilho arredondado)
   const n=colors.length,ly=T+mh+62,lh=22,bwid=mw/n;
-  rr(g,L0-6,ly-8,mw+12,lh+16,12);g.fillStyle='#13203a';g.fill();
+  rr(g,L0-6,ly-8,mw+12,lh+16,12);g.fillStyle='#eef2f7';g.fill();
   colors.forEach((col,i)=>{g.fillStyle=col;g.fillRect(L0+i*bwid+1,ly,bwid-2,lh);});
   if(unit){g.textAlign='left';g.fillStyle=AC;g.font='bold 20px '+F;g.fillText(unit,L0,ly-12);}
-  g.textAlign='center';g.fillStyle='#cfe0ff';g.font='19px '+F;
+  g.textAlign='center';g.fillStyle='#1e293b';g.font='19px '+F;
   colors.forEach((col,i)=>g.fillText(labels?labels[i]:steps[i],L0+i*bwid,ly+lh+28));
   // crédito (fonte dos dados mantida)
-  g.fillStyle='#6f86a8';g.font='17px '+F;g.fillText(credit,W/2,H-12);
+  g.fillStyle='#64748b';g.font='17px '+F;g.fillText(credit,W/2,H-12);
  };
 })();
 </script>
@@ -2326,11 +2326,12 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div><label for="sxRun">RODADA</label><select id="sxRun"><option value="brasil-wrf-21km-wrf-icon">CloudGod WRF Sherex 28KM • ICON</option></select></div>
 <div><label for="sxHour">HORA DA PREVISÃO</label><select id="sxHour"></select></div>
 <div><label for="sxVar">PRODUTO</label><select id="sxVar"></select></div>
+<div><label for="sxPal">PALETA</label><select id="sxPal"><option value="cloud" selected>CLOUD PALETA</option><option value="sideral">SIDERAL PALETA</option></select></div>
 <div><label for="sxSpeed">VELOCIDADE</label><select id="sxSpeed"><option value="1200">Lento</option><option value="600" selected>Normal</option><option value="300">Rápido</option><option value="120">Muito rápido</option></select></div>
 <div><label for="sxFmt">FORMATO DO DOWNLOAD</label><select id="sxFmt"><option value="gif" selected>GIF animado</option><option value="video">Vídeo (MP4/WebM)</option></select></div>
 <div><label>&nbsp;</label><button type="button" class="primary" id="sxPlay">▶ LOOP</button> <button type="button" class="primary" id="sxLoad">GERAR MAPA</button> <button type="button" class="secondary" id="sxOff">REMOVER</button> <button type="button" class="primary" id="sxDl">⬇ BAIXAR LOOP</button></div>
 </div>
-<img id="sxMap" hidden alt="Mapa do modelo WRF" style="width:100%;height:auto;background:#0b1220">
+<img id="sxMap" hidden alt="Mapa do modelo WRF" style="width:100%;height:auto;background:#fff">
 </section>
 <script>
 (function(){
@@ -2706,13 +2707,13 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   $('sxPlay').textContent='⏸ PAUSAR';
  }
  function render(data,key,hour,shapes,range,small){
-  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=cgRamp(P.c.length),meta=null;
+  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=$('sxPal').value==='sideral'?P.c:cgRamp(P.c.length),meta=null;
   let a=90,b=-90,c=180,d=-180;
   for(let i=0;i<v.length;i++){a=Math.min(a,lat[i]);b=Math.max(b,lat[i]);c=Math.min(c,lon[i]);d=Math.max(d,lon[i]);}
   const W=1600,L0=80,T=100,mw=W-L0-30,mh=Math.round(mw*(b-a)/((d-c)*Math.cos((a+b)*Math.PI/360))),H=T+mh+150;
   const X=x=>L0+(x-c)/(d-c)*mw,Y=y=>T+(b-y)/(b-a)*mh;
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
-  g.fillStyle='#0b1220';g.fillRect(0,0,W,H);
+  g.fillStyle='#ffffff';g.fillRect(0,0,W,H);
   let nx=data.nx||1;if(!data.nx)while(nx<lon.length&&lon[nx]>lon[nx-1])nx++;
   if(nx<3||v.length%nx)nx=Math.round(Math.sqrt(v.length));
   const val=raster(lon.map(x=>X(x)-L0),lat.map(y=>Y(y)-T),v,nx,mw,mh);
@@ -2720,10 +2721,10 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const img=g.createImageData(mw,mh);
   for(let i=0;i<val.length;i++){
    let j=steps.length-1;while(j>=0&&!(val[i]>=steps[j]))j--;
-   const p=Number.isNaN(val[i])?[11,18,32]:j<0?[16,26,44]:rgb[j];img.data.set([p[0],p[1],p[2],255],i*4);
+   const p=Number.isNaN(val[i])?[232,236,242]:j<0?[255,255,255]:rgb[j];img.data.set([p[0],p[1],p[2],255],i*4);
   }
-  g.fillStyle='#0b1220';g.fillRect(0,0,W,H);g.putImageData(img,L0,T);
-  g.save();g.beginPath();g.rect(L0,T,mw,mh);g.clip();g.strokeStyle='rgba(226,236,255,.82)';g.lineWidth=1.3;g.lineJoin='round';
+  g.fillStyle='#ffffff';g.fillRect(0,0,W,H);g.putImageData(img,L0,T);
+  g.save();g.beginPath();g.rect(L0,T,mw,mh);g.clip();g.strokeStyle='rgba(17,24,39,.85)';g.lineWidth=1.3;g.lineJoin='round';
   const walk=co=>{if(typeof co[0][0]!=='number')return co.forEach(walk);g.beginPath();co.forEach((p,i)=>g[i?'lineTo':'moveTo'](X(p[0]),Y(p[1])));g.stroke();};
   shapes.forEach(s=>s.features.forEach(f=>f.geometry&&walk(f.geometry.coordinates)));
   g.restore();
@@ -2922,6 +2923,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  $('sxSpeed').onchange=()=>{if(timer)play();};
  $('sxLoad').onclick=()=>{manifest=null;cache={};run(false);};
  $('sxVar').onchange=()=>run(false);
+ $('sxPal').onchange=()=>{if($('sxVar').value)run(false);};
  $('sxPlay').onclick=()=>{
   if(timer)return stop();
   if(frames.length>1)play();
@@ -3590,11 +3592,12 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div><label for="saRun">RODADA</label><select id="saRun"><option value="tarc-wrf-3km-icon">sahur 7km • ICON</option></select></div>
 <div><label for="saHour">HORA DA PREVISÃO</label><select id="saHour"></select></div>
 <div><label for="saVar">PRODUTO</label><select id="saVar"></select></div>
+<div><label for="saPal">PALETA</label><select id="saPal"><option value="cloud" selected>CLOUD PALETA</option><option value="sideral">SIDERAL PALETA</option></select></div>
 <div><label for="saSpeed">VELOCIDADE</label><select id="saSpeed"><option value="1200">Lento</option><option value="600" selected>Normal</option><option value="300">Rápido</option><option value="120">Muito rápido</option></select></div>
 <div><label for="saFmt">FORMATO DO DOWNLOAD</label><select id="saFmt"><option value="gif" selected>GIF animado</option><option value="video">Vídeo (MP4/WebM)</option></select></div>
 <div><label>&nbsp;</label><button type="button" class="primary" id="saPlay">▶ LOOP</button> <button type="button" class="primary" id="saLoad">GERAR MAPA</button> <button type="button" class="secondary" id="saOff">REMOVER</button> <button type="button" class="primary" id="saDl">⬇ BAIXAR LOOP</button></div>
 </div>
-<img id="saMap" hidden alt="Mapa do modelo WRF" style="width:100%;height:auto;background:#0b1220">
+<img id="saMap" hidden alt="Mapa do modelo WRF" style="width:100%;height:auto;background:#fff">
 <div id="saSkew" hidden style="margin-top:12px;border:1px solid var(--border);border-radius:12px;padding:12px;background:#fff">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><b style="font-size:12px">SONDAGEM SKEW-T · ponto clicado</b><button type="button" class="secondary" id="saSkX">FECHAR</button></div>
 <div id="saSkSt" style="font-size:10px;line-height:1.6;color:#b558e4;margin:6px 0"></div>
@@ -4014,7 +4017,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   $('saPlay').textContent='⏸ PAUSAR';
  }
  function render(data,key,hour,shapes,range,small){
-  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=cgRamp(P.c.length),meta=null;
+  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=$('saPal').value==='sideral'?P.c:cgRamp(P.c.length),meta=null;
   let a=90,b=-90,c=180,d=-180;
   for(let i=0;i<lat.length;i++){const y=lat[i],x=lon[i];if(y<a)a=y;if(y>b)b=y;if(x<c)c=x;if(x>d)d=x;}
   if(!(b>a&&d>c)){a=S0;b=N0;c=W0;d=E0;}
@@ -4022,7 +4025,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const X=x=>L0+(x-c)/(d-c)*mw,Y=y=>T+(b-y)/(b-a)*mh;
   geoLast={a,b,c,d,W,H,L0,T,mw,mh};
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
-  g.fillStyle='#0b1220';g.fillRect(0,0,W,H);
+  g.fillStyle='#ffffff';g.fillRect(0,0,W,H);
   let nx=data.nx||1;if(!data.nx)while(nx<lon.length&&lon[nx]>lon[nx-1])nx++;
   if(nx<3||v.length%nx)nx=Math.round(Math.sqrt(v.length));
   const val=raster(lon.map(x=>X(x)-L0),lat.map(y=>Y(y)-T),v,nx,mw,mh);
@@ -4030,10 +4033,10 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const img=g.createImageData(mw,mh);
   for(let i=0;i<val.length;i++){
    let j=steps.length-1;while(j>=0&&!(val[i]>=steps[j]))j--;
-   const p=Number.isNaN(val[i])?[11,18,32]:j<0?[16,26,44]:rgb[j];img.data.set([p[0],p[1],p[2],255],i*4);
+   const p=Number.isNaN(val[i])?[232,236,242]:j<0?[255,255,255]:rgb[j];img.data.set([p[0],p[1],p[2],255],i*4);
   }
-  g.fillStyle='#0b1220';g.fillRect(0,0,W,H);g.putImageData(img,L0,T);
-  g.save();g.beginPath();g.rect(L0,T,mw,mh);g.clip();g.strokeStyle='rgba(226,236,255,.82)';g.lineWidth=1.3;g.lineJoin='round';
+  g.fillStyle='#ffffff';g.fillRect(0,0,W,H);g.putImageData(img,L0,T);
+  g.save();g.beginPath();g.rect(L0,T,mw,mh);g.clip();g.strokeStyle='rgba(17,24,39,.85)';g.lineWidth=1.3;g.lineJoin='round';
   const walk=co=>{if(typeof co[0][0]!=='number')return co.forEach(walk);g.beginPath();co.forEach((p,i)=>g[i?'lineTo':'moveTo'](X(p[0]),Y(p[1])));g.stroke();};
   shapes.forEach(s=>s.features.forEach(f=>f.geometry&&walk(f.geometry.coordinates)));
   g.restore();
@@ -4250,6 +4253,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  $('saSpeed').onchange=()=>{if(timer)play();};
  $('saLoad').onclick=()=>{manifest=null;cache={};run(false);};
  $('saVar').onchange=()=>run(false);
+ $('saPal').onchange=()=>{if($('saVar').value)run(false);};
  $('saPlay').onclick=()=>{
   if(timer)return stop();
   if(frames.length>1)play();
@@ -4402,6 +4406,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div><label for="mcReg">RECORTE (0,5 km)</label><select id="mcReg"><option value="sul" selected>Sul do Brasil</option><option value="pr">Paraná</option><option value="sp">Sudeste</option><option value="co">Centro-Oeste</option><option value="ne">Nordeste</option><option value="no">Norte</option><option value="all">Domínio inteiro (grade mais grossa)</option></select></div>
 <div><label for="mcHour">HORA DA PREVISÃO</label><select id="mcHour"></select></div>
 <div><label for="mcVar">PRODUTO</label><select id="mcVar"></select></div>
+<div><label for="mcPal">PALETA</label><select id="mcPal"><option value="cloud" selected>CLOUD PALETA</option><option value="sideral">SIDERAL PALETA</option></select></div>
 <div><label for="mcSpeed">VELOCIDADE</label><select id="mcSpeed"><option value="1200">Lento</option><option value="600" selected>Normal</option><option value="300">Rápido</option><option value="120">Muito rápido</option></select></div>
 <div><label for="mcFmt">FORMATO DO DOWNLOAD</label><select id="mcFmt"><option value="gif" selected>GIF animado</option><option value="video">Vídeo (MP4/WebM)</option></select></div>
 <div><label>&nbsp;</label><button type="button" class="primary" id="mcPlay">▶ LOOP</button> <button type="button" class="primary" id="mcLoad">GERAR MAPA</button> <button type="button" class="secondary" id="mcOff">REMOVER</button> <button type="button" class="primary" id="mcDl">⬇ BAIXAR LOOP</button></div>
@@ -4839,7 +4844,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  function neon(n){const st=['#2b1b6b','#2457d6','#12a8e8','#14e3c6','#39f06b','#b4f21c','#ffe81a','#ffab12','#ff5a14','#ff1744','#e0109a','#a31df0','#ffffff'].map(h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)));
   return Array.from({length:n},(_,k)=>{const t=n<2?0:k/(n-1)*(st.length-1),i=Math.min(st.length-2,Math.floor(t)),f=t-i;return 'rgb('+[0,1,2].map(c=>Math.round(st[i][c]+(st[i+1][c]-st[i][c])*f)).join(',')+')';});}
  function render(data,key,hour,shapes,range,small){
-  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=P.labels?P.c:neon(P.c.length),meta=null;
+  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=($('mcPal').value==='sideral'||P.labels)?P.c:neon(P.c.length),meta=null;
   let a=90,b=-90,c=180,d=-180;
   for(let i=0;i<lat.length;i++){const y=lat[i],x=lon[i];if(y<a)a=y;if(y>b)b=y;if(x<c)c=x;if(x>d)d=x;}
   if(!(b>a&&d>c)){a=S0;b=N0;c=W0;d=E0;}
@@ -5084,6 +5089,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  $('mcSpeed').onchange=()=>{if(timer)play();};
  $('mcLoad').onclick=()=>{manifest=null;cache={};run(false);};
  $('mcVar').onchange=()=>run(false);
+ $('mcPal').onchange=()=>{if($('mcVar').value)run(false);};
  $('mcPlay').onclick=()=>{
   if(timer)return stop();
   if(frames.length>1)play();
