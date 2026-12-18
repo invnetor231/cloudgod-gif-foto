@@ -18,6 +18,8 @@
 <meta property="og:description" content="CLOUDGOD: radar meteorológico em tempo real, com chuva, tempestades e previsão do tempo."/>
 <meta property="og:type" content="website"/>
   
+<link rel="preconnect" href="https://cloudgod-gif-foto.onrender.com" crossorigin/>
+<link rel="preconnect" href="https://api-redemet.decea.mil.br" crossorigin/>
 <link href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" rel="stylesheet"/>
 <style>
 *{box-sizing:border-box}
@@ -8290,6 +8292,8 @@ function setRenderQuality(name){
  const profile=RENDER_PROFILES[name]||RENDER_PROFILES.realgod;
  currentRenderQuality=(name==="turbo"?"realgod":(RENDER_PROFILES[name]?name:"realgod"));
  if(typeof radarRasterCache!=="undefined")radarRasterCache.clear();
+ if(typeof cgReadyKeys!=="undefined"){cgReadyKeys.clear();cgFailKeys.clear();cgLocalFail.clear();}
+ if(typeof cgWarmReset==="function")cgWarmReset();
  document.body.classList.remove("render-smooth","render-ultra","render-realgod","render-superres","render-turbo");
  document.body.classList.add(profile.className);
  document.querySelectorAll("[data-quality]").forEach(button=>{
@@ -9923,7 +9927,7 @@ async function fetchSelectedFrames(signal,onPartial){
  const number=document.getElementById("frameNumber");
  const message=document.getElementById("message");
  const updateProgress=()=>{
-  const total=collected.size;
+  const total=Math.min(collected.size,requested);
   // O denominador acompanha exatamente a quantidade escolhida no seletor.
   if(counter)counter.textContent=total+"/"+requested;
   if(number)number.textContent=total+" / "+requested;
@@ -9932,11 +9936,18 @@ async function fetchSelectedFrames(signal,onPartial){
  if(counter)counter.textContent="0/"+requested;
  if(number)number.textContent="0 / "+requested;
  if(message)message.textContent="Iniciando busca de quadros...";
+
+ // A REDEMET entrega no máximo 15 quadros por consulta (parâmetro anima). Para chegar a 190 é preciso
+ // encadear várias consultas, uma por hora UTC, recuando no tempo. Três coisas impediam de chegar lá:
+ //  1) lote que falhava (limite de requisições, instabilidade) era descartado sem nova tentativa;
+ //  2) a busca parava depois de 10 lotes "vazios" seguidos, e falhas contavam como vazios;
+ //  3) se algum lote falhava, ficava um buraco no meio do histórico e nada o preenchia.
+ const HOUR=3600000;
  const batchErrors=[];
  const base=selectedHistoryBaseHour();
- // Cada consulta devolve até 15 quadros. Antes o código recuava só 1 hora por lote e, como os quadros são
- // de ~10 em 10 min, os lotes se sobrepunham e nunca chegavam a 190. Agora o recuo se adapta ao intervalo real.
- let strideH=1,emptyStreak=0,intervalMin=0;
+ const baseMs=Date.UTC(Number(base.slice(0,4)),Number(base.slice(4,6))-1,Number(base.slice(6,8)),Number(base.slice(8,10)));
+ const p2=n=>String(n).padStart(2,"0");
+ const hourKey=ms=>{const d=new Date(ms);return d.getUTCFullYear()+p2(d.getUTCMonth()+1)+p2(d.getUTCDate())+p2(d.getUTCHours());};
  const frameMs=t=>{
   const str=String(t||"").trim();
   let ms=Date.parse(str.replace(" ","T")+(/[zZ]|[+-]\d\d:?\d\d$/.test(str)?"":"Z"));
@@ -9944,7 +9955,16 @@ async function fetchSelectedFrames(signal,onPartial){
   const m=str.match(/(\d{4})(\d{2})(\d{2})\D*(\d{2})(\d{2})/);
   return m?Date.UTC(+m[1],+m[2]-1,+m[3],+m[4],+m[5]):NaN;
  };
- function learnStride(){
+ const byTime=(a,b)=>{
+  const x=frameMs(a.time),y=frameMs(b.time);
+  return (Number.isFinite(x)&&Number.isFinite(y)&&x!==y)?x-y:String(a.time).localeCompare(String(b.time));
+ };
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ const cancelled=()=>{const e=new DOMException("Busca cancelada","AbortError");e.cancelled=true;return e;};
+ const asked=new Set(),done=new Set();   // horas consultadas / horas que responderam
+ let intervalMin=0,strideH=1,strideSet=false;
+
+ function learn(){
   const times=[...new Set([...collected.values()].map(f=>frameMs(f.time)).filter(Number.isFinite))].sort((x,y)=>x-y);
   if(times.length<3)return;
   const diffs=[];for(let i=1;i<times.length;i++)diffs.push((times[i]-times[i-1])/60000);
@@ -9952,60 +9972,161 @@ async function fetchSelectedFrames(signal,onPartial){
   const med=diffs[Math.floor(diffs.length/2)];
   if(!(med>0))return;
   intervalMin=Math.min(120,Math.max(1,med));
-  strideH=Math.max(1,Math.floor((times.length-1)*intervalMin/60));
+  if(!strideSet){strideH=Math.max(1,Math.floor((times.length-1)*intervalMin/60));strideSet=true;}
  }
- async function fetchBatch(batch){
-  if(signal?.aborted)throw new DOMException("Busca cancelada","AbortError");
-  const baseDate=new Date(Date.UTC(Number(base.slice(0,4)),Number(base.slice(4,6))-1,Number(base.slice(6,8)),Number(base.slice(8,10))-batch*strideH));
-  const dataHour=baseDate.getUTCFullYear()+String(baseDate.getUTCMonth()+1).padStart(2,"0")+String(baseDate.getUTCDate()).padStart(2,"0")+String(baseDate.getUTCHours()).padStart(2,"0");
+ function ingest(json,dataHour){
+  let batchFrames;
+  if(currentProduct==="infrared")batchFrames=parseSatelliteResponse(json);
+  else{const parsed=parseRadarResponse(json,dataHour);updateRadarStations(parsed.stations);batchFrames=parsed.frames;}
+  // Se todos os quadros da resposta têm horário próprio e distinto, o horário identifica o quadro:
+  // o mesmo instante vindo de duas consultas não ocupa duas vagas do loop.
+  const stamps=batchFrames.map(f=>frameMs(f.time));
+  const distinct=batchFrames.length>0&&stamps.every(Number.isFinite)&&new Set(stamps).size===stamps.length;
   let added=0;
+  batchFrames.forEach((frame,i)=>{
+   const imageKeys=(frame.images||[]).map(image=>image.url).filter(Boolean).sort().join("|");
+   if(!imageKeys)return;
+   const key=distinct?"t"+stamps[i]:String(frame.time||"")+"|"+imageKeys;
+   const old=collected.get(key);
+   if(!old){collected.set(key,{...frame,_order:collected.size});added++;cgWarmFrame(frame);}
+   else if(distinct&&(frame.images||[]).length>(old.images||[]).length){collected.set(key,{...frame,_order:old._order});cgWarmFrame(frame);}
+  });
+  try{const vbL=cgViewBounds();let nImg=0;collected.forEach(f=>{(f.images||[]).forEach(im=>{if(cgImgVisible(im,vbL))nImg++;});});cgRaiseLocalLimit(nImg);}catch(_){}
+  return added;
+ }
+ // Uma consulta à REDEMET para a hora UTC hourMs, com até 4 tentativas e tempo limite por tentativa.
+ async function query(hourMs){
+  if(signal?.aborted)throw cancelled();
+  const dataHour=hourKey(hourMs),url=buildURL(dataHour,15);
+  const cacheable=hourMs<baseMs,cached=cacheable?cgBatchCache.get(url):null;
+  let json=null,lastErr=null;
+  if(cached&&Date.now()-cached.t<600000)json=cached.json; // horas passadas quase não mudam: reaproveita por 10 min
+  for(let attempt=0;attempt<4&&!json;attempt++){
+   if(attempt)await sleep(500*Math.pow(2,attempt-1)+Math.random()*250);
+   if(signal?.aborted)throw cancelled();
+   const ctl=new AbortController(),onAbort=()=>ctl.abort(),timer=setTimeout(()=>ctl.abort(),15000);
+   if(signal)signal.addEventListener("abort",onAbort,{once:true});
+   try{
+    const response=await fetch(url,{signal:ctl.signal,cache:"no-store"});
+    if(!response.ok){const e=new Error("HTTP "+response.status);e.final=!(response.status===429||response.status===408||response.status>=500);throw e;}
+    const parsed=await response.json();
+    if(parsed&&(parsed.error||parsed.status===false)){const e=new Error(parsed.message||"API retornou erro");e.apiEmpty=true;e.final=attempt>=1;throw e;}
+    json=parsed;
+   }catch(err){
+    if(signal?.aborted)throw cancelled();
+    lastErr=err;
+    if(err&&err.final)break;
+   }finally{clearTimeout(timer);if(signal)signal.removeEventListener("abort",onAbort);}
+  }
+  if(!json)throw lastErr||new Error("sem resposta");
+  if(cacheable){cgBatchCache.set(url,{t:Date.now(),json:json});if(cgBatchCache.size>60)cgBatchCache.delete(cgBatchCache.keys().next().value);}
+  return ingest(json,dataHour);
+ }
+ async function run(hourMs){
+  asked.add(hourMs);
   try{
-   const response=await fetch(buildURL(dataHour,15),{signal,cache:"no-store"});
-   if(!response.ok)throw new Error("HTTP "+response.status);
-   const json=await response.json();
-   if(json?.error||json?.status===false)throw new Error(json.message||"API retornou erro");
-   let batchFrames=[];
-   if(currentProduct==="infrared")batchFrames=parseSatelliteResponse(json);
-   else{const parsed=parseRadarResponse(json,dataHour);updateRadarStations(parsed.stations);batchFrames=parsed.frames;}
-   batchFrames.forEach(frame=>{
-    const imageKeys=(frame.images||[]).map(image=>image.url).filter(Boolean).sort().join("|");
-    const key=String(frame.time||"")+"|"+imageKeys;
-    if(imageKeys&&!collected.has(key)&&collected.size<requested){collected.set(key,{...frame,_order:collected.size});added++;}
-   });
-  }catch(error){
-   if(signal?.aborted)throw error;
-   batchErrors.push("lote "+(batch+1)+": "+error.message);
-   console.warn("Falha isolada ao consultar histórico REDEMET",batch,error);
-  }
-  emptyStreak=added?0:emptyStreak+1;
-  updateProgress();
- }
- // Lote 0 primeiro: dele se descobre o intervalo entre quadros e o tamanho do recuo.
- await fetchBatch(0);
- // Primeira imagem rápida: entrega o 1o lote já, sem esperar os outros ~13 lotes do histórico.
- if(typeof onPartial==="function"&&collected.size){
-  try{onPartial([...collected.values()].sort((a,b)=>String(a.time).localeCompare(String(b.time))));}catch(_){}
- }
- learnStride();
- const perBatch=intervalMin?Math.max(1,Math.round(strideH*60/intervalMin)):4;
- const maxBatches=Math.min(240,Math.ceil(requested/perBatch)+10);
- let nextBatch=1;
- const concurrency=Math.min(TURBO_ENGINE?8:4,maxBatches);
- async function worker(){
-  // Para ao ter o pedido completo ou quando a REDEMET parou de entregar quadros novos (fim do histórico).
-  while(nextBatch<maxBatches&&collected.size<requested&&emptyStreak<10){
-   await fetchBatch(nextBatch++);
+   const added=await query(hourMs);
+   done.add(hourMs);updateProgress();
+   return {added,failed:false};
+  }catch(err){
+   if(err&&err.cancelled)throw err;
+   if(err&&err.apiEmpty)done.add(hourMs);          // a API respondeu que não há dados nesta hora
+   else batchErrors.push(hourKey(hourMs)+": "+(err&&err.message||err));
+   console.warn("Falha isolada ao consultar histórico REDEMET",hourKey(hourMs),err);
+   updateProgress();
+   return {added:0,failed:!(err&&err.apiEmpty)};
   }
  }
- await Promise.all(Array.from({length:concurrency},()=>worker()));
- const result=[...collected.values()]
-  .sort((a,b)=>String(a.time).localeCompare(String(b.time)))
-  .slice(-requested);
+
+ try{
+  // 1+2) O intervalo entre quadros aprendido numa carga anterior fica guardado (memória + localStorage):
+  //      com ele, o lote 0 e todos os lotes de histórico saem AO MESMO TEMPO, sem esperar a 1a resposta.
+  const memo=cgStrideGet(currentProduct);
+  const showFirst=()=>{
+   if(typeof onPartial==="function"&&collected.size){
+    try{onPartial([...collected.values()].sort(byTime));}catch(_){}
+   }
+  };
+  let next=1,emptyStreak=0;
+  const startPool=maxBatches=>Promise.all(Array.from({length:Math.min(10,maxBatches)},async()=>{
+   // Falha de rede NÃO conta como "fim do histórico"; só lote que respondeu e não trouxe nada novo.
+   while(next<maxBatches&&collected.size<requested&&emptyStreak<8){
+    const r=await run(baseMs-(next++)*strideH*HOUR);
+    if(r.failed)continue;
+    emptyStreak=r.added?0:emptyStreak+1;
+   }
+  }));
+  if(memo){
+   intervalMin=memo.intervalMin;strideH=memo.strideH;strideSet=true;
+   const perBatch0=Math.max(1,Math.round(strideH*60/intervalMin));
+   const pool0=startPool(Math.min(240,Math.ceil(requested/perBatch0)+10));
+   await run(baseMs);
+   showFirst();
+   learn();
+   await pool0;
+  }else{
+   // Lote 0 (hora atual): dele se descobre o intervalo entre quadros e o tamanho do recuo.
+   await run(baseMs);
+   showFirst();
+   learn();
+   const perBatch=intervalMin?Math.max(1,Math.round(strideH*60/intervalMin)):4;
+   await startPool(Math.min(240,Math.ceil(requested/perBatch)+10));
+  }
+  if(strideSet&&intervalMin>0)cgStrideSet(currentProduct,intervalMin,strideH);
+
+  // 3) Continuação: ainda faltam quadros? Recua a partir do quadro mais antigo realmente recebido,
+  //    sem depender de nenhuma suposição sobre o intervalo. Para só se 6 horas seguidas não trouxerem nada.
+  const oldest=()=>{let m=Infinity;collected.forEach(f=>{const t=frameMs(f.time);if(t<m)m=t;});return m;};
+  let stalls=0;
+  while(collected.size<requested&&stalls<3){
+   if(signal?.aborted)throw cancelled();
+   const o=oldest(),finite=Number.isFinite(o);
+   const startH=finite?Math.floor(o/HOUR)*HOUR:Math.min(...asked)-HOUR;
+   const list=[];
+   for(let k=0;k<6;k++){const h=startH-(stalls*6+k)*HOUR;if(!done.has(h)&&!list.includes(h))list.push(h);}
+   if(!list.length){stalls++;continue;}
+   const rs=await Promise.all(list.map(h=>run(h)));   // 6 horas de uma vez, em vez de uma por vez
+   if(rs.some(r=>r.added))stalls=0;else stalls++;
+  }
+
+  // 4) Buracos no meio do histórico (lote que falhou, hora sem dado): consulta de novo ao redor deles.
+  if(!intervalMin)learn();
+  if(intervalMin&&collected.size>=2){
+   const gapMs=Math.max(intervalMin*2.6,25)*60000;
+   const hopeless=new Set();
+   let budget=12;
+   for(let pass=0;pass<2&&budget>0;pass++){
+    if(signal?.aborted)throw cancelled();
+    const times=[...new Set([...collected.values()].map(f=>frameMs(f.time)).filter(Number.isFinite))].sort((x,y)=>x-y).slice(-requested);
+    const hours=[];
+    for(let i=times.length-1;i>0;i--){
+     if(times[i]-times[i-1]<=gapMs)continue;
+     const gk=times[i-1]+"-"+times[i];
+     if(hopeless.has(gk))continue;
+     const cands=[Math.floor(times[i]/HOUR)*HOUR,Math.floor(times[i-1]/HOUR)*HOUR+HOUR]
+      .filter((h,j,a)=>a.indexOf(h)===j&&h<=baseMs&&!done.has(h));
+     if(!cands.length){hopeless.add(gk);continue;}   // já consultado: o buraco é da própria REDEMET
+     hours.push(...cands);
+    }
+    const uniq=[...new Set(hours)].slice(0,budget);
+    if(!uniq.length)break;
+    budget-=uniq.length;
+    let k=0;
+    await Promise.all(Array.from({length:Math.min(8,uniq.length)},async()=>{while(k<uniq.length)await run(uniq[k++]);}));
+   }
+  }
+ }catch(err){
+  // Tempo limite/cancelamento com quadros já recebidos: usa o que chegou em vez de perder tudo.
+  if(!(err&&err.cancelled)||!collected.size)throw err;
+  batchErrors.push("tempo limite");
+ }
+
+ const result=[...collected.values()].sort(byTime).slice(-requested);
  if(counter)counter.textContent=result.length+"/"+requested;
  if(number)number.textContent=result.length+" / "+requested;
  if(message){
   message.textContent=result.length
-   ? "Carregamento concluído: "+result.length+"/"+requested+" quadros recebidos."
+   ? "Carregamento concluído: "+result.length+"/"+requested+" quadros recebidos."+(result.length<requested?" A REDEMET não entregou mais quadros para este período.":"")
    : "A REDEMET não retornou quadros válidos.";
  }
  if(result.length<requested){
@@ -10017,6 +10138,22 @@ async function fetchSelectedFrames(signal,onPartial){
 
 // Imagens REDEMET passam pelo backend do mesmo domínio. Isso permite
 // que o Leaflet e o html2canvas leiam o raster real durante PNG/GIF.
+const cgBatchCache=new Map();
+// Intervalo entre quadros por produto (aprendido na 1a carga): permite buscar o histórico inteiro em paralelo.
+const cgStrideMem={};
+function cgStrideGet(prod){
+ try{
+  let m=cgStrideMem[prod];
+  if(!m){const raw=localStorage.getItem("cgStride:"+prod);if(raw){const j=JSON.parse(raw);if(j&&j.t>Date.now()-30*86400000)m=cgStrideMem[prod]=j;}}
+  if(m&&m.intervalMin>0&&m.strideH>=1&&m.strideH<=12)return m;
+ }catch(_){}
+ return null;
+}
+function cgStrideSet(prod,intervalMin,strideH){
+ const m={intervalMin:intervalMin,strideH:strideH,t:Date.now()};
+ cgStrideMem[prod]=m;
+ try{localStorage.setItem("cgStride:"+prod,JSON.stringify(m));}catch(_){}
+}
 const RADAR_IMAGE_PROXY="https://cloudgod-gif-foto.onrender.com/api/radar-image";
 function radarImageProxyUrl(originalUrl){
  const source=String(originalUrl||"").trim();
@@ -10360,8 +10497,7 @@ function cgLoadBlobImage(blob){
 }
 // Baixa o raster (com CORS), recolore os pixels e devolve um blob: URL.
 async function cgRecolorRaster(sourceUrl,palKey){
- const lut=cgPalLut(palKey),tries=[sourceUrl];
- try{const direct=new URL(sourceUrl).searchParams.get("url");if(direct&&direct!==sourceUrl){tries.push(RADAR_IMAGE_PROXY.replace(/\/api\/radar-image$/,"/api/radar-pixels")+"?url="+encodeURIComponent(direct));tries.push(direct);}}catch(_){}
+ const lut=cgPalLut(palKey),tries=/^(data|blob):/i.test(sourceUrl)?[sourceUrl]:cgCandidateUrls(sourceUrl);
  let lastErr=null;
  for(const u of tries){
   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),22000);
@@ -10420,6 +10556,7 @@ function setRadarPalette(key){
   radarRasterCache.forEach(p=>{if(window.cgRevokeLater)window.cgRevokeLater(p);});
   radarRasterCache.clear();
  }
+ cgReadyKeys.clear();cgFailKeys.clear();cgWarmReset();
  const msg=document.getElementById("message");
  if(msg)msg.textContent="Paleta "+CG_PALS[cgPalKey].name+" selecionada. Reprocessando o quadro atual…";
  try{
@@ -10439,6 +10576,110 @@ function setRadarPalette(key){
  };
  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
 })();
+// ===== LOOP TURBO: download paralelo desacoplado do processamento, só radares visíveis, quadros prontos =====
+const CG_DL_MAX=24;
+let cgDlActive=0;const cgDlWait=[];
+function cgDlAcquire(front){return new Promise(res=>{if(cgDlActive<CG_DL_MAX){cgDlActive++;res();}else if(front)cgDlWait.unshift(res);else cgDlWait.push(res);});}
+function cgDlRelease(){const n=cgDlWait.shift();if(n)n();else cgDlActive--;}
+const cgBytesCache=new Map(),CG_BYTES_LIMIT=160;
+function cgBlobToDataUrl(b){return new Promise((ok,no)=>{const fr=new FileReader();fr.onload=()=>ok(fr.result);fr.onerror=()=>no(fr.error||new Error("leitura falhou"));fr.readAsDataURL(b);});}
+function cgCandidateUrls(sourceUrl){
+ const tries=[sourceUrl];
+ try{const direct=new URL(sourceUrl).searchParams.get("url");if(direct&&direct!==sourceUrl){tries.push(RADAR_IMAGE_PROXY.replace(/\/api\/radar-image$/,"/api/radar-pixels")+"?url="+encodeURIComponent(direct));tries.push(direct);}}catch(_){}
+ return tries;
+}
+// Baixa com "hedging": se a 1a fonte demora (proxy dormindo), dispara a próxima sem cancelar a anterior.
+function cgFetchBlobHedged(sourceUrl){
+ const cands=cgCandidateUrls(sourceUrl);
+ return new Promise((resolve,reject)=>{
+  let done=false,started=0,failed=0;const ctls=[],timers=[];
+  const finishOk=b=>{if(done)return;done=true;timers.forEach(clearTimeout);ctls.forEach(c=>{try{c.abort();}catch(_){}});resolve(b);};
+  const failOne=e=>{failed++;if(done)return;if(failed>=cands.length){done=true;timers.forEach(clearTimeout);reject(e);}else if(started<cands.length)launch();};
+  function launch(){
+   const u=cands[started++],ctl=new AbortController();ctls.push(ctl);
+   timers.push(setTimeout(()=>ctl.abort(),22000));
+   if(started<cands.length)timers.push(setTimeout(()=>{if(!done&&started<cands.length)launch();},2500));
+   fetch(u,{mode:"cors",credentials:"omit",signal:ctl.signal}).then(r=>{if(!r.ok)throw new Error("HTTP "+r.status);return r.blob();}).then(b=>{if(!b.size)throw new Error("imagem vazia");finishOk(b);}).catch(failOne);
+  }
+  launch();
+ });
+}
+function cgFetchDataUrl(sourceUrl,front){
+ let p=cgBytesCache.get(sourceUrl);
+ if(p){cgBytesCache.delete(sourceUrl);cgBytesCache.set(sourceUrl,p);return p;}
+ p=(async()=>{await cgDlAcquire(front);try{const b=await cgFetchBlobHedged(sourceUrl);return await cgBlobToDataUrl(b);}finally{cgDlRelease();}})();
+ cgBytesCache.set(sourceUrl,p);
+ p.catch(()=>{if(cgBytesCache.get(sourceUrl)===p)cgBytesCache.delete(sourceUrl);});
+ while(cgBytesCache.size>CG_BYTES_LIMIT)cgBytesCache.delete(cgBytesCache.keys().next().value);
+ return p;
+}
+// Modo SUAVE sem paleta: guarda o raster como blob local para a troca de quadros não depender da rede.
+const cgLocalBlobs=new Map(),cgLocalInflight=new Map();let CG_LOCAL_LIMIT=400;
+// O limite fixo de 400 era menor que (190 quadros x radares visiveis): os quadros mais antigos eram descartados
+// e baixados de novo sem parar, e o loop nunca ficava pronto. Agora o limite acompanha o tamanho do loop.
+function cgRaiseLocalLimit(n){const want=Math.min(2600,Math.max(400,Math.ceil(Number(n)||0)+80));if(want>CG_LOCAL_LIMIT)CG_LOCAL_LIMIT=want;}
+async function cgLocalBlob(src,front){
+ if(cgLocalBlobs.has(src))return cgLocalBlobs.get(src);
+ let p=cgLocalInflight.get(src);
+ if(p)return p; // a mesma imagem ja esta sendo baixada: nao baixa duas vezes
+ p=(async()=>{
+  await cgDlAcquire(front);
+  try{
+   if(cgLocalBlobs.has(src))return cgLocalBlobs.get(src);
+   const b=await cgFetchBlobHedged(src),u=URL.createObjectURL(b);
+   cgLocalBlobs.set(src,u);
+   while(cgLocalBlobs.size>CG_LOCAL_LIMIT){const k=cgLocalBlobs.keys().next().value,old=cgLocalBlobs.get(k);cgLocalBlobs.delete(k);setTimeout(()=>{try{URL.revokeObjectURL(old);}catch(_){}},20000);}
+   return u;
+  }finally{cgDlRelease();}
+ })();
+ cgLocalInflight.set(src,p);
+ p.then(()=>cgLocalInflight.delete(src),()=>cgLocalInflight.delete(src));
+ return p;
+}
+const cgReadyKeys=new Set(),cgFailKeys=new Set(),cgLocalFail=new Set();
+function cgRasterKey(sourceUrl,quality,pal){return quality+"|"+(pal==="orig"?"":pal+"@"+cgPalOff+"|")+sourceUrl;}
+// Só os radares que aparecem na tela (com margem) precisam ser baixados/processados durante o loop.
+function cgViewBounds(){try{return map.getBounds().pad(0.35);}catch(_){return null;}}
+function cgImgVisible(image,vb){
+ if(!vb)return true;
+ try{const b=radarDisplayBounds(image.bounds);return L.latLngBounds(b).intersects(vb);}catch(_){return true;}
+}
+function cgFrameReady(idx,vb){
+ const f=frames[idx];if(!f)return false;
+ const quality=currentRenderQuality||"smooth",pal=cgPalEff(),smooth=(quality==="smooth"&&pal==="orig");
+ const imgs=(f.images||[]).filter(im=>cgImgVisible(im,vb));
+ for(const im of imgs){
+  const src=radarExportSafeUrl(im.url);
+  if(smooth){if(!cgLocalBlobs.has(src)&&!cgLocalFail.has(src))return false;}
+  else{const k=cgRasterKey(src,quality,pal);if(!((cgReadyKeys.has(k)&&radarRasterCache.has(k))||cgFailKeys.has(k)))return false;}
+ }
+ return true;
+}
+async function cgWarmRaster(url,front){
+ const src=radarExportSafeUrl(url);if(!src)return;
+ if((currentRenderQuality||"smooth")==="smooth"&&cgPalEff()==="orig"){try{await cgLocalBlob(src,front);}catch(_){cgLocalFail.add(src);}return;}
+ try{await prepareRadarRaster(src,front?-1:0);}catch(_){}
+}
+// Fila de aquecimento: baixa/processa os quadros enquanto o histórico ainda está chegando.
+const cgWarmQ=[];let cgWarmRun=0,cgWarmTok=0;
+function cgWarmPump(){
+ while(cgWarmRun<20&&cgWarmQ.length){
+  const j=cgWarmQ.shift();if(j.t!==cgWarmTok)continue;
+  cgWarmRun++;
+  cgWarmRaster(j.u).catch(()=>{}).then(()=>{cgWarmRun--;cgWarmPump();});
+ }
+}
+function cgWarmEnqueue(urls){urls.forEach(u=>cgWarmQ.push({u:u,t:cgWarmTok}));cgWarmPump();}
+function cgWarmReset(){cgWarmTok++;cgWarmQ.length=0;}
+function cgWarmFrame(frame){
+ try{
+  if(!frame||currentProduct==="infrared"||currentProduct==="brightness")return;
+  const vb=cgViewBounds();
+  cgWarmEnqueue((frame.images||[]).filter(im=>cgImgVisible(im,vb)).map(im=>im.url).filter(Boolean));
+ }catch(_){}
+}
+function cgWakeProxy(){try{fetch(new URL(RADAR_IMAGE_PROXY).origin+"/",{mode:"no-cors",cache:"no-store"}).catch(()=>{});}catch(_){}}
+setTimeout(cgWakeProxy,400);
 const radarRasterCache=new Map();
 let radarCacheLimit=90; // sobe sozinho quando o loop é grande, para os quadros não serem reprocessados a cada volta
 const RASTER_QUALITY={
@@ -10758,19 +10999,25 @@ async function cgProcessRasterFrom(url,quality){
 function prepareRadarRaster(sourceUrl,prio,noPalette){
  const quality=currentRenderQuality||"smooth";
  const pal=noPalette?"orig":cgPalEff();
- const cacheKey=quality+"|"+(pal==="orig"?"":pal+"@"+cgPalOff+"|")+sourceUrl;
+ const cacheKey=cgRasterKey(sourceUrl,quality,pal);
  if(radarRasterCache.has(cacheKey))return radarRasterCache.get(cacheKey);
  const task=(async()=>{
   const profile=RASTER_QUALITY[quality]||RASTER_QUALITY.smooth;
+  // SUAVE sem paleta: usa o blob local se já foi baixado; senão a URL original (como antes).
+  if(pal==="orig"&&profile.mode==="original")return cgLocalBlobs.get(sourceUrl)||sourceUrl;
+  const front=(prio||0)<0;
+  // Download único e paralelo (até 24 ao mesmo tempo), independente do processamento de pixels.
+  let input=sourceUrl;
+  try{input=await cgFetchDataUrl(sourceUrl,front);}catch(e){input=sourceUrl;}
   // Paleta personalizada (APOCS BR / GAREBEAR REF): recolore o raster antes de qualquer outro processamento.
-  let work=sourceUrl,tmpBlob=null;
+  let work=input,tmpBlob=null;
   if(pal!=="orig"){
-   try{work=await cgRecolorRaster(sourceUrl,pal);tmpBlob=work;window.cgPalFail=null;}
-   catch(e){work=sourceUrl;window.cgPalFail=String((e&&e.message)||e);console.warn("Paleta não aplicada (CORS/proxy):",e);
+   try{work=await cgRecolorRaster(input,pal);tmpBlob=work;window.cgPalFail=null;}
+   catch(e){work=input;window.cgPalFail=String((e&&e.message)||e);console.warn("Paleta não aplicada (CORS/proxy):",e);
     const st=document.getElementById("cgPalStatus");if(st){st.style.display="block";st.textContent="Não consegui ler os pixels da REDEMET para aplicar a paleta ("+window.cgPalFail+"). Mostrando as cores originais.";}}
   }
   if(profile.mode==="original")return work;
-  // 1a tentativa: proxy do Render. 2a: endereco direto da REDEMET (alguns servidores liberam CORS).
+  // 1a tentativa: bytes já baixados (data:) ou proxy do Render. Fallbacks só se o download local falhou.
   const tries=[work];
   if(work===sourceUrl)try{const direct=new URL(sourceUrl).searchParams.get("url");if(direct&&direct!==sourceUrl){tries.push(RADAR_IMAGE_PROXY.replace(/\/api\/radar-image$/,"/api/radar-pixels")+"?url="+encodeURIComponent(direct));tries.push(direct);tries.push("https://corsproxy.io/?url="+encodeURIComponent(direct));}}catch(_){}
   let lastError=null;
@@ -10781,10 +11028,11 @@ function prepareRadarRaster(sourceUrl,prio,noPalette){
   console.warn("Raster sem processamento de pixels (CORS/memória):",lastError);
   window.cgRasterFailReason=String((lastError&&lastError.message)||lastError||"CORS");
   if(work===sourceUrl)radarRasterCache.delete(cacheKey);
-  return work; // com paleta aplicada, mantém o raster recolorido mesmo sem o refinamento de qualidade
+  return work; // mantém o raster local (recolorido, se houver paleta) mesmo sem o refinamento de qualidade
  })();
  radarRasterCache.set(cacheKey,task);
- while(radarRasterCache.size>radarCacheLimit){const first=radarRasterCache.keys().next().value;if(window.cgRevokeLater)window.cgRevokeLater(radarRasterCache.get(first));radarRasterCache.delete(first);}
+ task.then(v=>{if(v&&v!==sourceUrl)cgReadyKeys.add(cacheKey);else cgFailKeys.add(cacheKey);}).catch(()=>{cgFailKeys.add(cacheKey);});
+ while(radarRasterCache.size>radarCacheLimit){const first=radarRasterCache.keys().next().value;if(window.cgRevokeLater)window.cgRevokeLater(radarRasterCache.get(first));radarRasterCache.delete(first);cgReadyKeys.delete(first);cgFailKeys.delete(first);}
  return task;
 }
 
@@ -10801,7 +11049,12 @@ async function showFrame(index){
  // Não força CORS nas imagens REDEMET: alguns servidores entregam o raster
  // sem Access-Control-Allow-Origin. Com crossorigin=anonymous o navegador
  // bloqueia a própria imagem, deixando os retângulos e ícones de imagem quebrada.
- const proxySources=frame.images.map(image=>radarExportSafeUrl(image.url));
+ // Durante o loop só entram os radares visíveis na tela (os demais não aparecem e custam download/processamento).
+ const cgVb=loopActive?cgViewBounds():null;
+ let shownImages=cgVb?frame.images.filter(im=>cgImgVisible(im,cgVb)):frame.images;
+ if(!shownImages.length)shownImages=frame.images;
+ window.cgLastRenderCulled=shownImages.length<frame.images.length;
+ const proxySources=shownImages.map(image=>radarExportSafeUrl(image.url));
  // no loop, um quadro lento não trava a animação: mostra o original e o SUPER RES entra na volta seguinte
  let slow=false;
  const pendingFlags=[];
@@ -10819,7 +11072,7 @@ async function showFrame(index){
  }));
  if(renderToken!==frameRenderToken)return;
  const qualityClass=({smooth:"radar-quality-smooth",ultra:"radar-quality-ultra",realgod:"radar-quality-realgod",superres:"radar-quality-superres"})[currentRenderQuality]||"radar-quality-smooth";
- const nextLayers=frame.images.map((image,i)=>{
+ const nextLayers=shownImages.map((image,i)=>{
   // Se o proxy não conseguiu preparar o raster, tenta carregar a URL original
   // diretamente para manter a refletividade visível no mapa (sem garantia de exportação CORS).
   const pending=Boolean(pendingFlags[i]); // ainda processando em segundo plano: não é falha
@@ -10901,7 +11154,7 @@ async function showFrame(index){
     const element=layer.getElement();
     finish(Boolean(element&&element.complete&&element.naturalWidth>0));
    },loopActive?(loopFastRendering?1500:5000):12000);
-   layer.setUrl(frames[currentFrame].images[i].url);
+   layer.setUrl(shownImages[i].url);
   }));
   const fallbackResults=await Promise.all(fallbackPromises);
   fallbackResults.forEach((ok,j)=>{loadResults[failedIndexes[j]]=ok;});
@@ -10967,12 +11220,13 @@ async function refreshRadar(){
  if(currentProduct==="brightness"){refreshGOES13();return;}
  if(refreshing)return;
  refreshing=true;
+ cgWarmReset();cgWakeProxy();
  const askedProduct=currentProduct;
  document.getElementById("message").textContent=currentProduct==="infrared"?"Consultando satélite Infravermelho realçado...":"Consultando todos os radares da REDEMET...";
  setStatus("CONSULTANDO REDEMET");
  try{
   const controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),180000);
+  const timeout=setTimeout(()=>controller.abort(),300000);
   try{
    let previewTime=null;
    const got=await fetchSelectedFrames(controller.signal,partial=>{
@@ -11007,6 +11261,25 @@ async function refreshRadar(){
  }finally{refreshing=false;}
 }
 
+
+// Ao mover o mapa: no loop, aquece os radares da nova área; parado, redesenha com todos os radares se o último quadro estava filtrado.
+(function(){
+ const hook=()=>{
+  if(typeof map==="undefined"||!map||!map.on)return setTimeout(hook,500);
+  let tm=null;
+  map.on("moveend",()=>{
+   clearTimeout(tm);
+   tm=setTimeout(()=>{
+    try{
+     if(!frames||!frames.length||currentProduct==="brightness"||currentProduct==="infrared")return;
+     if(loopActive)prefetchLoopFrames(getLoopFrameIndexes(),loopPrefetchToken,()=>{}).catch(()=>{});
+     else if(window.cgLastRenderCulled)showFrame(currentFrame);
+    }catch(_){}
+   },350);
+  });
+ };
+ hook();
+})();
 function nextFrame(){
  if(!frames.length)return;
  const indexes=getLoopFrameIndexes();
@@ -11039,15 +11312,15 @@ async function preloadRadarLoopFrames(indexes, startPosition, token, limit){
  const jobs=[];
  for(let offset=0;offset<Math.min(indexes.length,limit||indexes.length);offset++){
   const frame=frames[indexes[(startPosition+offset)%indexes.length]];
-  if(frame)for(const item of (frame.images||[]))jobs.push(item.url);
+  if(frame){const vb=cgViewBounds();for(const item of (frame.images||[]))if(cgImgVisible(item,vb))jobs.push(item.url);}
  }
  radarCacheLimit=Math.max(radarCacheLimit,Math.min(600,indexes.length*((frames[indexes[0]]?.images||[]).length||1)+30));
  let cursor=0;
- const workerCount=TURBO_ENGINE?12:8;
+ const workerCount=TURBO_ENGINE?20:8;
  const workers=Array.from({length:workerCount},async()=>{
   while(cursor<jobs.length&&token===loopPreloadToken){
    const url=jobs[cursor++];
-   try{await (prepareRadarRaster(radarExportSafeUrl(url)));}catch(_){/* showFrame fará a tentativa normal */}
+   try{await cgWarmRaster(url);}catch(_){/* showFrame fará a tentativa normal */}
   }
  });
  await Promise.all(workers);
@@ -11071,7 +11344,19 @@ async function runRadarLoop(token){
  try{
   const currentPosition=indexes.indexOf(currentFrame);
   const nextPosition=(currentPosition+1+indexes.length)%indexes.length;
-  const nextIndex=indexes[nextPosition];
+  let nextIndex=indexes[nextPosition];
+  // Nunca trava esperando download: se o próximo quadro ainda não está pronto, espera um instante e, se preciso, pula para o próximo pronto.
+  {
+   const vbN=cgViewBounds();
+   if(!cgFrameReady(nextIndex,vbN)){
+    const tEnd=performance.now()+300;
+    while(performance.now()<tEnd&&token===loopRunToken&&!cgFrameReady(nextIndex,vbN))await new Promise(r=>setTimeout(r,30));
+    if(token!==loopRunToken)return;
+    if(!cgFrameReady(nextIndex,vbN)){
+     for(let k=1;k<indexes.length;k++){const cand=indexes[(nextPosition+k)%indexes.length];if(cgFrameReady(cand,vbN)){nextIndex=cand;break;}}
+    }
+   }
+  }
   // Pré-carga curta: só os próximos quadros. O conjunto inteiro é preparado em segundo plano (startLoop).
   const preloadToken=++loopPreloadToken;
   preloadRadarLoopFrames(indexes,nextPosition,preloadToken,8).catch(()=>{});
@@ -11089,18 +11374,32 @@ async function runRadarLoop(token){
 }
 // Prepara (baixa e processa) todos os quadros do loop antes de rodar rápido.
 function prefetchLoopFrames(indexes,token,onProgress){
- const jobs=[];
- indexes.forEach(i=>{const f=frames[i];if(f)(f.images||[]).forEach(im=>jobs.push(im.url));});
+ // Só os radares visíveis (com margem). Ao mover o mapa, o prefetch é refeito para a nova área.
+ const jobs=[],vb=cgViewBounds();
+ indexes.forEach(i=>{const f=frames[i];if(f)(f.images||[]).forEach(im=>{if(cgImgVisible(im,vb))jobs.push(im.url);});});
  radarCacheLimit=Math.min(1500,Math.max(90,jobs.length+30));
+ cgRaiseLocalLimit(jobs.length);
  let cursor=0,done=0;
- const workers=Array.from({length:12},async()=>{
+ const workers=Array.from({length:CG_DL_MAX},async()=>{
   while(cursor<jobs.length&&token===loopPrefetchToken){
    const url=jobs[cursor++];
-   try{await prepareRadarRaster(radarExportSafeUrl(url));}catch(_){}
+   try{await cgWarmRaster(url);}catch(_){}
    done++;onProgress(done,jobs.length);
   }
  });
  return Promise.all(workers);
+}
+// Espera o suficiente para o loop NÃO travar: maioria dos quadros prontos (ou tempo máximo); o resto entra no loop quando ficar pronto.
+async function cgWaitLoopReady(indexes,token,job,msg){
+ const t0=performance.now(),vb=cgViewBounds();
+ let jobDone=false;job.then(()=>{jobDone=true;},()=>{jobDone=true;});
+ const need=Math.min(indexes.length,Math.max(8,Math.ceil(indexes.length*0.6)));
+ while(token===loopRunToken){
+  let ready=0;for(const i of indexes)if(cgFrameReady(i,vb))ready++;
+  if(msg)msg.textContent="Preparando o loop… "+ready+"/"+indexes.length+" quadros prontos";
+  if(ready>=need||jobDone||performance.now()-t0>12000)return;
+  await new Promise(r=>setTimeout(r,90));
+ }
 }
 async function startLoop(){
  if(!frames.length){
@@ -11112,14 +11411,10 @@ async function startLoop(){
  const token=loopRunToken;
  const speed=Number(document.getElementById("speed").value)||800;
  const indexes=getLoopFrameIndexes();
- if((speed<=250||currentRenderQuality!=="smooth")&&indexes.length>1){
-  // Loop rápido: prepara os quadros em segundo plano, esperando no máximo 4 s,
-  // e começa mesmo que algum quadro ainda não esteja pronto (ele é pulado/carregado na hora).
+ if(indexes.length>1){
   const msg=document.getElementById("message");
-  const job=prefetchLoopFrames(indexes,loopPrefetchToken,(d,t)=>{
-   if(token===loopRunToken&&msg&&(d%8===0||d===t))msg.textContent="Preparando o loop rápido… "+d+"/"+t+" imagens";
-  }).catch(()=>{});
-  await Promise.race([job,new Promise(r=>setTimeout(r,4000))]);
+  const job=prefetchLoopFrames(indexes,loopPrefetchToken,()=>{}).catch(()=>{});
+  await cgWaitLoopReady(indexes,token,job,msg);
   if(token!==loopRunToken)return;
  }
  // O loop sempre começa pelo primeiro quadro; os demais vêm em seguida.
@@ -18659,7 +18954,7 @@ self.onmessage=async function(e){
 
  let broken=!supported,workerUrl=null,seq=0;
  const pool=[],queue=[],running=new Map();
- const POOL=Math.max(1,Math.min(3,(navigator.hardwareConcurrency||4)-1));
+ const POOL=Math.max(2,Math.min(6,(navigator.hardwareConcurrency||4)-1));
  function makeWorker(){
   if(!workerUrl)workerUrl=URL.createObjectURL(new Blob([WSRC],{type:"text/javascript"}));
   const w=new Worker(workerUrl);w.busy=false;w.job=null;
