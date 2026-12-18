@@ -1929,6 +1929,16 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <input id="opacity" max="100" min="10" type="range" value="90"/>
 <label class="cg-dbz-weak-row">INTENSIDADE DAS CORES DBZ <span id="cgDbzWeakValue">55%</span></label>
 <input id="cgDbzWeak" max="100" min="15" step="1" type="range" value="55"/>
+<label for="cgPalSel">PALETA DE REFLETIVIDADE · REDEMET</label>
+<select id="cgPalSel" onchange="setRadarPalette(this.value)" style="width:100%;margin:5px 0 6px">
+<option value="orig" selected>ORIGINAL REDEMET</option>
+<option value="apocs">APOCS BR</option>
+<option value="garebear">GAREBEAR REF</option>
+</select>
+<label for="cgPalOff">AJUSTE DE INTENSIDADE DA PALETA <span id="cgPalOffVal">0 dBZ</span></label>
+<input id="cgPalOff" max="15" min="-15" oninput="setRadarPaletteOffset(this.value,false)" onchange="setRadarPaletteOffset(this.value,true)" step="1" type="range" value="0"/>
+<div id="cgPalLegend" style="display:none;margin-bottom:8px"><div class="dbz-bar" id="cgPalBar"></div><div class="dbz-labels" id="cgPalLabels"></div></div>
+<div class="storm-note" id="cgPalStatus" style="margin:0 0 8px;display:none"></div>
 <label>TILT DA REFLECTIVIDADE <span id="radarTiltValue">0°</span></label>
 <input id="radarTilt" max="60" min="0" step="1" type="range" value="0"/>
 <div class="render-quality-panel">
@@ -10196,6 +10206,239 @@ function renderStorm200Palette(){
  strip.replaceChildren(frag);
 }
 // Processamento visual dos pixels do raster antes de montar a camada Leaflet.
+// ===== PALETAS DE REFLETIVIDADE (.pal estilo GR2Analyst/RadarScope) aplicadas ao raster REDEMET =====
+// O PNG da REDEMET traz só cores (sem valor dBZ por pixel). Cada cor saturada é convertida em um dBZ ESTIMADO
+// pela matiz, na ordem real da REDEMET (cinza -> ciano -> azul -> verde -> amarelo -> laranja -> vermelho) e depois pintada
+// com a paleta escolhida. Cinzas (anéis, textos, bordas) e pixels quase transparentes ficam intactos.
+// Ajuste CG_PAL_SRC se quiser calibrar com a legenda oficial da REDEMET: [matiz em graus, dBZ].
+const CG_PAL_SRC=[[0,45],[15,42],[30,38],[45,34],[60,31],[80,26],[106,19],[120,17],[150,12],[180,8],[200,10],[212,11.5],[225,12.5],[240,13.5],[255,14],[275,56],[300,62],[330,56],[360,45]];
+let cgPalOff=(function(){try{const v=parseFloat(localStorage.getItem("cgRadarPaletteOff"));return isFinite(v)?Math.max(-15,Math.min(15,v)):0;}catch(_){return 0;}})(); // ajuste fino global em dBZ
+const CG_PAL_TXT={
+apocs:`Product: BR
+Units: dBZ
+Step: 5
+Scale: 1
+Offset: 0
+
+Color4: -25 0 0 0 0
+Color: 5 70 70 70
+Color: 7 87 69 110
+Color: 10 0 90 110
+Color: 12 0 166 169
+Color: 14.3 65 169 72
+Color: 19 3 142 14
+Color: 23 9 96 79 
+Color: 25 156 143 10    
+Color: 27 192 163 26
+Color: 27.6 214 191 49
+Color: 29 255 181 43
+Color: 32 255 213 0
+Color: 37 255 95 34
+Color: 39 200 70 0
+Color: 42 201 0 0
+Color: 50 125 0 0
+Color: 56 193 0 193
+Color: 60 255 125 255 
+Color: 65 97 0 87 ; dark bink
+Color: 69 0 0 0 ; black
+Color: 75 255 255 255
+Color: 80 0 244 255
+Color: 90 0 90 200
+Color: 95 0 0 200
+Color: 100 0 0 0
+
+; hi this is apoc
+; please like it
+
+; discord is apocalypsenow`,
+garebear:`; Generated Color Table with Tools by Garrett Helms for WxTools.org
+Product: br
+Units: dbz
+Step: 5
+RF: 31 39 46
+
+SolidColor4: -20 0 0 0 150
+SolidColor4: 1 111 122 155 190
+Color: 10 9 41 129
+Color: 20 0 102 17
+Color: 30 255 227 46
+Color: 40 199 96 0
+Color: 50 112 0 0
+Color: 60 249 126 251
+Color: 70 252 252 252
+SolidColor: 100 0 0 0`
+};
+const CG_PALS={
+ orig:{name:"ORIGINAL REDEMET"},
+ apocs:{name:"APOCS BR",txt:CG_PAL_TXT.apocs},
+ garebear:{name:"GAREBEAR REF",txt:CG_PAL_TXT.garebear}
+};
+const CG_PAL_MIN=-30,CG_PAL_MAX=105,CG_PAL_RES=2; // LUT de -30 a 105 dBZ, passo de 0,5
+let cgPalKey=(function(){try{const k=localStorage.getItem("cgRadarPalette");return k&&CG_PALS[k]?k:"orig";}catch(_){return "orig";}})();
+function cgParsePal(txt){
+ const stops=[];
+ String(txt).split(/\r?\n/).forEach(line=>{
+  line=line.replace(/;.*$/,"").trim();if(!line)return;
+  const m=line.match(/^(color4?|solidcolor4?)\s*:\s*(.+)$/i);if(!m)return;
+  const kind=m[1].toLowerCase(),n=m[2].trim().split(/\s+/).map(Number);
+  if(n.length<4||n.some(x=>!isFinite(x)))return;
+  const has4=kind.slice(-1)==="4",solid=kind.indexOf("solid")===0,k=has4?4:3;
+  if(n.length<1+k)return;
+  const c=[n[1],n[2],n[3],has4?n[4]:255];
+  const c2=n.length>=1+2*k?[n[1+k],n[2+k],n[3+k],has4?n[4+k]:255]:null;
+  stops.push({v:n[0],c:c,c2:c2,solid:solid});
+ });
+ stops.sort((a,b)=>a.v-b.v);
+ return stops;
+}
+function cgPalColorAt(stops,v){
+ if(!stops.length||v<stops[0].v)return null;
+ let i=0;while(i<stops.length-1&&stops[i+1].v<=v)i++;
+ const s0=stops[i],nx=stops[i+1];
+ if(!nx)return s0.c2||s0.c;
+ const from=s0.c2||s0.c;
+ if(s0.solid)return from;
+ const f=(v-s0.v)/(nx.v-s0.v),to=nx.c;
+ return [0,1,2,3].map(j=>from[j]+(to[j]-from[j])*f);
+}
+const cgPalLutCache={};
+function cgPalLut(key){
+ if(cgPalLutCache[key])return cgPalLutCache[key];
+ const stops=cgParsePal(CG_PALS[key].txt),n=(CG_PAL_MAX-CG_PAL_MIN)*CG_PAL_RES+1,lut=new Array(n);
+ for(let i=0;i<n;i++){
+  const c=cgPalColorAt(stops,CG_PAL_MIN+i/CG_PAL_RES);
+  lut[i]=c?[Math.round(c[0]),Math.round(c[1]),Math.round(c[2]),Math.round(c[3])]:null;
+ }
+ return (cgPalLutCache[key]=lut);
+}
+function cgHueToDbz(h){
+ for(let i=0;i<CG_PAL_SRC.length-1;i++){
+  const a=CG_PAL_SRC[i],b=CG_PAL_SRC[i+1];
+  if(h>=a[0]&&h<=b[0])return a[1]+(b[1]-a[1])*((h-a[0])/(b[0]-a[0]||1));
+ }
+ return 8;
+}
+function cgEstDbz(r,g,b){
+ const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;
+ if(!mx||d/mx<0.22)return null; // cinza: anéis, textos, bordas
+ let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;
+ h*=60;if(h<0)h+=360;
+ return cgHueToDbz(h);
+}
+function cgRecolorData(data,lut,off){
+ off=off||0;
+ const memo=new Map();
+ for(let i=0;i<data.length;i+=4){
+  const a=data[i+3];if(a<40)continue;
+  const key=data[i]<<16|data[i+1]<<8|data[i+2];
+  let e=memo.get(key);
+  if(e===undefined){
+   const dbz=cgEstDbz(data[i],data[i+1],data[i+2]);
+   if(dbz==null)e=null;
+   else{
+    const idx=Math.max(0,Math.min(lut.length-1,Math.round((dbz+off-CG_PAL_MIN)*CG_PAL_RES)));
+    e=lut[idx]||null;
+   }
+   memo.set(key,e);
+  }
+  if(!e)continue;
+  data[i]=e[0];data[i+1]=e[1];data[i+2]=e[2];
+  data[i+3]=Math.round(a*e[3]/255);
+ }
+}
+function cgPalEff(){
+ if(cgPalKey==="orig"||!CG_PALS[cgPalKey])return "orig";
+ return (typeof currentProduct!=="undefined"&&/^(maxcappi|07km|05km)$/.test(currentProduct))?cgPalKey:"orig";
+}
+function cgLoadBlobImage(blob){
+ return new Promise((resolve,reject)=>{
+  const u=URL.createObjectURL(blob),img=new Image();
+  img.onload=()=>{URL.revokeObjectURL(u);resolve(img);};
+  img.onerror=()=>{URL.revokeObjectURL(u);reject(new Error("imagem inválida"));};
+  img.src=u;
+ });
+}
+// Baixa o raster (com CORS), recolore os pixels e devolve um blob: URL.
+async function cgRecolorRaster(sourceUrl,palKey){
+ const lut=cgPalLut(palKey),tries=[sourceUrl];
+ try{const direct=new URL(sourceUrl).searchParams.get("url");if(direct&&direct!==sourceUrl){tries.push(RADAR_IMAGE_PROXY.replace(/\/api\/radar-image$/,"/api/radar-pixels")+"?url="+encodeURIComponent(direct));tries.push(direct);}}catch(_){}
+ let lastErr=null;
+ for(const u of tries){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),22000);
+  try{
+   const r=await fetch(u,{mode:"cors",credentials:"omit",signal:ctl.signal});
+   if(!r.ok)throw new Error("HTTP "+r.status);
+   const b=await r.blob();if(!b.size)throw new Error("imagem vazia");
+   const img=await cgLoadBlobImage(b);
+   const w=img.naturalWidth,h=img.naturalHeight;if(!w||!h)throw new Error("imagem vazia");
+   const cv=document.createElement("canvas");cv.width=w;cv.height=h;
+   const ctx=cv.getContext("2d",{willReadFrequently:true});ctx.drawImage(img,0,0);
+   const id=ctx.getImageData(0,0,w,h);
+   cgRecolorData(id.data,lut,cgPalOff);
+   ctx.putImageData(id,0,0);
+   const out=await new Promise((ok,no)=>cv.toBlob(x=>x?ok(x):no(new Error("toBlob falhou")),"image/png"));
+   clearTimeout(timer);
+   return URL.createObjectURL(out);
+  }catch(e){lastErr=e;}
+  finally{clearTimeout(timer);}
+ }
+ throw lastErr||new Error("falha ao recolorir");
+}
+function cgPalUpdateUI(){
+ const sel=document.getElementById("cgPalSel"),leg=document.getElementById("cgPalLegend"),bar=document.getElementById("cgPalBar"),lab=document.getElementById("cgPalLabels");
+ if(sel&&sel.value!==cgPalKey)sel.value=cgPalKey;
+ if(!leg||!bar||!lab)return;
+ if(cgPalKey==="orig"||!CG_PALS[cgPalKey]){leg.style.display="none";return;}
+ const lut=cgPalLut(cgPalKey),lo=5,hi=75,stopsCss=[];
+ for(let v=lo;v<=hi;v+=1){
+  const c=lut[Math.round((v-CG_PAL_MIN)*CG_PAL_RES)];
+  stopsCss.push(c?"rgba("+c[0]+","+c[1]+","+c[2]+","+(c[3]/255).toFixed(2)+") "+(((v-lo)/(hi-lo))*100).toFixed(1)+"%":"transparent "+(((v-lo)/(hi-lo))*100).toFixed(1)+"%");
+ }
+ bar.style.background="linear-gradient(90deg,"+stopsCss.join(",")+")";
+ lab.innerHTML=[5,15,25,35,45,55,65,75].map(v=>"<span>"+v+"</span>").join("")+"<span>dBZ</span>";
+ leg.style.display="block";
+}
+function setRadarPaletteOffset(v,commit){
+ cgPalOff=Math.max(-15,Math.min(15,parseFloat(v)||0));
+ const lab=document.getElementById("cgPalOffVal");if(lab)lab.textContent=(cgPalOff>0?"+":"")+cgPalOff+" dBZ";
+ if(!commit)return;
+ try{localStorage.setItem("cgRadarPaletteOff",String(cgPalOff));}catch(_){}
+ if(cgPalKey==="orig")return;
+ setRadarPalette(cgPalKey);
+}
+function setRadarPalette(key){
+ cgPalKey=CG_PALS[key]?key:"orig";
+ try{localStorage.setItem("cgRadarPalette",cgPalKey);}catch(_){}
+ cgPalUpdateUI();
+ const st=document.getElementById("cgPalStatus");
+ if(st){
+  st.style.display=cgPalKey==="orig"?"none":"block";
+  st.textContent="Paleta "+CG_PALS[cgPalKey].name+": os valores dBZ são estimados pela cor original da REDEMET (o raster não traz dBZ por pixel). Vale para MAXCAPPI e CAPPI 5,5/7,3 km.";
+ }
+ window.cgPalFail=null;
+ if(typeof radarRasterCache!=="undefined"){
+  radarRasterCache.forEach(p=>{if(window.cgRevokeLater)window.cgRevokeLater(p);});
+  radarRasterCache.clear();
+ }
+ const msg=document.getElementById("message");
+ if(msg)msg.textContent="Paleta "+CG_PALS[cgPalKey].name+" selecionada. Reprocessando o quadro atual…";
+ try{
+  if(typeof frames!=="undefined"&&frames.length&&typeof showFrame==="function")showFrame(currentFrame);
+  if(typeof loopActive!=="undefined"&&loopActive&&typeof startLoop==="function")startLoop();
+ }catch(e){console.warn("Falha ao reaplicar paleta:",e);}
+}
+(function(){
+ const init=()=>{
+  try{
+   const sel=document.getElementById("cgPalSel");if(sel)sel.value=cgPalKey;
+   const so=document.getElementById("cgPalOff");if(so){so.value=cgPalOff;const lb=document.getElementById("cgPalOffVal");if(lb)lb.textContent=(cgPalOff>0?"+":"")+cgPalOff+" dBZ";}
+   cgPalUpdateUI();
+   const st=document.getElementById("cgPalStatus");
+   if(st&&cgPalKey!=="orig"){st.style.display="block";st.textContent="Paleta "+CG_PALS[cgPalKey].name+": os valores dBZ são estimados pela cor original da REDEMET (o raster não traz dBZ por pixel). Vale para MAXCAPPI e CAPPI 5,5/7,3 km.";}
+  }catch(e){}
+ };
+ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",init);else init();
+})();
 const radarRasterCache=new Map();
 let radarCacheLimit=90; // sobe sozinho quando o loop é grande, para os quadros não serem reprocessados a cada volta
 const RASTER_QUALITY={
@@ -10512,25 +10755,33 @@ async function cgProcessRasterFrom(url,quality){
  try{return await cgProcessRasterFromImg(url,quality);}
  catch(e2){throw new Error(why+" | img: "+String((e2&&e2.message)||e2));}
 }
-function prepareRadarRaster(sourceUrl,prio){
+function prepareRadarRaster(sourceUrl,prio,noPalette){
  const quality=currentRenderQuality||"smooth";
- const cacheKey=quality+"|"+sourceUrl;
+ const pal=noPalette?"orig":cgPalEff();
+ const cacheKey=quality+"|"+(pal==="orig"?"":pal+"@"+cgPalOff+"|")+sourceUrl;
  if(radarRasterCache.has(cacheKey))return radarRasterCache.get(cacheKey);
  const task=(async()=>{
   const profile=RASTER_QUALITY[quality]||RASTER_QUALITY.smooth;
-  if(profile.mode==="original")return sourceUrl;
+  // Paleta personalizada (APOCS BR / GAREBEAR REF): recolore o raster antes de qualquer outro processamento.
+  let work=sourceUrl,tmpBlob=null;
+  if(pal!=="orig"){
+   try{work=await cgRecolorRaster(sourceUrl,pal);tmpBlob=work;window.cgPalFail=null;}
+   catch(e){work=sourceUrl;window.cgPalFail=String((e&&e.message)||e);console.warn("Paleta não aplicada (CORS/proxy):",e);
+    const st=document.getElementById("cgPalStatus");if(st){st.style.display="block";st.textContent="Não consegui ler os pixels da REDEMET para aplicar a paleta ("+window.cgPalFail+"). Mostrando as cores originais.";}}
+  }
+  if(profile.mode==="original")return work;
   // 1a tentativa: proxy do Render. 2a: endereco direto da REDEMET (alguns servidores liberam CORS).
-  const tries=[sourceUrl];
-  try{const direct=new URL(sourceUrl).searchParams.get("url");if(direct&&direct!==sourceUrl){tries.push(RADAR_IMAGE_PROXY.replace(/\/api\/radar-image$/,"/api/radar-pixels")+"?url="+encodeURIComponent(direct));tries.push(direct);tries.push("https://corsproxy.io/?url="+encodeURIComponent(direct));}}catch(_){}
+  const tries=[work];
+  if(work===sourceUrl)try{const direct=new URL(sourceUrl).searchParams.get("url");if(direct&&direct!==sourceUrl){tries.push(RADAR_IMAGE_PROXY.replace(/\/api\/radar-image$/,"/api/radar-pixels")+"?url="+encodeURIComponent(direct));tries.push(direct);tries.push("https://corsproxy.io/?url="+encodeURIComponent(direct));}}catch(_){}
   let lastError=null;
   for(const u of tries){
-   try{const out=await cgProcessRasterFrom(u,quality,prio||0);window.cgRasterFailReason=null;return out;}
+   try{const out=await cgProcessRasterFrom(u,quality,prio||0);window.cgRasterFailReason=null;if(tmpBlob)setTimeout(()=>{try{URL.revokeObjectURL(tmpBlob);}catch(_){}},3000);return out;}
    catch(error){if(!lastError||u.indexOf("cloudgod-gif-foto")>=0)lastError=new Error((u.indexOf("radar-pixels")>=0?"radar-pixels: ":u.indexOf("radar-image")>=0?"radar-image: ":"direto: ")+((error&&error.message)||error));}
   }
   console.warn("Raster sem processamento de pixels (CORS/memória):",lastError);
   window.cgRasterFailReason=String((lastError&&lastError.message)||lastError||"CORS");
-  radarRasterCache.delete(cacheKey);
-  return sourceUrl;
+  if(work===sourceUrl)radarRasterCache.delete(cacheKey);
+  return work; // com paleta aplicada, mantém o raster recolorido mesmo sem o refinamento de qualidade
  })();
  radarRasterCache.set(cacheKey,task);
  while(radarRasterCache.size>radarCacheLimit){const first=radarRasterCache.keys().next().value;if(window.cgRevokeLater)window.cgRevokeLater(radarRasterCache.get(first));radarRasterCache.delete(first);}
@@ -17970,7 +18221,7 @@ window.ozoneGlobeUpdate=function(g,info){
  async function loadFrame(url,prep){
   /* REDEMET: reaproveita o raster que o site já baixou e preparou para exibir (mesma origem, sem novo download) */
   if(prep&&typeof prepareRadarRaster==="function"){
-   try{const u=await prepareRadarRaster(url);if(u&&u!==url)return await loadImg(u);}catch(e){}
+   try{const u=await prepareRadarRaster(url,0,true);if(u&&u!==url)return await loadImg(u);}catch(e){}
   }
   return loadImg(url);
  }
