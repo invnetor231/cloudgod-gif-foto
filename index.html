@@ -6262,6 +6262,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 <option value="cim-wrf-8km-wrf-gfs">CIM 8 km · GFS</option>
 <option value="cim-wrf-8km-wrf-ecmwf">CIM 8 km · ECMWF</option>
 <option value="tarc-wrf-3km-icon">TARC 3 km · ICON</option>
+<option value="metbr-wrf-4km-icon">METBR 4 km · ICON</option>
 </select></div>
 <div><label for="swHour">HORA DA PREVISÃO</label><select id="swHour"></select></div>
 <div><label for="swVar">PRODUTO</label><select id="swVar" disabled></select></div>
@@ -6629,12 +6630,24 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   const mini=document.createElement('canvas');mini.width=900;mini.height=Math.round(H*900/W);
   mini.getContext('2d').drawImage(cv,0,0,mini.width,mini.height);return mini.toDataURL('image/jpeg',.88);
  }
+ const SW_ROOT='https://raw.githubusercontent.com/sideralmeteorologia/sideral-web/sideral-data-';
+ // METBR 4 km: testa os nomes possíveis da release até achar o manifest.json
+ const SW_ALT={'metbr-wrf-4km-icon':['metbr-wrf-4km-icon','metbr-wrf-4km-wrf-icon','metbr-wrf-4km','metbr-4km-icon']},swFound={};
+ async function swBase(){
+  const v=$('swRun').value,alts=SW_ALT[v];
+  if(!alts)return SW_ROOT+v+'-latest/';
+  if(!swFound[v]){
+   for(const a of alts){try{const r=await fetch(SW_ROOT+a+'-latest/manifest.json',{cache:'no-store'});if(r.ok){swFound[v]=a;break;}}catch(e){}}
+   if(!swFound[v])throw new Error('release do METBR 4 km não encontrada no repositório do Sideral');
+  }
+  return SW_ROOT+swFound[v]+'-latest/';
+ }
  let cache={},manifest=null,frames=[],timer=null,at=0,loopReady=false;
  function stop(){clearInterval(timer);timer=null;$('swPlay').textContent='▶ LOOP';}
  function reset(){token++;stop();loopReady=false;$('swPlay').disabled=false;frames=[];$('swMap').hidden=true;}
  async function frame(hour){
   if(cache[hour])return cache[hour];
-  const base='https://raw.githubusercontent.com/sideralmeteorologia/sideral-web/sideral-data-'+$('swRun').value+'-latest/';
+  const base=await swBase();
   const get=async u=>{for(let t=1;;t++){try{const r=await fetch(u,{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);return r;}catch(e){if(t>=3)throw e;await new Promise(ok=>setTimeout(ok,1500*t));}}};
   const m=manifest||(manifest=await (await get(base+'manifest.json')).json());
   const f=m.files.find(x=>x.path.endsWith('/fields/f'+hour+'.json.gz')),nl=f?[]:npzList(m);
@@ -6663,7 +6676,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
    let hours=[$('swHour').value];
    if(all){
     hours.length=0;
-    const base='https://raw.githubusercontent.com/sideralmeteorologia/sideral-web/sideral-data-'+$('swRun').value+'-latest/';
+    const base=await swBase();
     const r=await fetch(base+'manifest.json',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
     manifest=await r.json();if(mine!==token)return;
     for(const f of manifest.files){const x=f.path.match(/\/fields\/f(\d{3})\.json\.gz$/);if(x)hours.push(x[1]);}
