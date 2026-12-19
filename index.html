@@ -1604,16 +1604,13 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </details>
 <details class="pg" data-group="ipmet">
-<summary><span class="pg-ico">◎</span><span class="pg-name">RADAR IPMET</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">◎</span><span class="pg-name">RADAR IPMET</span><span class="pg-count">2</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
 <div class="product" data-product="ipmet_cappi" onclick="selectProduct('ipmet_cappi')">
 <div><strong>CAPPI 3,5 KM · BAURU + PRES. PRUDENTE</strong><small>Reflectividade animada · IPMet/UNESP · São Paulo</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="ipmet_ppi" onclick="selectProduct('ipmet_ppi')">
 <div><strong>PPI 0° · BAURU + PRES. PRUDENTE</strong><small>Reflectividade animada · alcance 450 km · IPMet/UNESP</small></div><div class="dot"></div>
-</div>
-<div class="product" data-product="ipmet_ppi17" onclick="selectProduct('ipmet_ppi17')">
-<div><strong>PPI 1,7° · BAURU + PRES. PRUDENTE</strong><small>Reflectividade animada · alcance 240 km · IPMet/UNESP</small></div><div class="dot"></div>
 </div>
 </div>
 </details>
@@ -18392,7 +18389,7 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
 (function(){
  if(typeof L==="undefined"||!window.map||typeof window.selectProduct!=="function")return;
  const map=window.map,SITE="https://www.ipmetradar.com.br",MAPSERV=SITE+"/cgi-bin/mapserv.fcgi",PROXY="/api/ipmet-wms";
- const PRODS={ipmet_cappi:{p:"cappi",nome:"CAPPI 3,5 km",zoom:7},ipmet_ppi:{p:"ppi",nome:"PPI 0°",zoom:6},ipmet_ppi17:{p:"ppi17",nome:"PPI 1,7°",zoom:7}};
+ const PRODS={ipmet_cappi:{p:"cappi",nome:"CAPPI 3,5 km",zoom:7},ipmet_ppi:{p:"ppi",nome:"PPI 0°",zoom:6}};
  const N=8,CENTER=[-22.3,-49.8],MODES=["proxy","direct"];
  const crs=L.Util.extend({},L.CRS.EPSG3857,{code:"EPSG:900913"}); /* o mapfile deles anuncia 900913 */
  const fmt=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
@@ -21996,7 +21993,6 @@ header{animation:cgDropIn .7s cubic-bezier(.2,.9,.2,1) backwards}
  const TILTS=[
   {id:"all",t:"TODOS",sub:"MAXCAPPI",src:"maxcappi",kind:"max"},
   {id:"0",t:"0°",sub:"PPI IPMet",src:"ipmet_ppi",deg:0,kind:"ppi"},
-  {id:"1.7",t:"1,7°",sub:"PPI IPMet",src:"ipmet_ppi17",deg:1.7,kind:"ppi"},
   {id:"c3",t:"3,1 km",sub:"CAPPI REDEMET",src:"03km",km:3.1,kind:"cappi"},
   {id:"c5",t:"5,5 km",sub:"CAPPI REDEMET",src:"05km",km:5.5,kind:"cappi"},
   {id:"c7",t:"7,3 km",sub:"CAPPI REDEMET",src:"07km",km:7.3,kind:"cappi"},
