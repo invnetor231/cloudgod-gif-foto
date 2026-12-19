@@ -1573,7 +1573,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 <div class="pg-list" id="productGroups">
 <details class="pg has-active" data-group="redemet" open>
-<summary><span class="pg-ico">⌁</span><span class="pg-name">RADARES REDEMET</span><span class="pg-count">4</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">⌁</span><span class="pg-name">RADARES REDEMET</span><span class="pg-count">6</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
 <div class="product" data-product="mosaico_sr" onclick="selectProduct('mosaico_sr')">
 <div><strong>MOSAICO BRASIL SR</strong><small>Mapa preto e branco · super resolução</small></div><div class="dot"></div>
@@ -1581,11 +1581,17 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="product active" data-product="maxcappi" onclick="selectProduct('maxcappi')">
 <div><strong>MAXCAPPI</strong><small>Reflectividade máxima</small></div><div class="dot"></div>
 </div>
+<div class="product" data-product="03km" onclick="selectProduct('03km')">
+<div><strong>CAPPI 3 KM</strong><small>3.100 metros</small></div><div class="dot"></div>
+</div>
 <div class="product" data-product="07km" onclick="selectProduct('07km')">
 <div><strong>CAPPI 7 KM</strong><small>7.300 metros</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="05km" onclick="selectProduct('05km')">
 <div><strong>CAPPI 5 KM</strong><small>5.500 metros</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="10km" onclick="selectProduct('10km')">
+<div><strong>CAPPI 10 KM</strong><small>10.400 metros</small></div><div class="dot"></div>
 </div>
 </div>
 </details>
@@ -1598,13 +1604,16 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 </div>
 </details>
 <details class="pg" data-group="ipmet">
-<summary><span class="pg-ico">◎</span><span class="pg-name">RADAR IPMET</span><span class="pg-count">2</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">◎</span><span class="pg-name">RADAR IPMET</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
 <div class="product" data-product="ipmet_cappi" onclick="selectProduct('ipmet_cappi')">
 <div><strong>CAPPI 3,5 KM · BAURU + PRES. PRUDENTE</strong><small>Reflectividade animada · IPMet/UNESP · São Paulo</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="ipmet_ppi" onclick="selectProduct('ipmet_ppi')">
 <div><strong>PPI 0° · BAURU + PRES. PRUDENTE</strong><small>Reflectividade animada · alcance 450 km · IPMet/UNESP</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="ipmet_ppi17" onclick="selectProduct('ipmet_ppi17')">
+<div><strong>PPI 1,7° · BAURU + PRES. PRUDENTE</strong><small>Reflectividade animada · alcance 240 km · IPMet/UNESP</small></div><div class="dot"></div>
 </div>
 </div>
 </details>
@@ -1941,8 +1950,13 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <input id="cgPalOff" max="15" min="-15" oninput="setRadarPaletteOffset(this.value,false)" onchange="setRadarPaletteOffset(this.value,true)" step="1" type="range" value="0"/>
 <div id="cgPalLegend" style="display:none;margin-bottom:8px"><div class="dbz-bar" id="cgPalBar"></div><div class="dbz-labels" id="cgPalLabels"></div></div>
 <div class="storm-note" id="cgPalStatus" style="margin:0 0 8px;display:none"></div>
-<label>TILT DA REFLECTIVIDADE <span id="radarTiltValue">0°</span></label>
+<label>INCLINAÇÃO DO MAPA (3D) <span id="radarTiltValue">0°</span></label>
 <input id="radarTilt" max="60" min="0" step="1" type="range" value="0"/>
+<div class="cg-elev" id="cgElevBox">
+<label>TILT / NÍVEL DA REFLECTIVIDADE <span id="cgElevValue">TODOS</span></label>
+<div class="cg-elev-grid" id="cgElevGrid"></div>
+<div class="storm-note" id="cgElevInfo"></div>
+</div>
 <div class="render-quality-panel">
 <label style="margin-top:0">TRATAMENTO VISUAL DA REFLECTIVIDADE · MOTOR TURBO AUTOMÁTICO</label>
 <div class="render-presets">
@@ -7307,8 +7321,10 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <div class="economy-menu" id="economyMenu">
 <h3>CLOUDGOD · PRODUTOS</h3>
 <button class="selected" id="menu-maxcappi" onclick="selectProduct('maxcappi');closeEconomyMenu()">MAXCAPPI</button>
+<button id="menu-03km" onclick="selectProduct('03km');closeEconomyMenu()">REFLECTIVIDADE 3 KM</button>
 <button id="menu-07km" onclick="selectProduct('07km');closeEconomyMenu()">REFLECTIVIDADE 7 KM</button>
 <button id="menu-05km" onclick="selectProduct('05km');closeEconomyMenu()">REFLECTIVIDADE 5 KM</button>
+<button id="menu-10km" onclick="selectProduct('10km');closeEconomyMenu()">REFLECTIVIDADE 10 KM</button>
 <button id="menu-infrared" onclick="selectProduct('infrared');closeEconomyMenu()">SATÉLITE INFRAVERMELHO REALÇADO</button>
 <button id="menu-brightness" onclick="selectProduct('brightness');closeEconomyMenu()">IR LONGWAVE · GOES-19</button>
 <button id="menu-temperature_gfs" onclick="selectProduct('temperature_gfs');closeEconomyMenu()">TEMPERATURE GLOBAL · ECMWF / NOAA GFS 0,25°</button>
@@ -7342,8 +7358,10 @@ const API_KEY="7qwre4IVDPRVlfPMxLyh25wFBnExIT0XictqRqLt";
 
 const API={
  maxcappi:"https://api-redemet.decea.mil.br/produtos/radar/maxcappi",
+ "03km":"https://api-redemet.decea.mil.br/produtos/radar/03km",
  "07km":"https://api-redemet.decea.mil.br/produtos/radar/07km",
  "05km":"https://api-redemet.decea.mil.br/produtos/radar/05km",
+ "10km":"https://api-redemet.decea.mil.br/produtos/radar/10km",
  infrared:"https://api-redemet.decea.mil.br/produtos/satelite/realcada"
 };
 
@@ -10795,7 +10813,7 @@ function selectProduct(product){
  document.querySelectorAll(".product").forEach(el=>{
   el.classList.toggle("active",el.dataset.product===product);
  });
- ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(id=>{
+ ["maxcappi","03km","07km","05km","10km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(id=>{
   const button=document.getElementById("menu-"+id);
   if(button)button.classList.toggle("selected",id===product);
  });
@@ -11464,7 +11482,7 @@ function cgRecolorData(data,lut,off){
 }
 function cgPalEff(){
  if(cgPalKey==="orig"||!CG_PALS[cgPalKey])return "orig";
- return (typeof currentProduct!=="undefined"&&/^(maxcappi|07km|05km)$/.test(currentProduct))?cgPalKey:"orig";
+ return (typeof currentProduct!=="undefined"&&/^(maxcappi|03km|07km|05km|10km)$/.test(currentProduct))?cgPalKey:"orig";
 }
 function cgLoadBlobImage(blob){
  return new Promise((resolve,reject)=>{
@@ -13141,8 +13159,8 @@ async function exportSouthAmericaGif(){
  if(!frames.length){setExportStatus("Não há quadros temporais carregados. Atualize a reflectividade REDEMET primeiro.",false);return;}
  if(frames.length<2){setExportStatus("A REDEMET retornou menos de dois quadros. É necessário haver pelo menos dois horários para criar um GIF animado.",false);return;}
  if(typeof GIF!=="function"){setExportStatus("O codificador GIF não carregou. Verifique a conexão e tente novamente.",false);return;}
- if(!["maxcappi","07km","05km"].includes(currentProduct)){
-  setExportStatus("Selecione MAXCAPPI, CAPPI 7 KM ou CAPPI 5 KM para exportar a reflectividade em GIF.",false);return;
+ if(!["maxcappi","03km","07km","05km","10km"].includes(currentProduct)){
+  setExportStatus("Selecione MAXCAPPI ou um CAPPI (3, 5, 7 ou 10 KM) para exportar a reflectividade em GIF.",false);return;
  }
  const originalCenter=map.getCenter(),originalZoom=map.getZoom(),originalFrame=currentFrame;
  const wasLoop=!!loopActive;
@@ -16337,7 +16355,7 @@ function cgCptecRequestLocation(){
   try{pauseLoop();}catch(_){}
   try{currentProduct=product;}catch(_){}
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===product));
-  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
+  ["maxcappi","03km","07km","05km","10km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
   const bt=$("btColorLegend");if(bt)bt.classList.remove("open");
   const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";const capeP=$("capeGfsPanel");if(capeP)capeP.style.display="none";try{deactivateCapeGFS();}catch(_){}const ozP=$("ozoneGfsPanel");if(ozP)ozP.style.display="none";try{deactivateOzoneGFS();}catch(_){}
   try{deactivateGFSTemperature();}catch(_){}
@@ -16560,7 +16578,7 @@ function cgCptecRequestLocation(){
   try{if(typeof goes13RefreshTimer!=="undefined"){clearInterval(goes13RefreshTimer);goes13RefreshTimer=null;}}catch(_){}
 
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===PRODUCT));
-  ["maxcappi","07km","05km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
+  ["maxcappi","03km","07km","05km","10km","infrared","brightness","temperature_gfs","cape_gfs","ozone_gfs"].forEach(p=>{const b=$("menu-"+p);if(b)b.classList.remove("selected");});
   const bt=$("btColorLegend");if(bt)bt.classList.remove("open");
   const gfs=$("gfsTemperaturePanel");if(gfs)gfs.style.display="none";const capeP=$("capeGfsPanel");if(capeP)capeP.style.display="none";try{deactivateCapeGFS();}catch(_){}const ozP=$("ozoneGfsPanel");if(ozP)ozP.style.display="none";try{deactivateOzoneGFS();}catch(_){}
 
@@ -18374,7 +18392,7 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
 (function(){
  if(typeof L==="undefined"||!window.map||typeof window.selectProduct!=="function")return;
  const map=window.map,SITE="https://www.ipmetradar.com.br",MAPSERV=SITE+"/cgi-bin/mapserv.fcgi",PROXY="/api/ipmet-wms";
- const PRODS={ipmet_cappi:{p:"cappi",nome:"CAPPI 3,5 km",zoom:7},ipmet_ppi:{p:"ppi",nome:"PPI 0°",zoom:6}};
+ const PRODS={ipmet_cappi:{p:"cappi",nome:"CAPPI 3,5 km",zoom:7},ipmet_ppi:{p:"ppi",nome:"PPI 0°",zoom:6},ipmet_ppi17:{p:"ppi17",nome:"PPI 1,7°",zoom:7}};
  const N=8,CENTER=[-22.3,-49.8],MODES=["proxy","direct"];
  const crs=L.Util.extend({},L.CRS.EPSG3857,{code:"EPSG:900913"}); /* o mapfile deles anuncia 900913 */
  const fmt=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
@@ -19470,7 +19488,7 @@ window.ozoneGlobeUpdate=function(g,info){
     return [Object.assign({urlA:cptecFrameUrl(st,a),urlB:cptecFrameUrl(st,b),bboxM:bboxOf(cptecRadarBounds(st)),kind:"alpha"},dtOf(a,b,10))];
    }},
   {id:"redemet",name:"REDEMET",
-   active:()=>ok(()=>["mosaico_sr","maxcappi","07km","05km"].includes(currentProduct)&&frames.length>1&&radarGroup.getLayers().length>0&&map.hasLayer(radarGroup),false),
+   active:()=>ok(()=>["mosaico_sr","maxcappi","03km","07km","05km","10km"].includes(currentProduct)&&frames.length>1&&radarGroup.getLayers().length>0&&map.hasLayer(radarGroup),false),
    sig:()=>{const f=frames[frames.length-1];return "redemet|"+currentProduct+"|"+frames.length+"|"+String(f&&f.images&&f.images[0]&&f.images[0].url).slice(-90);},
    pairs:()=>{
     let a=frames[frames.length-2],b=frames[frames.length-1];
@@ -21958,6 +21976,73 @@ header{animation:cgDropIn .7s cubic-bezier(.2,.9,.2,1) backwards}
   }catch(e){}
 })();
 
+</script>
+<script>
+/* TILT DE ELEVAÇÃO DA REFLECTIVIDADE · ângulo de elevação da antena do radar.
+   Diferente do slider "INCLINAÇÃO DO MAPA (3D)", que só inclina visualmente o mapa.
+   Só troca a imagem quando há fonte real conectada (PPI 0° do IPMet e MAXCAPPI); os demais tilts mostram a faixa e a altura do feixe, sem inventar pixels. */
+(function(){
+ const grid=document.getElementById("cgElevGrid"),info=document.getElementById("cgElevInfo"),val=document.getElementById("cgElevValue");
+ if(!grid||!info||!val)return;
+ if(!document.getElementById("cgElevCss")){
+  const st=document.createElement("style");st.id="cgElevCss";
+  st.textContent=".cg-elev{margin:6px 0 10px}.cg-elev-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0}"
+   +".cg-elev-chip{padding:8px 2px;border:1px solid #a616ff80;border-radius:9px;background:#a616ff1a;color:inherit;font-size:11px;font-weight:700;cursor:pointer;min-width:0;line-height:1.25}"
+   +".cg-elev-chip small{display:block;font-size:8px;font-weight:400;opacity:.75}"
+   +".cg-elev-chip.nosrc{border-style:dashed}"
+   +".cg-elev-chip.on{border-color:#cf55ff;background:#a616ff4d;box-shadow:inset 0 0 0 1px #cf55ff66}";
+  document.head.appendChild(st);
+ }
+ const TILTS=[
+  {id:"all",t:"TODOS",sub:"MAXCAPPI",src:"maxcappi",kind:"max"},
+  {id:"0",t:"0°",sub:"PPI IPMet",src:"ipmet_ppi",deg:0,kind:"ppi"},
+  {id:"1.7",t:"1,7°",sub:"PPI IPMet",src:"ipmet_ppi17",deg:1.7,kind:"ppi"},
+  {id:"c3",t:"3,1 km",sub:"CAPPI REDEMET",src:"03km",km:3.1,kind:"cappi"},
+  {id:"c5",t:"5,5 km",sub:"CAPPI REDEMET",src:"05km",km:5.5,kind:"cappi"},
+  {id:"c7",t:"7,3 km",sub:"CAPPI REDEMET",src:"07km",km:7.3,kind:"cappi"},
+  {id:"c10",t:"10,4 km",sub:"CAPPI REDEMET",src:"10km",km:10.4,kind:"cappi"}
+ ];
+ const faixa=d=>d<=1.8?"BAIXO":(d<=6.4?"MÉDIO":"ALTO");
+ const faixaTxt={BAIXO:"perto do solo: chuva na superfície, eco de gancho e entrada de vento.",MÉDIO:"núcleo da tempestade: mesociclone e coluna de precipitação.",ALTO:"topo da tempestade: granizo em altitude e crescimento vertical."};
+ const A=6371*4/3; /* raio efetivo da Terra, modelo 4/3 */
+ const beamH=(r,deg)=>Math.sqrt(r*r+A*A+2*r*A*Math.sin(deg*Math.PI/180))-A;
+ const f1=n=>n.toFixed(1).replace(".",",");
+ let sel=null;
+ TILTS.forEach(x=>{
+  const b=document.createElement("button");b.type="button";b.className="cg-elev-chip"+(x.src?"":" nosrc");b.dataset.elev=x.id;
+  b.innerHTML=x.t+"<small>"+x.sub+"</small>";
+  b.addEventListener("click",()=>{
+   sel=x.id;
+   if(x.src&&typeof window.selectProduct==="function"&&(typeof currentProduct==="undefined"||currentProduct!==x.src))window.selectProduct(x.src);
+   render();
+  });
+  grid.appendChild(b);
+ });
+ function prodName(){const e=document.querySelector(".product.active strong");return e?e.textContent.trim():"o produto atual";}
+ function render(){
+  grid.querySelectorAll(".cg-elev-chip").forEach(b=>b.classList.toggle("on",b.dataset.elev===sel));
+  const x=TILTS.find(t=>t.id===sel);
+  if(!x){val.textContent="—";info.textContent="Imagem atual: "+prodName()+" (corte por altitude, não por tilt). Escolha um tilt para ver a faixa e a altura do feixe.";return;}
+  val.textContent=x.id==="all"?"TODOS":x.t;
+  if(x.id==="all"){info.textContent="MAXCAPPI: composto com o máximo da refletividade de todos os tilts do volume. Não é um tilt único.";return;}
+  if(x.kind==="cappi"){info.textContent="CAPPI de "+x.t+" (REDEMET): refletividade numa altitude constante de "+f1(x.km)+" km, calculada do volume do radar. Não é um tilt (ângulo da antena): a REDEMET não publica PPI por elevação.";return;}
+  const fx=faixa(x.deg);
+  const alt="Altura do centro do feixe (modelo 4/3 da Terra, sem a altura da antena): "+[50,100,150,200].map(r=>r+" km → "+f1(beamH(r,x.deg))+" km").join(" · ")+".";
+  info.textContent=fx+": "+faixaTxt[fx]+" Imagem: PPI "+x.t+" do IPMet (Bauru + Presidente Prudente). "+alt;
+ }
+ const prev=window.selectProduct;
+ if(typeof prev==="function"){
+  window.selectProduct=function(p){
+   const r=prev.apply(this,arguments);
+   const hit=TILTS.find(t=>t.src===p);
+   if(hit)sel=hit.id;else{const cur=TILTS.find(t=>t.id===sel);if(cur&&cur.src)sel=null;}
+   render();return r;
+  };
+ }
+ const start=(typeof currentProduct!=="undefined")?currentProduct:"maxcappi";
+ const h0=TILTS.find(t=>t.src===start);sel=h0?h0.id:null;
+ render();
+})();
 </script>
 </body>
 </html>
