@@ -5666,6 +5666,12 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   add('rh','Umidade relativa a 2 m','%',n('10 20 30 40 50 55 60 65 70 75 80 85 90 95'),[/^rh2|humidity/]);
   add('pwat','Água precipitável (PWAT)','mm',n('5 10 20 30 35 40 45 50 55 60 65 70 75 80'),[/^pwat/]);
   add('omega','Ômega 700 hPa (negativo = ar subindo)','Pa/s',OM,[/^omega700/,/^omega/]);
+  grp('HIDROLOGIA · ÁGUA NO SOLO (MOSAICO)');
+  const DTS=n('0 5 10 20 30 40 50 60 70 80 90 95'),DTC='#08306b #2166ac #4393c3 #67c1b0 #8fd16f #d4e157 #ffd54f #ffb300 #fb8c00 #e64a19 #a1401d #6d2a12'.split(' '),DTO={fixed:1,light:1,c:DTC};
+  add('dt','DT · Água no solo — MOSAICO das camadas (alto = seco · baixo = mais água)','%',DTS,null,Object.assign({soil:'all'},DTO));
+  add('dt0','DT · Água no solo, camada superficial 0–10 cm (alto = seco)','%',DTS,null,Object.assign({soil:0},DTO));
+  add('dt1','DT · Água no solo, camada intermediária 10–40 cm (alto = seco)','%',DTS,null,Object.assign({soil:1},DTO));
+  add('dt2','DT · Água no solo, camada profunda 40–100 cm (alto = seco)','%',DTS,null,Object.assign({soil:2},DTO));
   grp('TEMPERATURA E VENTO');
   add('t2','Temperatura a 2 m','°C',TT,[/^t2(c|m|k)?$|temp.*2m/],{k:1});
   add('w850','Vento em altitude [FT] · 850 hPa (~5.000 ft)','kt',KT,[/^wind850$/],{kt:1});
@@ -5722,6 +5728,27 @@ const norm=k=>k.replace(/\.(values?|data)$/i,'').split('.').pop().toLowerCase().
   for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){la[j*NX+i]=no-j*S;lo[j*NX+i]=w+i*S;}
   return {nx:NX,lat:la,lon:lo,v:raster(lon.map(x=>(x-w)/S),lat.map(y=>(no-y)/S),v,nx,NX,NY)};
  }
+ // ===== HIDROLOGIA: DT = déficit de água no solo (0 % = encharcado, 100 % = seco) =====
+ const OMS=['soil_moisture_0_to_1cm,soil_moisture_1_to_3cm,soil_moisture_3_to_9cm','soil_moisture_9_to_27cm','soil_moisture_27_to_81cm'],omc={};
+ const dtOf=x=>Number.isFinite(x)&&x>0&&x<.99?100*(1-Math.min(1,x/.45)):NaN;
+ async function soilOM(data,P,h){
+  const RG={sul:[-34,-21.5,-58,-47],pr:[-27,-22.4,-54.7,-48],sp:[-26,-14,-52,-39],co:[-24.5,-5,-62,-45],ne:[-18.5,-1,-48,-34],no:[-10,5.5,-74,-45]}[$('gmReg').value]||[-34.8,6,-75,-33.2];
+  const [s,no,w,e]=RG,N=14,la=[],lo=[];
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){la.push(+(no-j*(no-s)/(N-1)).toFixed(3));lo.push(+(w+i*(e-w)/(N-1)).toFixed(3));}
+  const names=(P.soil==='all'?OMS:[OMS[Math.min(P.soil,2)]]).join(',').split(','),ck=$('gmReg').value+'|'+names.join(',');
+  if(!omc[ck]){
+   const out=[];
+   for(let q=0;q<la.length;q+=100){
+    const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+la.slice(q,q+100)+'&longitude='+lo.slice(q,q+100)+'&hourly='+names+'&forecast_days=4&timezone=UTC');
+    if(!r.ok)throw new Error('água no solo: Open-Meteo respondeu HTTP '+r.status);
+    const js=await r.json();out.push(...(Array.isArray(js)?js:[js]));
+   }
+   omc[ck]=out;
+  }
+  const out=omc[ck],t0=Date.parse(out[0].hourly.time[0]+'Z'),ix=Math.max(0,Math.min(out[0].hourly.time.length-1,Math.round(((data.validMs||Date.now()+h*36e5)-t0)/36e5)));
+  const v=out.map(o=>{let t=0,c=0;for(const nm of names){const x=o.hourly[nm][ix];if(x!=null){t+=x;c++;}}return dtOf(c?t/c:NaN);});
+  return {lat:Float32Array.from(la),lon:Float32Array.from(lo),nx:N,v};
+ }
  async function product(data,key,h){
   const P=PR[key],missing=()=>{throw new Error('"'+P.l+'" não está disponível nesta rodada');};
   if(P.wind!==undefined){
@@ -5733,6 +5760,21 @@ const norm=k=>k.replace(/\.(values?|data)$/i,'').split('.').pop().toLowerCase().
     return P.wind==='all'?sec:sec===P.wind?Math.max(.1,Math.hypot(x,y)):-1;
    });
    return {nx:gu.nx,lat:gu.lat,lon:gu.lon,date:data.date,valid:data.valid,fields:{[key]:out}};
+  }
+  if(P.soil!==undefined){
+   let v=null;
+   try{
+    const keys=Object.keys(data.npz?data.entries:data.fields).filter(k=>/(smois|soilm|soilw|^smc|^sm\d)/.test(norm(k))&&!/(mask|type|wilt|cap|sat|stress)/.test(norm(k))).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+    const use=P.soil==='all'?keys:keys.slice(P.soil,P.soil+1);
+    if(use.length){
+     const A=[];for(const k of use){if(data.npz)await npzNeed(data,k);A.push(data.fields[k]);}
+     const pk=Math.max(...A.map(a=>a.reduce((m,x)=>x>m?x:m,0))),sc=pk>1.5?100:1;
+     v=A[0].map((_,i)=>{let t=0,c=0;for(const a of A){const x=a[i]/sc;if(x>0&&x<.99){t+=x;c++;}}return c?dtOf(t/c):NaN;});
+    }
+   }catch(e){v=null;}
+   let g;
+   if(v)g=regrid(data,v);else{const o=await soilOM(data,P,h);g=regrid(o,o.v);}
+   return {nx:g.nx,lat:g.lat,lon:g.lon,date:data.date,valid:data.valid,fields:{[key]:g.v}};
   }
   let v=await source(data,P)||missing();
   if(P.track){
@@ -5768,7 +5810,7 @@ const norm=k=>k.replace(/\.(values?|data)$/i,'').split('.').pop().toLowerCase().
  function neon(n){const st=['#2b1b6b','#2457d6','#12a8e8','#14e3c6','#39f06b','#b4f21c','#ffe81a','#ffab12','#ff5a14','#ff1744','#e0109a','#a31df0','#ffffff'].map(h=>[1,3,5].map(i=>parseInt(h.substr(i,2),16)));
   return Array.from({length:n},(_,k)=>{const t=n<2?0:k/(n-1)*(st.length-1),i=Math.min(st.length-2,Math.floor(t)),f=t-i;return 'rgb('+[0,1,2].map(c=>Math.round(st[i][c]+(st[i+1][c]-st[i][c])*f)).join(',')+')';});}
  function render(data,key,hour,shapes,range,small){
-  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=($('gmPal').value==='sideral'||P.labels)?P.c:neon(P.c.length),meta=null;
+  const {lat,lon}=data,P=PR[key],title=P.l,v=data.fields[key],unit=P.u,steps=P.s,colors=(P.fixed||$('gmPal').value==='sideral'||P.labels)?P.c:neon(P.c.length),meta=null,BG=P.light?'#ffffff':'#070a12',TX=P.light?'#101418':'#f2f6ff',T2=P.light?'#2b3440':'#8fa3c7',T3=P.light?'#1c232b':'#9fb2d6',T4=P.light?'#1c232b':'#dbe6ff',BD=P.light?'#1c232b':'#3fe0ff',LN=P.light?'rgba(25,30,38,.8)':'rgba(225,235,255,.85)',NA=P.light?[232,238,244]:[16,20,30],LO=P.light?[232,238,244]:[9,12,20];
   let a=90,b=-90,c=180,d=-180;
   for(let i=0;i<lat.length;i++){const y=lat[i],x=lon[i];if(y<a)a=y;if(y>b)b=y;if(x<c)c=x;if(x>d)d=x;}
   if(!(b>a&&d>c)){a=S0;b=N0;c=W0;d=E0;}
@@ -5776,7 +5818,7 @@ const norm=k=>k.replace(/\.(values?|data)$/i,'').split('.').pop().toLowerCase().
   const X=x=>L0+(x-c)/(d-c)*mw,Y=y=>T+(b-y)/(b-a)*mh;
   geoLast={a,b,c,d,W,H,L0,T,mw,mh};
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;const g=cv.getContext('2d');
-  g.fillStyle='#070a12';g.fillRect(0,0,W,H);
+  g.fillStyle=BG;g.fillRect(0,0,W,H);
   let nx=data.nx||1;if(!data.nx)while(nx<lon.length&&lon[nx]>lon[nx-1])nx++;
   if(nx<3||v.length%nx)nx=Math.round(Math.sqrt(v.length));
   const val=raster(lon.map(x=>X(x)-L0),lat.map(y=>Y(y)-T),v,nx,mw,mh);
@@ -5785,27 +5827,27 @@ const norm=k=>k.replace(/\.(values?|data)$/i,'').split('.').pop().toLowerCase().
   for(let i=0;i<val.length;i++){
    let j=steps.length-1;while(j>=0&&!(val[i]>=steps[j]))j--;
    cls[i]=Number.isNaN(val[i])?-2:j;
-   const p=Number.isNaN(val[i])?[16,20,30]:j<0?[9,12,20]:rgb[j];img.data.set([p[0],p[1],p[2],255],i*4);
+   const p=Number.isNaN(val[i])?NA:j<0?LO:rgb[j];img.data.set([p[0],p[1],p[2],255],i*4);
   }
   for(let y=0;y<mh-1;y++)for(let x=0;x<mw-1;x++){const i=y*mw+x;if(cls[i]>=0&&(cls[i]!==cls[i+1]||cls[i]!==cls[i+mw])){const o=i*4;img.data[o]*=.55;img.data[o+1]*=.55;img.data[o+2]*=.55;}}
-  g.fillStyle='#070a12';g.fillRect(0,0,W,H);g.putImageData(img,L0,T);
-  g.save();g.beginPath();g.rect(L0,T,mw,mh);g.clip();g.strokeStyle='rgba(225,235,255,.85)';g.lineWidth=1.2;
+  g.fillStyle=BG;g.fillRect(0,0,W,H);g.putImageData(img,L0,T);
+  g.save();g.beginPath();g.rect(L0,T,mw,mh);g.clip();g.strokeStyle=LN;g.lineWidth=1.2;
   const walk=co=>{if(typeof co[0][0]!=='number')return co.forEach(walk);g.beginPath();co.forEach((p,i)=>g[i?'lineTo':'moveTo'](X(p[0]),Y(p[1])));g.stroke();};
   shapes.forEach(s=>s.features.forEach(f=>f.geometry&&walk(f.geometry.coordinates)));
-  g.restore();g.strokeStyle='#3fe0ff';g.lineWidth=2;g.strokeRect(L0,T,mw,mh);
+  g.restore();g.strokeStyle=BD;g.lineWidth=2;g.strokeRect(L0,T,mw,mh);
   const km='2';
-  const gr=g.createLinearGradient(0,0,W,0);gr.addColorStop(0,'#14e3c6');gr.addColorStop(.5,'#6a5cff');gr.addColorStop(1,'#ff2d95');g.fillStyle=gr;g.fillRect(0,0,W,8);g.fillStyle='#f2f6ff';g.textAlign='left';g.font='bold 32px Arial';
+  const gr=g.createLinearGradient(0,0,W,0);gr.addColorStop(0,(P.light?'#0b6e8a':'#14e3c6'));gr.addColorStop(.5,'#6a5cff');gr.addColorStop(1,'#ff2d95');g.fillStyle=gr;g.fillRect(0,0,W,8);g.fillStyle=TX;g.textAlign='left';g.font='bold 32px Arial';
   g.fillText($('gmRun').selectedOptions[0].text+' | '+title+(unit?' ['+unit+']':''),L0,42);
-  g.fillStyle='#8fa3c7';g.font='22px Arial';g.fillText('WRF GIMET 2KM • ICON · publicado em '+data.date+' · previsão +'+Number(hour)+' h'+(data.valid?' · válido '+data.valid:''),L0,80);
-  g.fillStyle='#14e3c6';g.font='bold 26px Arial';g.textAlign='right';g.fillText('GIMET 2 KM',W-30,44);g.fillStyle='#9fb2d6';g.font='22px Arial';
+  g.fillStyle=T2;g.font='22px Arial';g.fillText('WRF GIMET 2KM • ICON · publicado em '+data.date+' · previsão +'+Number(hour)+' h'+(data.valid?' · válido '+data.valid:''),L0,80);
+  g.fillStyle=(P.light?'#0b6e8a':'#14e3c6');g.font='bold 26px Arial';g.textAlign='right';g.fillText('GIMET 2 KM',W-30,44);g.fillStyle=T3;g.font='22px Arial';
   const span=Math.max(d-c,b-a),ts=span>20?5:span>10?2:span>5?1:.5;
   for(let y=Math.ceil(a/ts)*ts;y<=b;y+=ts)g.fillText(Math.abs(y)+(y<0?'S':'N'),L0-8,Y(y)+8);
   g.textAlign='center';
   for(let x=Math.ceil(c/ts)*ts;x<=d;x+=ts)g.fillText(Math.abs(x)+(x<0?'W':'E'),X(x),T+mh+30);
   const bh=mh/colors.length,bx=L0+mw+34;g.textAlign='left';g.font='18px Arial';
-  colors.forEach((col,i)=>{const yy=T+mh-(i+1)*bh;g.fillStyle=col;g.fillRect(bx,yy,26,bh);g.fillStyle='#dbe6ff';g.fillText(String(P.labels?P.labels[i]:steps[i]),bx+34,P.labels?yy+bh/2+6:yy+bh+6);});
-  g.strokeStyle='#3fe0ff';g.lineWidth=1;g.strokeRect(bx,T,26,mh);g.fillStyle='#8fa3c7';g.fillText(unit||'',bx,T-10);
-  g.fillStyle='#6f82a8';g.font='18px Arial';g.textAlign='center';g.fillText('CloudGod'+(FONTE.credito?' · Dados de origem: '+FONTE.credito:'')+' · Mapa recortado na área do modelo · Fronteiras: Natural Earth',W/2,H-16);
+  colors.forEach((col,i)=>{const yy=T+mh-(i+1)*bh;g.fillStyle=col;g.fillRect(bx,yy,26,bh);g.fillStyle=T4;g.fillText(String(P.labels?P.labels[i]:steps[i]),bx+34,P.labels?yy+bh/2+6:yy+bh+6);});
+  g.strokeStyle=BD;g.lineWidth=1;g.strokeRect(bx,T,26,mh);g.fillStyle=T2;g.fillText(unit||'',bx,T-10);
+  g.fillStyle=(P.light?'#4a5563':'#6f82a8');g.font='18px Arial';g.textAlign='center';g.fillText('CloudGod'+(FONTE.credito?' · Dados de origem: '+FONTE.credito:'')+' · Mapa recortado na área do modelo · Fronteiras: Natural Earth',W/2,H-16);
   if(!small)return cv.toDataURL('image/png');
   const mini=document.createElement('canvas');mini.width=900;mini.height=Math.round(H*900/W);
   mini.getContext('2d').drawImage(cv,0,0,mini.width,mini.height);return mini.toDataURL('image/jpeg',.88);
