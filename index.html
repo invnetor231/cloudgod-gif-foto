@@ -10376,8 +10376,12 @@ const CPTEC_RADAR_LIVE_POLL_MS=60000;
 let cptecRadarLiveTimer=null;
 let cptecRadarLiveBusy=false;
 const CPTEC_NOWCAST_BASE="https://nowcasting.cptec.inpe.br";
+// PROXY DO CPTEC: o navegador não consegue chamar o CPTEC direto (CORS). Cole aqui o endereço do seu proxy,
+// sem barra no final (ex.: "https://cptec-proxy.SEU-USUARIO.workers.dev"). Vazio = usa /api/cptec do próprio servidor da página.
+// Arquivo pronto do proxy: cptec-proxy-worker.js (Cloudflare Workers, gratuito).
+window.CPTEC_PROXY_BASE=window.CPTEC_PROXY_BASE||"";
 function cptecProxyUrl(apiPath){
- return "/api/cptec?path="+encodeURIComponent(apiPath);
+ return String(window.CPTEC_PROXY_BASE||"").replace(/\/+$/,"")+"/api/cptec?path="+encodeURIComponent(apiPath);
 }
 function cptecDirectUrl(apiPath){
  return CPTEC_NOWCAST_BASE+apiPath;
@@ -18252,7 +18256,7 @@ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',
   }catch(e){
    const fb=knownFallback();
    state.radars=fb.radars;state.hidden=0;state.fallback=true;
-   say("Não consegui ler o catálogo do CPTEC ("+(e&&e.message||"falha de rede")+"). Mostrando só os "+fb.radars.length+" radares já conhecidos. Verifique CORS/proxy (/api/cptec) e toque em ATUALIZAR CATÁLOGO.");
+   say("Não consegui ler o catálogo do CPTEC ("+(e&&e.message||"falha de rede")+"). Mostrando só os "+fb.radars.length+" radares já conhecidos. O navegador não alcança o CPTEC direto (CORS): configure o proxy em window.CPTEC_PROXY_BASE (arquivo cptec-proxy-worker.js) e toque em ATUALIZAR CATÁLOGO.");
   }
   state.loaded=true;state.busy=false;fillRadars();
  }
