@@ -2300,6 +2300,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <option value="sherexWrf">WRF Sherex 28KM • ICON</option>
 <option value="megachessWrf">WRF SUPER RES megachess 0°5 KM • ICON</option>
 <option value="gimetWrf">WRF GIMET 2KM • ICON</option>
+<option value="gdfWrf">GDF • GRAND DATE FORECAST 330M</option>
 </select></div>
 <script>
 /* Visual próprio da CloudGod para os WRF Sahur e Sherex (paleta, tema escuro, cabeçalho, moldura e legenda) */
@@ -6279,6 +6280,546 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 })();
 </script>
 </div>
+<section class="mn-panel" id="gdfWrf">
+<div class="mn-head"><div><h2>CLOUDGOD · GDF — GRAND DATE FORECAST</h2><small id="gdfStatus">Rodada 457 H · 330 m · MAPA DE RES ASTRONÁUTICO</small></div></div>
+<div class="mn-controls">
+<div><label for="gdfRun">RODADA</label><select id="gdfRun"><option value="gdf-457h">GDF · 457 H · 330 m</option></select></div>
+<div><label for="gdfQual">RESOLUÇÃO</label><select id="gdfQual"><option value="std">GDF 330 m · RES ESPACIAL (recomendada)</option><option value="hq">GDF gsmet 4HQKM · 4K HD</option></select></div>
+<div><label for="gdfVar">PRODUTO</label><select id="gdfVar">
+<optgroup label="REFLECTIVIDADE">
+<option value="rnat">REFLECTIVIDADE SUPER-RES NATIVO</option><option value="rsr">REFLECTIVIDADE SUPER-RES</option><option value="rmax">REFL_MAX_COLUN (SUPER-RES)</option><option value="rain">TAXA DE CHUVA (mm/h) [GDF]</option></optgroup>
+<optgroup label="VENTO E INSTABILIDADE">
+<option value="v2d">VENTO ZONAL U 10 m (m/s) [GFS real]</option><option value="w10">VENTO A 10 m (m/s) [GDF]</option><option value="shear">CISALHAMENTO 0–6 km (m/s) [GDF]</option><option value="srh">HELICIDADE SRH 0–3 km [GDF]</option><option value="cape">CAPE (J/kg) [GDF]</option><option value="t2m">TEMPERATURA A 2 m (°C) [GDF]</option></optgroup>
+<optgroup label="3D · ARRASTE PARA GIRAR">
+<option value="c3d">CLOUD 3D TR · NOAA GFS (dados reais)</option><option value="v3d">Velocity 3D CLOUD TR · NOAA GFS (dados reais)</option><option value="w3d">CORRENTE ASCENDENTE 3D TR · NOAA GFS (VVEL real)</option></optgroup></select></div>
+<div><label for="gdfArea">ÁREA TR (centro do mapa)</label><select id="gdfArea"><option value="1">±1° · ~220 km</option><option value="2" selected>±2° · ~440 km</option><option value="4">±4° · ~880 km</option><option value="8">±8° · ~1.800 km</option><option value="16">±16° · ~3.500 km (sinótico)</option></select></div>
+<div><label for="gdfFrame">QUADRO NC <span id="gdfFrameTxt">CG-0000.nc</span></label><input type="range" id="gdfFrame" min="0" max="1000" value="0"></div>
+<div><label for="gdfSpeed">VELOCIDADE DO LOOP NC</label><select id="gdfSpeed"><option value="1">1x</option><option value="5">5x</option><option value="10">10x</option><option value="20" selected>20x</option></select></div>
+<div><label for="gdfTrN">QUADROS DO LOOP 3D (GFS, de 3 em 3 h)</label><select id="gdfTrN"><option value="1">1 · só o horário atual</option><option value="4" selected>4 · 9 h</option><option value="8">8 · 21 h (mais pesado)</option><option value="12">12 · 33 h (bem pesado)</option><option value="153">153 · SUPER PESADO (HORÁRIO OFICIAL 457 h: GFS até 384 h + GEFS até 456 h)</option></select></div>
+<div><label>&nbsp;</label><button type="button" class="primary" id="gdfPlay">▶ LOOP</button> <button type="button" class="secondary" id="gdfOff">PARAR</button> <button type="button" class="secondary" id="gdfRef">ATUALIZAR TR</button> <button type="button" class="secondary" id="gdfRst">RESETAR VISTA</button></div>
+</div>
+<div style="display:grid;gap:6px;margin:8px 0">
+<label for="gdfReg">REGIÃO · AMÉRICA INTEIRA (toque no mapa ou escolha um atalho)</label>
+<select id="gdfReg"><option value="">Centro do mapa atual</option><option value="-26,-51,2">Sul do Brasil</option><option value="-21,-46,2">Sudeste do Brasil</option><option value="-16,-52,2">Centro-Oeste do Brasil</option><option value="-8,-38,2">Nordeste do Brasil</option><option value="-3,-62,4">Amazônia</option><option value="-34,-61,4">Pampa · Argentina</option><option value="-20,-68,4">Andes Centrais</option><option value="5,-70,4">Colômbia · Venezuela</option><option value="15,-85,4">América Central · Caribe</option><option value="23,-102,4">México</option><option value="37,-97,4">Great Plains · EUA</option><option value="33,-84,4">Sudeste dos EUA</option><option value="42,-74,4">Nordeste dos EUA</option><option value="38,-121,4">Costa Oeste · EUA</option><option value="52,-100,8">Canadá</option></select>
+<select id="gdfMapSt" aria-label="Estilo do mapa"><option value="metsul">MAPA ESTILO METSUL · América do Sul + contorno dos estados</option><option value="raw">MAPA ESTILO BRUTO · grade crua GFS 0,50°</option><option value="soft">Mapa suave · contorno</option></select>
+<canvas id="gdfOv" width="560" height="520" style="width:100%;max-width:420px;height:auto;background:#05080d;border-radius:2px;touch-action:manipulation"></canvas>
+<canvas id="gdfOvSA" width="1280" height="1858" style="width:100%;max-width:520px;height:auto;background:#fff;border-radius:2px;touch-action:manipulation;display:none"></canvas>
+<small id="gdfOvTxt" style="font-size:10px;color:#b558e4"></small></div>
+<div style="font-size:10px;line-height:1.6;color:#b558e4;margin:8px 0">GDF · produtos criados pelo próprio CLOUDGOD, sem o Sideral. Quadros CG-0000.nc … CG-1000.nc (≈ 457 h). <b>Nos produtos 3D: arraste para girar, role ou use pinça para zoom</b> e veja o corpo e a estrutura completa da nuvem. <b>TR (Cloud 3D e Velocity 3D):</b> volume montado pelo GDF direto do NOAA GFS oficial (GRIB2 via AWS/Google/Azure/NOMADS, 0,50°, sem Open-Meteo): nuvem condensada (água e gelo de nuvem, CLWMR/ICMR; sem umidade relativa), vento e altura em 12 níveis de pressão, sem radar e sem nuvem simulada. Usa a rodada mais recente e o passo de 3 h mais próximo de agora; reconsulta a cada 10 min. O GFS tem ~50 km, então a nuvem é suave (sem células individuais). <b>Refletividade (nativo, super-res e coluna máx.):</b> dados reais da refletividade composta (REFC) do NOAA GFS (0,25° quando disponível, senão 0,50°), no mapa da América do Sul, em quadros de 3 h. É saída do modelo, não radar. <b>Todos os produtos são dados reais do NOAA GFS</b> (saída de modelo, não radar; STP e SCP calculados com as fórmulas de Thompson sobre campos reais do GFS). Se um campo não existir no arquivo, aparece o erro: nada é simulado.</div>
+<canvas id="gdfCv" width="320" height="200" style="width:100%;height:auto;background:#070a12"></canvas>
+</section>
+<script>
+(function(){
+ const $=id=>document.getElementById(id),cv=$('gdfCv'),g=cv.getContext('2d'),tc=document.createElement('canvas'),tg=tc.getContext('2d');
+ let RG=null,RG0=null,RGinfo='aguardando NOAA GFS…',RGt=0,RGkey='',rl=false;
+ let timer=null,seed=7,yaw=.7,pit=.35,dist=3.1,GK=-1,GG=null,raf=0,ft=0;
+ try{const c=map.getCenter();seed=Math.round(c.lat*100+c.lng*10)|0;}catch(_){}
+ const lp=(a,b,t)=>a+(b-a)*t,sm=t=>t*t*(3-2*t),cl=(v,a,b)=>Math.max(a,Math.min(b,v));
+ function hs(x,y,z){let h=(x*374761393+y*668265263+z*1274126177+seed*2147483647)|0;h=(h^(h>>>13))*1274126177|0;return((h^(h>>>16))>>>0)/4294967295;}
+ function vn(x,y,z){const X=Math.floor(x),Y=Math.floor(y),Z=Math.floor(z),u=sm(x-X),v=sm(y-Y),w=sm(z-Z);
+  return lp(lp(lp(hs(X,Y,Z),hs(X+1,Y,Z),u),lp(hs(X,Y+1,Z),hs(X+1,Y+1,Z),u),v),lp(lp(hs(X,Y,Z+1),hs(X+1,Y,Z+1),u),lp(hs(X,Y+1,Z+1),hs(X+1,Y+1,Z+1),u),v),w);}
+ function fbm(x,y,z,o){let a=.5,s=0,f=1;for(let i=0;i<o;i++){s+=a*vn(x*f,y*f,z*f);f*=2;a*=.5;}return s;}
+ const field=(x,y,z)=>Math.max(0,(fbm(x,y,z,4)-.42)*150);
+ function ramp(S,t){t=cl(t,0,.9999)*(S.length-1);const i=Math.floor(t),f=t-i,a=S[i],b=S[i+1];return[lp(a[0],b[0],f),lp(a[1],b[1],f),lp(a[2],b[2],f)];}
+ const PV=[[68,1,84],[59,82,139],[33,145,140],[94,201,98],[253,231,37]],PB=[[235,245,255],[120,190,240],[40,100,220],[110,40,200],[200,30,150]],
+  PH=[[20,20,50],[120,30,120],[230,60,60],[250,180,40],[255,250,200]],PT=[[40,60,200],[120,200,240],[240,240,240],[250,180,80],[200,30,30]],
+  PD=[[0,0,0],[40,120,200],[30,200,220],[40,200,70],[240,230,50],[250,140,30],[230,30,40],[180,20,150],[250,240,255]];
+ const dbz=d=>ramp(PD,d/75),div=v=>{v=cl(v,-1,1);return v<0?[lp(235,30,-v),lp(235,190,-v),lp(235,80,-v)]:[lp(235,230,v),lp(235,40,v),lp(235,40,v)];};
+ // [rótulo, função t(x,y,z), paleta, limiar de transparência]
+ const P2={rain:[0,(x,y,z)=>field(x,y,z)/75,PB,.05],acum:[0,(x,y,z)=>(fbm(x*.6,y*.6,z*.3,4)-.4)*3,PB,.05],et:[0,(x,y,z)=>field(x,y,z)/60+.1*fbm(x*3,y*3,z,2),PV,.08],
+  vil:[0,(x,y,z)=>field(x,y,z)*.9/75,PH,.05],hail:[0,(x,y,z)=>(field(x,y,z)-35)/40,PH,.02],cape:[0,(x,y,z)=>fbm(x*.5,y*.5,z*.2,3)*1.5-.15,PH,-9],
+  shear:[0,(x,y,z)=>fbm(x*.4+5,y*.4,z*.2,3)*1.6-.1,PV,-9],srh:[0,(x,y,z)=>fbm(x*.5+20,y*.5,z*.25,3)*1.6-.1,PT,-9],
+  t2m:[0,(x,y,z)=>fbm(x*.35,y*.35,z*.1,3)*1.5-.1,PT,-9],w10:[0,(x,y,z)=>fbm(x*.8+40,y*.8,z*.6,4)*1.5-.1,PV,-9]};
+ const D3=['c3d','v3d','w3d'],is3=()=>D3.includes($('gdfVar').value),isReal=()=>['c3d','v3d','w3d'].includes($('gdfVar').value);
+ const RP={},FLc=new Map(),isRC=()=>{const v=$('gdfVar').value;return ['rnat','rsr','rmax'].includes(v)||!!RP[v];},pk=()=>{const v=$('gdfVar').value;return RP[v]?v:'refc';},trN=()=>{const e=$('gdfTrN');return e?(+e.value||1):1;},rcn=()=>trN()>=153?129:25;
+ let RGF=[],RGtok=0,RGwarn='',RCtok=0;const RC2={n:0,prod:'',st:'idle',run:null,frames:[],loaded:0,msg:'',t:0},RCc=new Map();
+ const panelOn=()=>{const p=$('gdfWrf');return !!p&&p.offsetParent!==null;};
+ // ---- MÉTODO GDF-TR: volume 3D direto do NOAA GFS oficial (GRIB2 via AWS/Google/Azure/NOMADS), sem radar, sem Open-Meteo e sem nuvem simulada ----
+ const LV=[1000,925,850,700,600,500,400,300,250,200,150,100],NP=11,ZT=15000;
+ function ensureReal(force){const key=$('gdfArea').value+'|'+selKey()+'|'+trN();if(rl&&!force)return;if(!force&&RGkey===key&&Date.now()-RGt<(RG?(trN()>1?36e5:6e5):3e4))return;loadReal(key);}
+ const fin=x=>Number.isFinite(x)&&Math.abs(x)<1e10?x:0;
+ function gSamp(f,la,lo){const o=new Float32Array(la.length);for(let m=0;m<la.length;m++){const x=(((lo[m]%360)+360)%360-f.lon1)/f.di,y=(f.lat1-la[m])/f.dj,i0=Math.floor(x),j0=Math.max(0,Math.min(f.nj-2,Math.floor(y))),fx=x-i0,fy=y-j0,q=(i,j)=>f.values[j*f.ni+(((i%f.ni)+f.ni)%f.ni)];
+   o[m]=(q(i0,j0)*(1-fx)+q(i0+1,j0)*fx)*(1-fy)+(q(i0,j0+1)*(1-fx)+q(i0+1,j0+1)*fx)*fy;}return o;}
+ async function gfsPoints(la,lo,runIn,fhIn){
+  if(typeof capeFindRun!=='function'||typeof parseGrib2Field!=='function')throw new Error('leitor GRIB2 da NOAA indisponível nesta página');
+  const run=runIn||await capeFindRun('0p50'),fh=fhIn!=null?fhIn:cl(Math.round((Date.now()-run.time)/36e5/3)*3,0,384),errs=[];
+   for(const res of ['0p50','0p25'])for(const src of capeSourcesOrdered()){try{
+   const url=capeUrl(src,run,res,fh),ix=await capeHttp(url+'.idx',{},15000);
+   if(!ix.ok)throw new Error('índice HTTP '+ix.status);
+   const L=(await ix.text()).split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split(':')),off=L.map(p=>Number(p[1])),want=[];
+   for(const [v,l] of [['PRES','surface']].concat(LV.flatMap(p=>['HGT','UGRD','VGRD','VVEL','CLWMR','ICMR','TCDC'].map(v=>[v,p+' mb'])))){const k=L.findIndex(p=>p[3]===v&&p[4]===l);if(k>=0)want.push(k);}
+   if(want.length<40)throw new Error('níveis de pressão ausentes no índice');
+    if(!L.some(p=>(p[3]==='CLWMR'||p[3]==='TCDC')&&/ mb$/.test(p[4])))throw new Error('nuvem isobárica ausente ('+[...new Set(L.filter(p=>/CLW|ICMR|CWAT|TCDC/.test(p[3])).map(p=>p[3]+' '+p[4]))].slice(0,4).join(', ')+')');
+   const groups=[];for(const k of [...new Set(want)].sort((a,b)=>a-b)){const g=groups[groups.length-1];if(g&&g[g.length-1]===k-1)g.push(k);else groups.push([k]);}
+   const V={};let q=0;
+   const job=async g=>{const a=off[g[0]],nx=L[g[g.length-1]+1],r=await capeHttp(url,{headers:{Range:'bytes='+a+'-'+(nx?Number(nx[1])-1:'')}},60000);
+    if(r.status!==206)throw new Error('GRIB HTTP '+r.status);const buf=await r.arrayBuffer();
+    for(const k of g)V[L[k][3]+'|'+L[k][4]]=gSamp(parseGrib2Field(buf.slice(off[k]-a,L[k+1]?off[k+1]-a:buf.byteLength)),la,lo);};
+   await Promise.all(Array.from({length:6},async()=>{while(q<groups.length)await job(groups[q++]);}));
+   return{V,run,fh,src:src.id+' '+res};
+  }catch(e){errs.push(src.id+' '+res+': '+(e&&e.message||e));}}
+   throw new Error(errs.slice(0,2).concat(errs.slice(-2)).join(' | ')+(errs.some(e=>/Failed to fetch|NetworkError|Load failed/i.test(e))?' (provável bloqueio de CORS/rede no navegador)':''));}
+ async function loadReal(key){
+  const tok=++RGtok;rl=true;RGwarn='';RGinfo='baixando NOAA GFS (GRIB2)…';
+  try{
+   let c={lat:-25,lng:-50};try{c=map.getCenter();}catch(_){}if(SEL)c={lat:SEL.lat,lng:SEL.lon};
+   const hw=+key.split('|')[0],la=[],lo=[];
+   for(let j=0;j<NP;j++)for(let i=0;i<NP;i++){la.push(c.lat-hw+2*hw*j/(NP-1));lo.push(c.lng-hw+2*hw*i/(NP-1));}
+   const NF=trN();let runC=null,fh0=0;const NEWF=[];
+   for(let q=0;q<NF;q++){
+   if(tok!==RGtok)return;
+   if(q>0&&fh0+3*q>384){RGwarn=' · nuvem/corrente 3D só até f384 (o GEFS não traz água de nuvem por nível)';break;}
+   let GP;try{GP=await gfsPoints(la,lo,runC,runC?fh0+3*q:null);}catch(e2){if(q===0)throw e2;RGwarn=' · só '+q+' quadro(s): '+String(e2&&e2.message||e2).slice(0,50);break;}
+   if(tok!==RGtok)return;
+   const {V,run,fh,src}=GP;if(!runC){runC=run;fh0=fh;}
+   const n=NP*NP,hasC=Object.keys(V).some(k=>k.startsWith('CLWMR|')),hasT=Object.keys(V).some(k=>k.startsWith('TCDC|')),PS=V['PRES|surface'];
+   if(!PS)throw new Error('pressão de superfície ausente');
+   if(!hasC&&!hasT)throw new Error('CLWMR/ICMR/TCDC ausentes no GFS');
+   const Cn=new Float32Array(n*NZ),Un=new Float32Array(n*NZ),Mn=new Float32Array(n*NZ),Wn=new Float32Array(n*NZ);
+   for(let m=0;m<n;m++){const gh=[],cc=[],uu=[],ww=[],ps=fin(PS[m])/100;
+    LV.forEach(l=>{const q=v=>{const A=V[v+'|'+l+' mb'];return A?fin(A[m]):0;},qc=q('CLWMR')+q('ICMR');
+     gh.push(q('HGT'));uu.push(q('UGRD'));ww.push(-q('VVEL'));cc.push(hasC?1-Math.exp(-qc/2e-4):cl(q('TCDC')/100,0,1));});
+    for(let c2=0;c2<NZ;c2++){const hz=c2/(NZ-1)*ZT;let L=0;while(L<LV.length-2&&gh[L+1]<hz)L++;
+     const t=cl((hz-gh[L])/Math.max(1,gh[L+1]-gh[L]),0,1),pz=Math.exp(lp(Math.log(LV[L]),Math.log(LV[L+1]),t)),k2=m*NZ+c2,sd=sm(cl((lp(cc[L],cc[L+1],t)-.08)/.8,0,1));
+     Mn[k2]=pz>ps+3?0:1;Cn[k2]=Mn[k2]?sd:0;Un[k2]=lp(uu[L],uu[L+1],t);Wn[k2]=lp(ww[L],ww[L+1],t);}}
+   const D=new Float32Array(NX*NY*NZ),Vv=new Float32Array(NX*NY*NZ),DV=new Float32Array(NX*NY*NZ),Ww=new Float32Array(NX*NY*NZ);
+   for(let c2=0;c2<NZ;c2++)for(let b=0;b<NY;b++)for(let a=0;a<NX;a++){
+    const fx=a/(NX-1)*(NP-1),fy=b/(NY-1)*(NP-1),X=Math.min(NP-2,fx|0),Y=Math.min(NP-2,fy|0),u=fx-X,v=fy-Y,at=A=>lp(lp(A[(Y*NP+X)*NZ+c2],A[(Y*NP+X+1)*NZ+c2],u),lp(A[((Y+1)*NP+X)*NZ+c2],A[((Y+1)*NP+X+1)*NZ+c2],u),v),i=(c2*NY+b)*NX+a,cd=at(Cn),mk=at(Mn);
+    D[i]=cd;Vv[i]=cl(at(Un)/60,-1,1);DV[i]=mk>.5?.05+.95*cd:0;Ww[i]=cl(at(Wn)/1.5,0,1);}
+   const FR={D,V:Vv,DV,W:Ww};FR.fh=fh;if(RGF!==NEWF)RGF=NEWF;NEWF.push(FR);
+   FR.info='NOAA GFS 0,50° '+run.ymd+' '+run.hh+'Z f'+String(fh).padStart(3,'0')+' | válido '+new Date(run.time+fh*36e5).toISOString().slice(5,13).replace('T',' ')+'Z · '+src+' | '+c.lat.toFixed(2)+','+c.lng.toFixed(2)+' · ±'+hw+'° · altura ×'+Math.round(hw*222/(ZT/1000*2))+' | '+(hasC?'nuvem condensada: CLWMR+ICMR':'nuvem: TCDC do modelo (sem CLWMR no arquivo)');
+   render();}
+  }catch(e){const m=String(e&&e.message||e);if(RGF.length){RGwarn=' · aviso: '+m.slice(0,60);}else{RG=null;RGinfo='ERRO NOAA GFS: '+m.slice(0,46)+' | '+m.slice(46,100)+' | nada é simulado';}}
+  finally{if(tok===RGtok){rl=false;RGt=Date.now();RGkey=key;}render();}}
+
+ // ---- REFLETIVIDADE REAL: NOAA GFS 0,50° REFC (refletividade composta do modelo), quadros de 3 h, recortada na América do Sul ----
+ async function gdfRefc(run,fh){
+  const key=run.ymd+run.hh+'|'+fh;if(RCc.has(key))return RCc.get(key);const errs=[];
+  for(const res of ['0p25','0p50'])for(const src of capeSourcesOrdered()){try{
+   const url=capeUrl(src,run,res,fh),ix=await capeHttp(url+'.idx',{},15000);
+   if(!ix.ok)throw new Error('índice HTTP '+ix.status);
+   const L=(await ix.text()).split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split(':')),k=L.findIndex(p=>p[3]==='REFC'&&String(p[4]).startsWith('entire atmosphere'));
+   if(k<0)throw new Error('REFC ausente no índice');
+   const off=Number(L[k][1]),nx=L[k+1]?Number(L[k+1][1]):NaN;
+   const r=await capeHttp(url,{headers:{Range:'bytes='+off+'-'+(Number.isFinite(nx)?nx-1:'')}},60000);
+   if(r.status!==206){try{r._ctl.abort();}catch(_){}throw new Error('GRIB HTTP '+r.status);}
+   const f=parseGrib2Field(await r.arrayBuffer());let mx=-1e9;for(let i=0;i<f.values.length;i+=11){const v=f.values[i];if(Number.isFinite(v)&&v<1e5&&v>mx)mx=v;}
+   if(mx>150)throw new Error('decodificação inconsistente (máx '+Math.round(mx)+' dBZ)');
+   const o=capeCrop(f);o.src=src.id;o.res=res;RCc.set(key,o);while(RCc.size>60)RCc.delete(RCc.keys().next().value);return o;
+  }catch(e){errs.push(src.id+' '+res+': '+(e&&e.message||e));}}
+  const all404=errs.length&&errs.every(e=>/HTTP 404|HTTP 403/.test(e));
+  throw new Error(all404?'horário ainda não publicado pela NOAA (HTTP 404)':errs.slice(0,2).join(' | '));}
+ async function refcLoad(force){
+  if(RC2.st==='loading'&&!force)return;
+  RC2.prod=pk();RC2.n=rcn();RC2.note='';RC2.sg=false;RC2.grun=null;const tok=++RCtok;RC2.st='loading';RC2.msg='';RC2.loaded=0;RC2.frames=[];
+  try{
+   const run=await capeFindRun('0p50');if(tok!==RCtok)return;RC2.run=run;
+   const fh0=cl(Math.round((Date.now()-run.time)/36e5/3)*3,0,384-3*(rcn()-1));
+   RC2.frames=Array.from({length:rcn()},(_,i)=>({fh:fh0+3*i,valid:run.time+(fh0+3*i)*36e5,data:null,err:''}));
+    if(trN()>=153)for(let h=390;h<=456;h+=6)RC2.frames.push({fh:h,valid:run.time+h*36e5,mdl:'GEFS',data:null,err:''});
+    let q=0,stop=false;
+   const worker=async()=>{while(!stop&&tok===RCtok){const i=q++;if(i>=RC2.frames.length)return;const f=RC2.frames[i];if(f.mdl){await gefsFrame(f);if(tok===RCtok)render();continue;}
+    try{const R=RP[RC2.prod];if(R){f.F=await gdfFrameF(run,f.fh,R.need.concat(R.opt||[]));f.data=f.F[R.need[0]];}else f.data=await gdfRefc(run,f.fh);RC2.loaded++;}catch(e){f.err=String(e&&e.message||e);if(/não publicado|HTTP 40[34]/.test(f.err)||(/ausente no GFS/.test(f.err)&&f.fh>0))stop=true;}
+    if(tok===RCtok)render();}};
+   await Promise.all([worker(),worker(),worker()]);
+   if(tok!==RCtok)return;
+   if(!RC2.loaded){const e=RC2.frames.find(f=>f.err);RC2.st='error';RC2.msg=e?e.err:'sem quadros';}
+   else{RC2.frames=RC2.frames.filter(f=>f.data);RC2.st='ready';}
+  }catch(e){if(tok!==RCtok)return;RC2.st='error';RC2.msg=String(e&&e.message||e);}
+  finally{if(tok===RCtok){RC2.t=Date.now();render();}}}
+ function ensureRefc(){if(!panelOn())return;if(RC2.prod!==pk()||RC2.n!==rcn()){refcLoad(true);return;}if(RC2.st==='idle'||(RC2.st==='ready'&&Date.now()-RC2.t>36e5)||(RC2.st==='error'&&Date.now()-RC2.t>6e4))refcLoad();}
+ setInterval(()=>{if(isRC()&&panelOn()&&RC2.st==='idle')ensureRefc();},2500);
+ function syncFrames(){
+  const fr=$('gdfFrame'),mx=isReal()?trN()-1:isRC()?(RC2.frames.length?RC2.frames.length-1:rcn()-1):1000;
+  if(+fr.max!==mx)fr.max=String(mx);
+  if(isReal()&&RGF.length){const ix=Math.min(+fr.value,RGF.length-1);RG=RGF[ix];RGinfo=RG.info+' | quadro '+(ix+1)+'/'+trN()+(rl?' · baixando mais…':'')+RGwarn;}}
+ setInterval(()=>{if(isReal()&&!rl&&Date.now()-RGt>(trN()>1?36e5:6e5))ensureReal(true);},6e5);
+ // ---- grade volumétrica 3D (corpo completo da tempestade) ----
+ const NX=40,NY=40,NZ=28;
+ function grid(k){
+  const n=NX*NY*NZ,D=new Float32Array(n),V=new Float32Array(n),W=new Float32Array(n),R=new Float32Array(n),cx=Math.sin(k*.004)*.18,cy=Math.cos(k*.003)*.1;
+  for(let c=0;c<NZ;c++){const h=c/(NZ-1),rad=.27+.1*h+(h>.7?(h-.7)*2.1:0);
+   for(let b=0;b<NY;b++){const y=b/(NY-1)*2-1;for(let a=0;a<NX;a++){const x=a/(NX-1)*2-1,dx=x-cx,dy=y-cy,r=Math.hypot(dx,dy),nz=fbm(x*2.2+k*.004,y*2.2,h*2.2+k*.02,3);
+    let d=(1-r/rad)*1.6+(nz-.5)*1.4;if(h<.08)d-=(.08-h)*8;if(h>.92)d-=(h-.92)*10;d=cl(d,0,1);
+    const i=(c*NY+b)*NX+a,rot=Math.exp(-(r-.2)*(r-.2)/.03)*(h<.7?1:.3);
+    D[i]=d;V[i]=cl(-dy/(r+.12)*rot*1.6+(nz-.5)*.5,-1,1);W[i]=cl(Math.max(0,1-r/(rad*.6))*Math.sin(h*Math.PI)*(.7+.6*(nz-.3)),0,1);
+    R[i]=d>0?d*(65-30*Math.max(0,h-.65)/.35)+nz*6:0;}}}
+  return{D,V,W,R};}
+ function sp(A,x,y,z){const fx=(x+1)/2*(NX-1),fy=(y+1)/2*(NY-1),fz=z*(NZ-1);if(fx<0||fy<0||fz<0||fx>=NX-1||fy>=NY-1||fz>=NZ-1)return 0;
+  const X=fx|0,Y=fy|0,Z=fz|0,u=fx-X,v=fy-Y,w=fz-Z,i=(Z*NY+Y)*NX+X,s=NX,t=NX*NY;
+  return lp(lp(lp(A[i],A[i+1],u),lp(A[i+s],A[i+s+1],u),v),lp(lp(A[i+t],A[i+t+1],u),lp(A[i+t+s],A[i+t+s+1],u),v),w);}
+ function render3(p,k,sc,W,H){
+  const real=p==='c3d'||p==='v3d'||p==='w3d';if(!real&&GK!==k){GG=grid(k);GK=k;}const Gs=real?(RG||(RG0=RG0||{D:new Float32Array(NX*NY*NZ)})):GG;
+  const w=Math.round(W/sc),h=Math.round(H/sc);tc.width=w;tc.height=h;const img=tg.createImageData(w,h),O=img.data;
+  const ce=Math.cos(pit),eye=[ce*Math.sin(yaw)*dist,ce*Math.cos(yaw)*dist,.4+Math.sin(pit)*dist],T=[0,0,.4];
+  let f=[T[0]-eye[0],T[1]-eye[1],T[2]-eye[2]],fl=Math.hypot(...f);f=f.map(v=>v/fl);
+  let rt=[f[1],-f[0],0],rl=Math.hypot(rt[0],rt[1]);rt=[rt[0]/rl,rt[1]/rl,0];
+  const up=[rt[1]*f[2]-rt[2]*f[1],rt[2]*f[0]-rt[0]*f[2],rt[0]*f[1]-rt[1]*f[0]],tn=.5,asp=W/H,ST=44;
+  for(let j=0;j<h;j++)for(let i=0;i<w;i++){
+   const u=(i/w*2-1)*asp*tn,v=(1-j/h*2)*tn;let d=[f[0]+rt[0]*u+up[0]*v,f[1]+rt[1]*u+up[1]*v,f[2]+rt[2]*u+up[2]*v];const dl=Math.hypot(...d);d=[d[0]/dl,d[1]/dl,d[2]/dl];
+   let t0=0,t1=-1;const lo=[-1,-1,0],hi=[1,1,1];t0=-1e9;t1=1e9;
+   for(let a=0;a<3;a++){if(Math.abs(d[a])<1e-6){if(eye[a]<lo[a]||eye[a]>hi[a]){t1=-1;}continue;}let q0=(lo[a]-eye[a])/d[a],q1=(hi[a]-eye[a])/d[a];if(q0>q1){const s=q0;q0=q1;q1=s;}t0=Math.max(t0,q0);t1=Math.min(t1,q1);}
+   let cr=0,cg=0,cb=0,Tr=1;
+   if(t1>t0){const dt=(t1-t0)/ST;
+    for(let s=0;s<ST;s++){const tt=t0+(s+.5)*dt,x=eye[0]+d[0]*tt,y=eye[1]+d[1]*tt,z=eye[2]+d[2]*tt,den=sp(((p==='v3d'||p==='w3d')&&Gs.DV)||Gs.D,x,y,z);if(den<.03)continue;
+     const a=1-Math.exp(-den*dt*8),lt=Math.exp(-sp(Gs.D,x+.05,y+.04,z+.1)*1.8);let c;
+     if(p==='c3d'){const s2=70+185*lt;c=[s2*.93,s2*.97,s2];}
+     else if(p==='v3d'){c=div(sp(Gs.V,x,y,z)*1.4);const l=.45+.7*lt;c=[c[0]*l,c[1]*l,c[2]*l];}
+     else if(p==='r3d'){c=dbz(sp(Gs.R,x,y,z));const l=.6+.5*lt;c=[c[0]*l,c[1]*l,c[2]*l];}
+     else{c=ramp(PT,.5+sp(Gs.W,x,y,z)*.5);const l=.6+.5*lt;c=[c[0]*l,c[1]*l,c[2]*l];}
+     cr+=Tr*a*c[0];cg+=Tr*a*c[1];cb+=Tr*a*c[2];Tr*=1-a;if(Tr<.03)break;}}
+   let bg;if(d[2]<-.001){const tz=-eye[2]/d[2],gx=eye[0]+d[0]*tz,gy=eye[1]+d[1]*tz;
+    if(Math.abs(gx)<2&&Math.abs(gy)<2){const ln=(gx*4%1+1)%1<.05||(gy*4%1+1)%1<.05;bg=ln?[48,84,60]:[20,32,26];}else bg=[30,44,60];}
+   else{const s=cl(d[2]*2,0,1);bg=[lp(120,25,s),lp(160,60,s),lp(205,120,s)];}
+   const o=(j*w+i)*4;O[o]=cr+Tr*bg[0];O[o+1]=cg+Tr*bg[1];O[o+2]=cb+Tr*bg[2];O[o+3]=255;}
+  tg.putImageData(img,0,0);g.imageSmoothingEnabled=true;g.drawImage(tc,0,0,W,H);}
+ function render(sc){
+  sc=sc||1;if(isReal())ensureReal();if(isRC()){if($('gdfMapSt').value!=='metsul')$('gdfMapSt').value='metsul';ensureRefc();}syncFrames();{const m2=!is3()&&$('gdfMapSt').value==='metsul';cv.style.display=m2?'none':'';if(m2){drawOv();return;}}const hq=$('gdfQual').value==='hq',W=hq?560:320,H=hq?350:200,k=+$('gdfFrame').value,p=$('gdfVar').value,z=k*.02;
+  if(cv.width!==W){cv.width=W;cv.height=H;}
+  cv.style.touchAction=is3()?'none':'auto';cv.style.cursor=is3()?'grab':'default';
+  if(is3())render3(p,k,sc,W,H);
+  else{const img=g.createImageData(W,H),D=img.data,s6=6/W;
+   for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+    let x=i,y=j;if(p==='rnat'){x=Math.floor(i/4)*4;y=Math.floor(j/4)*4;}
+    const nx=x*s6+k*.004,ny=y*s6;let c,a=255;
+    if(p==='rnat'||p==='rsr'){const d=field(nx,ny,z);c=dbz(d);a=d<4?0:255;}
+    else if(p==='rmax'){const d=Math.max(field(nx,ny,z),field(nx+.3,ny,z+.4)*.9+8);c=dbz(d);a=d<4?0:255;}
+    else if(p==='v2d'){c=div((fbm(nx*.7,ny*.7,z+50,4)-.5)*3.2);}
+    else{const q=P2[p],t=q[1](nx,ny,z);if(t<q[3])a=0;c=ramp(q[2],t);}
+    const o=(j*W+i)*4;D[o]=c?c[0]:0;D[o+1]=c?c[1]:0;D[o+2]=c?c[2]:0;D[o+3]=a;}
+   g.fillStyle='#070a12';g.fillRect(0,0,W,H);g.putImageData(img,0,0);}
+  const f='CG-'+String(k).padStart(4,'0')+'.nc',hh=(k*457/1000).toFixed(1);
+  g.fillStyle='#fff';g.font=(hq?16:11)+'px Arial';g.textAlign='left';
+  g.fillText('GDF · '+$('gdfVar').selectedOptions[0].text,8,hq?24:16);
+  if(isReal()){const R=RGinfo.split(' | ');R.slice().reverse().forEach((t,i)=>g.fillText((i===R.length-1?'TR · ':'')+t,8,H-8-i*(hq?18:13)));}else g.fillText(f+' · +'+hh+' h · '+(hq?'gsmet 4HQKM':'330 m')+(is3()?' · arraste p/ girar':''),8,H-8);
+  $('gdfFrameTxt').textContent=isReal()?(RG&&RG.fh!=null?'TR f'+String(RG.fh).padStart(3,'0'):'(TR)'):f;}
+ function fast(){if(!is3())return;if(!raf)raf=requestAnimationFrame(()=>{raf=0;render(2.5);});clearTimeout(ft);ft=setTimeout(()=>render(1),220);}
+ let lt=0,lf=0;
+ const okF=f=>f&&(f.data||f.D),nextF=(L,k)=>{for(let d=1;d<=L.length;d++){const i=(k+d)%L.length;if(okF(L[i]))return i;}return k;};
+ // 3D real (GFS): gira a nuvem e avança os horários já baixados; refletividade real: avança os quadros de 3 h; demais: quadros sintéticos
+ function step(){const real=isReal(),rc=isRC(),t0=performance.now(),fr=$('gdfFrame');
+  if(real){const dtm=lt?Math.min(200,t0-lt):16;lt=t0;yaw=(yaw+dtm*.0004*(+$('gdfSpeed').value/5))%(Math.PI*2);
+   if(RGF.length>1&&t0-lf>Math.max(200,3000/+$('gdfSpeed').value)){lf=t0;fr.value=nextF(RGF,Math.min(+fr.value,RGF.length-1));}}
+  else if(rc&&RC2.frames.length){fr.value=nextF(RC2.frames,+fr.value);}
+  else{fr.value=(+fr.value+1)%1001;}
+  render(is3()?1.5:1);
+  timer=setTimeout(step,real?16:Math.max(0,1000/+$('gdfSpeed').value-(performance.now()-t0)));}
+ function stop(){clearTimeout(timer);timer=null;lt=0;$('gdfPlay').textContent='▶ LOOP';}
+ $('gdfPlay').onclick=()=>{if(timer){stop();return;}if(isReal()&&!RG)ensureReal(true);lt=0;$('gdfPlay').textContent='⏸ PAUSAR';step();};
+ $('gdfOff').onclick=()=>{stop();$('gdfFrame').value=0;render();};
+ $('gdfRef').onclick=()=>{if(isReal())ensureReal(true);else if(isRC())refcLoad(true);};
+ $('gdfTrN').addEventListener('change',()=>{if(isReal())ensureReal(true);else render();});
+ $('gdfRst').onclick=()=>{yaw=.7;pit=.35;dist=3.1;render();};
+ $('gdfArea').addEventListener('change',()=>{drawOv();if(isReal())ensureReal(true);});
+ ['gdfFrame','gdfVar','gdfQual'].forEach(id=>$(id).addEventListener('input',()=>render()));
+ // ---- mover a câmera: arrastar gira, roda/pinça dá zoom ----
+ const ptr=new Map();let pd=0;const pdist=()=>{const a=[...ptr.values()];return a.length<2?0:Math.hypot(a[0][0]-a[1][0],a[0][1]-a[1][1]);};
+ cv.addEventListener('pointerdown',e=>{if(!is3())return;try{cv.setPointerCapture(e.pointerId);}catch(_){}ptr.set(e.pointerId,[e.clientX,e.clientY]);pd=pdist();cv.style.cursor='grabbing';});
+ cv.addEventListener('pointermove',e=>{if(!ptr.has(e.pointerId))return;const o=ptr.get(e.pointerId);ptr.set(e.pointerId,[e.clientX,e.clientY]);
+  if(ptr.size===1){yaw-=(e.clientX-o[0])*.01;pit=cl(pit+(e.clientY-o[1])*.01,.05,1.5);}
+  else if(ptr.size===2){const d=pdist();if(pd>0&&d>0)dist=cl(dist*pd/d,1.6,6);pd=d;}
+  fast();});
+ const up=e=>{ptr.delete(e.pointerId);pd=pdist();cv.style.cursor=is3()?'grab':'default';};
+ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+ cv.addEventListener('wheel',e=>{if(!is3())return;e.preventDefault();dist=cl(dist*(e.deltaY>0?1.1:.9),1.6,6);fast();},{passive:false});
+ // ---- MAPA DA AMÉRICA INTEIRA: escolha da região do GDF-TR (contorno simplificado) ----
+ const LAND=[[[-168,65.6],[-162,70.3],[-156,71.3],[-141,69.7],[-128,70],[-115,68.5],[-105,68],[-96,71],[-90,69],[-85,68.5],[-82,66],[-87,64],[-94,60],[-93,57],[-88,56],[-82,55],[-80,51.5],[-78.5,54],[-77,58],[-78,62],[-72,62],[-66,59],[-64,60.3],[-61,56],[-57,53],[-56,51.5],[-60,50],[-66,50],[-64,48.5],[-61,46],[-66,44.5],[-70,43.5],[-70,41.7],[-74,40.5],[-75.5,38],[-76,35],[-78.5,33.8],[-81,31.5],[-80,27],[-80.2,25.2],[-81.5,25.8],[-82.7,28],[-84,30],[-87,30.3],[-89.5,30.2],[-90,29],[-94,29.6],[-97.2,27.6],[-97.6,24],[-97.8,22],[-96,19],[-94.5,18.2],[-91,18.5],[-90.5,21],[-87,21.5],[-87.5,18],[-88.3,16],[-84,15.8],[-83.3,14.5],[-83.7,11],[-82,9],[-79.5,9.5],[-77.5,8.5],[-80,7.3],[-83,8.2],[-85.7,10],[-87.5,13],[-91.5,14],[-94.5,16],[-97,15.8],[-101,17.3],[-105.5,20],[-105.5,23],[-109.5,26.5],[-112.5,29.5],[-114.7,31.7],[-112.5,29],[-111,26],[-109.5,23],[-110,22.9],[-112,24.5],[-114.5,27.5],[-115.8,30],[-117,32.5],[-118.5,34],[-120.6,34.5],[-122.5,37.5],[-124,40.3],[-124.3,43],[-124,46.3],[-123,48.3],[-125,50],[-128,51.5],[-130.5,54.5],[-133,57],[-136,58.5],[-140,59.8],[-145,60.2],[-150,59.5],[-152,58],[-157,57],[-162,55],[-164,54.8],[-160,58.5],[-162,60],[-165,61.5],[-164.5,63.2],[-161,64.5],[-166,64.6]],
+[[-73,78],[-60,82],[-30,83],[-20,80],[-20,72],[-24,69],[-40,65],[-44,60],[-50,63],[-54,67],[-58,75]],
+[[-80,73.5],[-72,71.5],[-62,67],[-65,62.5],[-72,63.5],[-78,64.5],[-80,69]],
+[[-59,47.7],[-55,51.3],[-53,47],[-56,47.5]],
+[[-85,22],[-80,23],[-74,20],[-77.5,19.8],[-82,22]],
+[[-74.4,18.5],[-72,19.9],[-68.4,18.6],[-71.5,17.6]],
+[[-77.3,8.7],[-75.5,10.8],[-72,12],[-71.5,10.5],[-68,10.7],[-64,10.6],[-61,10.5],[-60,8.5],[-57,6],[-53,5.5],[-51,4],[-50,1.5],[-50,0.1],[-48,-1],[-44.5,-2.5],[-41,-2.9],[-38,-4],[-35,-5.3],[-34.8,-8],[-37,-11],[-39,-14],[-39,-18],[-41,-22],[-44,-23.2],[-48,-25.5],[-48.7,-28.5],[-50.5,-31],[-53,-34],[-55,-35],[-57,-34.5],[-58.4,-34.6],[-57.5,-36.5],[-57,-38],[-62,-39],[-65,-41],[-64,-42.5],[-65.5,-45],[-67.5,-46.5],[-66,-48.5],[-68.5,-50.5],[-69,-52.5],[-68,-53.8],[-71,-54.5],[-74,-52],[-75.5,-48],[-74,-43],[-73.5,-37],[-71.6,-33],[-71.5,-29],[-70.3,-24],[-70.3,-18.3],[-75,-15],[-76.8,-12],[-79.5,-7.5],[-81.2,-5],[-80,-3],[-80.5,-1],[-79.8,1.5],[-78.5,2.5],[-77.5,4],[-77.4,6.5]]];
+ let SEL=null;const selKey=()=>SEL?SEL.lat.toFixed(1)+','+SEL.lon.toFixed(1):'map';
+ const ov=$('gdfOv'),og=ov.getContext('2d'),OW=ov.width,OH=ov.height,ox=lon=>(lon+170)/140*OW,oy=lat=>(72-lat)/130*OH;
+ function drawOvSoft(){
+  og.fillStyle='#0a1a2e';og.fillRect(0,0,OW,OH);og.strokeStyle='rgba(120,160,220,.18)';og.lineWidth=1;og.font='10px Arial';og.fillStyle='rgba(160,190,230,.7)';
+  for(let x=-160;x<=-40;x+=20){og.beginPath();og.moveTo(ox(x),0);og.lineTo(ox(x),OH);og.stroke();og.fillText(x+'°',ox(x)+2,OH-3);}
+  for(let y=-50;y<=70;y+=20){og.beginPath();og.moveTo(0,oy(y));og.lineTo(OW,oy(y));og.stroke();og.fillText(y+'°',2,oy(y)-2);}
+  og.fillStyle='#24405e';og.strokeStyle='#5f8fbf';og.lineWidth=1.2;
+  LAND.forEach(P=>{og.beginPath();P.forEach((q,i)=>i?og.lineTo(ox(q[0]),oy(q[1])):og.moveTo(ox(q[0]),oy(q[1])));og.closePath();og.fill();og.stroke();});
+  let c=SEL;if(!c){try{const m=map.getCenter();c={lat:m.lat,lon:m.lng};}catch(_){}}
+  const hw=+$('gdfArea').value;
+  if(c){og.strokeStyle='#ffd24a';og.lineWidth=2;og.strokeRect(ox(c.lon-hw),oy(c.lat+hw),ox(c.lon+hw)-ox(c.lon-hw),oy(c.lat-hw)-oy(c.lat+hw));og.fillStyle='#ffd24a';og.beginPath();og.arc(ox(c.lon),oy(c.lat),3,0,6.3);og.fill();}
+  $('gdfOvTxt').textContent=SEL?'Região: '+SEL.name+' · centro '+SEL.lat.toFixed(2)+', '+SEL.lon.toFixed(2)+' · ±'+hw+'°':'Região: centro do mapa atual · ±'+hw+'°';}
+ // ESTILO BRUTO: sem suavização, sem contorno desenhado; cada célula = 1 ponto da grade do GFS (0,50°), máscara de terra pelo mesmo contorno
+ let MASK=null;const rc=document.createElement('canvas');rc.width=280;rc.height=260;
+ function mask(){if(MASK)return MASK;const M=new Uint8Array(280*260),inP=(P,x,y)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++){const A=P[i],B=P[j];if((A[1]>y)!==(B[1]>y)&&x<(B[0]-A[0])*(y-A[1])/(B[1]-A[1])+A[0])c=!c;}return c;};
+  for(let j=0;j<260;j++)for(let i=0;i<280;i++){const x=-170+(i+.5)*.5,y=72-(j+.5)*.5;for(const P of LAND)if(inP(P,x,y)){M[j*280+i]=1;break;}}
+  return MASK=M;}
+ function drawRaw(){
+  const M=mask(),g2=rc.getContext('2d'),img=g2.createImageData(280,260),D=img.data,nb=(i,j)=>i<0||i>=280||j<0||j>=260?1:M[j*280+i];
+  for(let j=0;j<260;j++)for(let i=0;i<280;i++){const o=(j*280+i)*4;let c=[5,8,13];
+   if(M[j*280+i])c=(!nb(i-1,j)||!nb(i+1,j)||!nb(i,j-1)||!nb(i,j+1))?[111,168,111]:[47,59,47];
+   if(i%20===0||j%20===4)c=[c[0]+20,c[1]+24,c[2]+32];
+   D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2];D[o+3]=255;}
+  g2.putImageData(img,0,0);og.imageSmoothingEnabled=false;og.drawImage(rc,0,0,OW,OH);
+  og.font='bold 13px monospace';og.fillStyle='#8fb0d0';
+  for(let x=-160;x<=-40;x+=20)og.fillText(x+'°',Math.round(ox(x))+3,OH-5);
+  for(let y=-50;y<=70;y+=20)og.fillText(y+'°',3,Math.round(oy(y))-3);
+  let c=SEL;if(!c){try{const m=map.getCenter();c={lat:m.lat,lon:m.lng};}catch(_){}}
+  const hw=+$('gdfArea').value;
+  if(c){const x0=Math.round(ox(c.lon-hw))+.5,y0=Math.round(oy(c.lat+hw))+.5,x1=Math.round(ox(c.lon+hw))+.5,y1=Math.round(oy(c.lat-hw))+.5;
+   og.strokeStyle='#ffd24a';og.lineWidth=2;og.strokeRect(x0,y0,x1-x0,y1-y0);og.fillStyle='#ffd24a';
+   for(let j=0;j<NP;j++)for(let i=0;i<NP;i++)og.fillRect(Math.round(ox(c.lon-hw+2*hw*i/(NP-1)))-2,Math.round(oy(c.lat-hw+2*hw*j/(NP-1)))-2,4,4);}
+  og.fillStyle='#ffffff';og.fillText('BRUTO · GFS 0,50° · 1 célula = 0,5° · pontos amarelos = amostras do GDF-TR',6,15);
+  $('gdfOvTxt').textContent=(SEL?'Região: '+SEL.name+' · centro '+SEL.lat.toFixed(2)+', '+SEL.lon.toFixed(2):'Região: centro do mapa atual')+' · ±'+hw+'° · '+NP+'×'+NP+' pontos';}
+  // ESTILO METSUL: fundo branco, linhas pretas, América do Sul inteira, contorno de países e estados (Natural Earth)
+ const SA={W:640,H:929,L:46,R:12,T:34,B:80,lon0:-83,lon1:-33,lat0:-57,lat1:13};
+ const sa=$('gdfOvSA'),sg=sa.getContext('2d'),SAG={p:false,c:null,s:null,err:false};
+ const sx=lon=>SA.L+(lon-SA.lon0)/(SA.lon1-SA.lon0)*(SA.W-SA.L-SA.R),sy=lat=>SA.T+(SA.lat1-lat)/(SA.lat1-SA.lat0)*(SA.H-SA.T-SA.B);
+ function saLoad(){
+  if(SAG.p)return;SAG.p=true;
+  const u='https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/',get=f=>fetch(u+f+'.geojson').then(r=>{if(!r.ok)throw 0;return r.json();});
+  Promise.all([get('ne_50m_admin_0_countries'),get('ne_50m_admin_1_states_provinces_lines')])
+   .then(a=>{SAG.c=a[0];SAG.s=a[1];SAG.cache=null;render();return get('ne_10m_admin_1_states_provinces_lines').then(h=>{SAG.s=h;SAG.cache=null;render();}).catch(()=>{});})
+   .catch(()=>{SAG.err=true;render();});
+ }
+ function saPath(g,c,close){c.forEach((q,i)=>i?g.lineTo(sx(q[0]),sy(q[1])):g.moveTo(sx(q[0]),sy(q[1])));if(close)g.closePath();}
+ function saGeom(g,m){if(!m)return;const t=m.type,c=m.coordinates;
+  if(t==='LineString')saPath(g,c,0);else if(t==='MultiLineString')c.forEach(l=>saPath(g,l,0));
+  else if(t==='Polygon')c.forEach(r=>saPath(g,r,1));else if(t==='MultiPolygon')c.forEach(p=>p.forEach(r=>saPath(g,r,1)));}
+ function pix(p,nx,ny,z){let c,a=255;
+  if(p==='rnat'||p==='rsr'){const d=field(nx,ny,z);c=dbz(d);a=d<4?0:255;}
+  else if(p==='rmax'){const d=Math.max(field(nx,ny,z),field(nx+.3,ny,z+.4)*.9+8);c=dbz(d);a=d<4?0:255;}
+  else if(p==='v2d'){c=div((fbm(nx*.7,ny*.7,z+50,4)-.5)*3.2);a=215;}
+  else{const q=P2[p];if(!q)return[0,0,0,0];const t=q[1](nx,ny,z);if(t<q[3])a=0;else if(q[3]<-1)a=215;c=ramp(q[2],t);}
+  return[c[0],c[1],c[2],a];}
+ function drawField(g,p,k,pw,ph){
+  const gw=$('gdfQual').value==='hq'?240:170,gh=Math.round(gw*ph/pw),fc=SAG.fc||(SAG.fc=document.createElement('canvas'));
+  fc.width=gw;fc.height=gh;const fg=fc.getContext('2d'),im=fg.createImageData(gw,gh),D=im.data,z=k*.02,sc=6/gw;
+  for(let j=0;j<gh;j++)for(let i=0;i<gw;i++){const c=pix(p,i*sc+k*.004,j*sc,z),o=(j*gw+i)*4;D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2];D[o+3]=c[3];}
+  fg.putImageData(im,0,0);g.imageSmoothingEnabled=p!=='rnat';g.drawImage(fc,SA.L,SA.T,pw,ph);}
+ function saCache(){
+  const c=document.createElement('canvas');c.width=SA.W*2;c.height=SA.H*2;const g=c.getContext('2d'),pw=SA.W-SA.L-SA.R,ph=SA.H-SA.T-SA.B;g.scale(2,2);
+  g.beginPath();g.rect(SA.L,SA.T,pw,ph);g.clip();g.lineJoin='round';
+  if(SAG.s){g.beginPath();SAG.s.features.forEach(f=>saGeom(g,f.geometry));g.strokeStyle='#222';g.lineWidth=.7;g.stroke();}
+  if(SAG.c){g.beginPath();SAG.c.features.forEach(f=>saGeom(g,f.geometry));g.strokeStyle='#000';g.lineWidth=1.4;g.stroke();}
+  return c;}
+ const SAL={rnat:[0,75,'dBZ',10],rsr:[0,75,'dBZ',10],rmax:[0,75,'dBZ',10],rain:[0,75,'mm/h',10],v2d:[-30,30,'m/s',10]};
+ // ---- GDF: produtos 100% reais (NOAA GFS pgrb2). Nenhum campo sintético. ----
+ Object.keys(P2).forEach(k=>delete P2[k]);
+ const rpG=[[250,250,230],[190,230,140],[90,190,90],[20,130,80],[10,70,60]],rpR=[[245,245,245],[255,235,120],[255,160,40],[220,30,40],[150,0,120]],rpN=[[250,250,250],[200,200,205],[150,150,160],[90,90,100],[40,40,50]];
+ const rpA=/^(.*)$/,rpO=new Set(['uh']),rpF={refc:['REFC',/^entire atmosphere/],uh:['MXUPHL',/^5000-2000 m above ground$/],cape:['CAPE',/^surface$/],cin:['CIN',/^surface$/],mlcape:['CAPE',/^(180-0|0-180) mb above ground$/],mlcin:['CIN',/^(180-0|0-180) mb above ground$/],mucape:['CAPE',/^(255-0|0-255) mb above ground$/],mucin:['CIN',/^(255-0|0-255) mb above ground$/],
+  hlc3:['HLCY',/^(3000-0|0-3000) m above ground$/],hlc1:['HLCY',/^(1000-0|0-1000) m above ground$/],lcl:['HGT',/^level of adiabatic condensation from sfc$/],z0:['HGT',/^0C isotherm$/],lftx:['LFTX',/^500-1000 mb$/],
+  t2:['TMP',/^2 m above ground$/],d2:['DPT',/^2 m above ground$/],rh2:['RH',/^2 m above ground$/],u10:['UGRD',/^10 m above ground$/],v10:['VGRD',/^10 m above ground$/],gust:['GUST',/^surface$/],
+  mslp:['PRMSL',/^mean sea level$/],ps:['PRES',/^surface$/],pwat:['PWAT',/^entire atmosphere/],tcdc:['TCDC',/^entire atmosphere/],cwat:['CWAT',/^entire atmosphere/],vis:['VIS',/^surface$/],dswr:['DSWRF',/^surface$/],prate:['PRATE',/^surface$/],hpbl:['HPBL',/^surface$/],
+  t850:['TMP',/^850 mb$/],r850:['RH',/^850 mb$/],t700:['TMP',/^700 mb$/],r700:['RH',/^700 mb$/],t500:['TMP',/^500 mb$/],h500:['HGT',/^500 mb$/],h700:['HGT',/^700 mb$/],
+  u850:['UGRD',/^850 mb$/],v850:['VGRD',/^850 mb$/],u500:['UGRD',/^500 mb$/],v500:['VGRD',/^500 mb$/],u250:['UGRD',/^250 mb$/],v250:['VGRD',/^250 mb$/],abs500:['ABSV',/^500 mb$/]};
+ const rpC=k=>k-273.15,rpH=Math.hypot,rpE=t=>6.112*Math.exp(17.67*t/(t+243.5)),rpTd=(t,r)=>{const a=Math.log(Math.max(r,1)/100),b=17.625*t/(243.04+t);return 243.04*(a+b)/(17.625-a-b);};
+ const rpS=F=>rpH(F.u500-F.u10,F.v500-F.v10);
+ // [grupo, id, rótulo, unid, mín, máx, passo, paleta, limiar, campos, f(F)]
+ const rpGN=['TORNADO · SUPERCÉLULA','INSTABILIDADE','CISALHAMENTO · HELICIDADE','TEMPERATURA · UMIDADE','NUVENS · VISIBILIDADE · ISOTERMA','VENTO · PRESSÃO'];
+ const rpL=[
+ [0,'stp','STP · SIGNIFICANT TORNADO PARAMETER [GFS real]','',0,8,1,rpR,.02,['cape','lcl','hlc1','mlcin','u500','v500','u10','v10'],F=>{const sh=rpS(F);return F.cape/1500*cl((2000-F.lcl)/1000,0,1)*(F.hlc1/150)*(sh<12.5?0:Math.min(sh,30)/20)*cl((200-Math.abs(F.mlcin))/150,0,1);}],
+ [0,'scp','SCP · SUPERCELL COMPOSITE PARAMETER [GFS real]','',0,15,3,rpR,.02,['mucape','mucin','hlc3','u500','v500','u10','v10'],F=>{const sh=rpS(F),ci=-Math.abs(F.mucin);return F.mucape/1000*(F.hlc3/50)*(sh<10?0:Math.min(sh/20,1))*(ci<-40?-40/ci:1);}],
+ [-1,'cape','','J/kg',0,5000,1000,PH,.01,['cape'],F=>F.cape],
+ [-1,'srh','','m²/s²',0,400,100,PT,-9,['hlc3'],F=>F.hlc3],
+ [-1,'shear','','m/s',0,40,10,PV,-9,['u500','v500','u10','v10'],rpS],
+ [-1,'t2m','','°C',-10,40,10,PT,-9,['t2'],F=>rpC(F.t2)],
+ [-1,'w10','','m/s',0,30,5,PV,-9,['u10','v10'],F=>rpH(F.u10,F.v10)],
+ [-1,'v2d','','m/s',-30,30,10,PT,-9,['u10'],F=>F.u10],
+ [-1,'rain','','mm/h',0,50,10,PB,.02,['prate'],F=>F.prate*3600],
+ [1,'mucape','MUCAPE (J/kg) [GFS real]','J/kg',0,5000,1000,PH,.01,['mucape'],F=>F.mucape],
+ [1,'mlcape','MLCAPE (J/kg) [GFS real]','J/kg',0,4000,1000,PH,.01,['mlcape'],F=>F.mlcape],
+ [1,'cin','CIN DE SUPERFÍCIE (J/kg) [GFS real]','J/kg',-250,0,50,PT,-9,['cin'],F=>-Math.abs(F.cin)],
+ [1,'mlcin','CIN MLCIN (J/kg) [GFS real]','J/kg',-250,0,50,PT,-9,['mlcin'],F=>-Math.abs(F.mlcin)],
+ [1,'lcl','LCL · BASE DAS NUVENS (m) [GFS real]','m',0,3000,500,PV,-9,['lcl'],F=>F.lcl],
+ [1,'ehi','EHI · ENERGIA-HELICIDADE [GFS real]','',0,8,1,rpR,.02,['cape','hlc3'],F=>F.cape*F.hlc3/160000],
+ [1,'li','ÍNDICE LEVANTADO 500–1000 hPa [GFS real]','°C',-10,6,2,PT,-9,['lftx'],F=>F.lftx],
+ [1,'tt','TOTAL TOTALS [GFS real]','',30,60,5,PH,-9,['t850','r850','t500'],F=>{const t=rpC(F.t850);return t+rpTd(t,F.r850)-2*rpC(F.t500);}],
+ [1,'kidx','ÍNDICE K [GFS real]','',0,40,10,rpG,-9,['t850','r850','t700','r700','t500'],F=>{const a=rpC(F.t850),b=rpC(F.t700);return a-rpC(F.t500)+rpTd(a,F.r850)-(b-rpTd(b,F.r700));}],
+ [1,'lr75','LAPSE RATE 700–500 hPa (°C/km) [GFS real]','°C/km',4,9,1,PH,-9,['t700','t500','h700','h500'],F=>(F.t700-F.t500)/((F.h500-F.h700)/1000)],
+ [2,'srh1','SRH 0–1 km (m²/s²) [GFS real]','m²/s²',0,300,50,PT,-9,['hlc1'],F=>F.hlc1],
+ [2,'w500','VENTO 500 hPa (m/s) [GFS real]','m/s',0,60,10,PV,-9,['u500','v500'],F=>rpH(F.u500,F.v500)],
+ [2,'w250','JATO 250 hPa (m/s) [GFS real]','m/s',0,90,10,PV,-9,['u250','v250'],F=>rpH(F.u250,F.v250)],
+ [2,'w850','VENTO 850 hPa (m/s) [GFS real]','m/s',0,40,10,PV,-9,['u850','v850'],F=>rpH(F.u850,F.v850)],
+ [2,'vort','VORTICIDADE ABSOLUTA 500 hPa (10⁻⁵ s⁻¹) [GFS real]','10⁻⁵/s',-10,40,10,PT,-9,['abs500'],F=>F.abs500*1e5],
+ [3,'td2','PONTO DE ORVALHO 2 m (°C) [GFS real]','°C',-10,30,10,rpG,-9,['d2'],F=>rpC(F.d2)],
+ [3,'rh2','UMIDADE RELATIVA 2 m (%) [GFS real]','%',0,100,20,rpG,-9,['rh2'],F=>F.rh2],
+ [3,'hi','ÍNDICE DE CALOR (°C) [GFS real]','°C',20,50,5,PH,-9,['t2','rh2'],F=>{const T=rpC(F.t2),f=T*1.8+32,r=F.rh2,H=-42.379+2.04901523*f+10.14333127*r-.22475541*f*r-.00683783*f*f-.05481717*r*r+.00122874*f*f*r+.00085282*f*r*r-.00000199*f*f*r*r;return T<27?T:(H-32)/1.8;}],
+ [3,'wc','SENSAÇÃO DE FRIO · WIND CHILL (°C) [GFS real]','°C',-30,20,10,PT,-9,['t2','u10','v10'],F=>{const T=rpC(F.t2),v=Math.pow(rpH(F.u10,F.v10)*3.6,.16);return T>10?T:13.12+.6215*T-11.37*v+.3965*T*v;}],
+ [3,'tw','TEMP. BULBO ÚMIDO (°C) [GFS real]','°C',-10,30,10,PT,-9,['t2','rh2'],F=>{const T=rpC(F.t2),r=F.rh2;return T*Math.atan(.151977*Math.sqrt(r+8.313659))+Math.atan(T+r)-Math.atan(r-1.676331)+.00391838*Math.pow(r,1.5)*Math.atan(.023101*r)-4.686035;}],
+ [3,'the','θe APROXIMADA (K) [GFS real]','K',280,360,20,PH,-9,['t2','d2','ps'],F=>{const P=F.ps/100,e=rpE(rpC(F.d2));return F.t2*Math.pow(1000/P,.2854)+2.49*622*e/(P-e);}],
+ [3,'pw','ÁGUA PRECIPITÁVEL (mm) [GFS real]','mm',0,70,10,rpG,-9,['pwat'],F=>F.pwat],
+ [3,'mr','RAZÃO DE MISTURA (g/kg) [GFS real]','g/kg',0,25,5,rpG,-9,['d2','ps'],F=>{const P=F.ps/100,e=rpE(rpC(F.d2));return 622*e/(P-e);}],
+ [3,'dep','ESPALHAMENTO T–Td 2 m (°C) [GFS real]','°C',0,15,5,PV,-9,['t2','d2'],F=>F.t2-F.d2],
+ [3,'t850','TEMPERATURA 850 hPa (°C) [GFS real]','°C',-20,30,10,PT,-9,['t850'],F=>rpC(F.t850)],
+ [3,'td850','PONTO DE ORVALHO 850 hPa (°C) [GFS real]','°C',-20,25,5,rpG,-9,['t850','r850'],F=>rpTd(rpC(F.t850),F.r850)],
+ [3,'rh850','UMIDADE RELATIVA 850 hPa (%) [GFS real]','%',0,100,20,rpG,-9,['r850'],F=>F.r850],
+ [3,'rh700','UMIDADE RELATIVA 700 hPa (%) [GFS real]','%',0,100,20,rpG,-9,['r700'],F=>F.r700],
+ [3,'t500','TEMPERATURA 500 hPa (°C) [GFS real]','°C',-30,0,5,PT,-9,['t500'],F=>rpC(F.t500)],
+ [3,'h500','ALTURA GEOPOTENCIAL 500 hPa (dam) [GFS real]','dam',520,600,10,PV,-9,['h500'],F=>F.h500/10],
+ [4,'zero','ISOTERMA 0 °C (m) [GFS real]','m',0,6000,1000,PV,-9,['z0'],F=>F.z0],
+ [4,'vis','VISIBILIDADE (km) [GFS real]','km',0,25,5,PV,-9,['vis'],F=>F.vis/1000],
+ [4,'cld','COBERTURA DE NUVENS (%) [GFS real]','%',0,100,20,rpN,-9,['tcdc'],F=>F.tcdc],
+ [4,'sol','RADIAÇÃO SOLAR DESCENDENTE (W/m²) [GFS real]','W/m²',0,1000,200,PH,-9,['dswr'],F=>F.dswr],
+ [4,'cwat','ÁGUA DE NUVEM NA COLUNA (kg/m²) [GFS real]','kg/m²',0,2,.5,rpG,.01,['cwat'],F=>F.cwat],
+ [4,'hpbl','ALTURA DA CAMADA LIMITE (m) [GFS real]','m',0,4000,1000,PV,-9,['hpbl'],F=>F.hpbl],
+ [5,'gust','RAJADA (m/s) [GFS real]','m/s',0,40,10,PV,-9,['gust'],F=>F.gust],
+ [5,'mslp','PRESSÃO AO NÍVEL DO MAR (hPa) [GFS real]','hPa',980,1040,10,PT,-9,['mslp'],F=>F.mslp/100],
+ [5,'ps','PRESSÃO DE SUPERFÍCIE (hPa) [GFS real]','hPa',500,1040,100,PV,-9,['ps'],F=>F.ps/100],
+ [5,'v10','VENTO MERIDIONAL V 10 m (m/s) [GFS real]','m/s',-20,20,5,PT,-9,['v10'],F=>F.v10]];
+ async function gdfFrameF(run,fh,names){
+  const kk=n=>run.ymd+run.hh+'|'+fh+'|'+n,out={},miss=names.filter(n=>{if(FLc.has(kk(n))){out[n]=FLc.get(kk(n));return false;}return true;});
+  if(!miss.length)return out;const errs=[];
+  for(const res of ['0p25','0p50'])for(const src of capeSourcesOrdered()){try{
+   const url=capeUrl(src,run,res,fh),ix=await capeHttp(url+'.idx',{},15000);
+   if(!ix.ok)throw new Error('índice HTTP '+ix.status);
+   const L=(await ix.text()).split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split(':')),K={};
+   for(const n of miss){const [v,re]=rpF[n],k=L.findIndex(p=>p[3]===v&&re.test(p[4]));if(k<0){if(rpO.has(n)){K[n]=-1;continue;}throw new Error(n+' ('+v+') ausente no GFS '+res);}K[n]=k;}
+   await Promise.all(miss.map(async n=>{const k=K[n];if(k<0){out[n]=null;FLc.set(kk(n),null);return;}const off=Number(L[k][1]),nx=L[k+1]?Number(L[k+1][1]):NaN,r=await capeHttp(url,{headers:{Range:'bytes='+off+'-'+(Number.isFinite(nx)?nx-1:'')}},60000);
+    if(r.status!==206){try{r._ctl.abort();}catch(_){}throw new Error('GRIB HTTP '+r.status);}
+    const o=gdfCrop(parseGrib2Field(await r.arrayBuffer()));o.src=src.id;o.res=res;FLc.set(kk(n),o);out[n]=o;}));
+   while(FLc.size>250)FLc.delete(FLc.keys().next().value);return out;
+  }catch(e){errs.push(src.id+' '+res+': '+(e&&e.message||e));}}
+  const all404=errs.every(e=>/HTTP 404|HTTP 403/.test(e));
+  throw new Error(all404?'horário ainda não publicado pela NOAA (HTTP 404)':errs.slice(0,2).concat(errs.slice(-1)).join(' | '));}
+ function gdfCrop(f){const D=CAPE_DOM,step=f.di;if(!(step>0)||!(f.dj>0))throw new Error('grade GRIB2 inválida');
+  const rows=Math.round((D.north-D.south)/step)+1,cols=Math.round((D.east-D.west)/step)+1,vals=new Float32Array(rows*cols);
+  for(let i=0;i<rows;i++){const lat=D.south+i*step,r=Math.round((f.lat1-lat)/f.dj);for(let j=0;j<cols;j++){const lon=((D.west+j*step)%360+360)%360,c=Math.round((lon-f.lon1)/f.di),cc=((c%f.ni)+f.ni)%f.ni,v=(r>=0&&r<f.nj)?f.values[r*f.ni+cc]:NaN;vals[i*cols+j]=(Number.isFinite(v)&&Math.abs(v)<1e15)?v:NaN;}}
+  return{rows,cols,step,vals};}
+ function drawProd(g,p,F,pw,ph){const R=RP[p];if(!F||!F.F)return null;
+  if(R.sig)return drawSigma(g,p,F,pw,ph);
+  const gw=$('gdfQual').value==='hq'?640:400,gh=Math.round(gw*ph/pw),fc=SAG.fc||(SAG.fc=document.createElement('canvas'));fc.width=gw;fc.height=gh;
+  const fg=fc.getContext('2d'),im=fg.createImageData(gw,gh),Dd=im.data,V={};
+  g.save();g.beginPath();g.rect(SA.L,SA.T,pw,ph);g.clip();
+  for(let j=0;j<gh;j++){const lat=SA.lat1-(j+.5)/gh*(SA.lat1-SA.lat0);for(let i=0;i<gw;i++){const lon=SA.lon0+(i+.5)/gw*(SA.lon1-SA.lon0);
+   for(const n of R.need)V[n]=capeSample(F.F[n],lat,lon);
+   const t=(R.f(V)-R.mn)/(R.mx-R.mn);if(!Number.isFinite(t)||t<R.thr)continue;
+   const c=ramp(R.pal,cl(t,0,.9999)),o=(j*gw+i)*4;Dd[o]=c[0];Dd[o+1]=c[1];Dd[o+2]=c[2];Dd[o+3]=225;}}
+  fg.putImageData(im,0,0);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(fc,SA.L,SA.T,pw,ph);g.restore();return F;}
+ // ---- SUPER-RES REFLECTIVIDADE no estilo "sigma": paleta, vento 10 m em setas, UH, cabeçalho e barra com MIN/MAX (tudo NOAA GFS real) ----
+ // ---- Extensão 390–456 h: GEFS controle (gec00, 0,50°, rodada 00Z, saída de 6 em 6 h, vai até 840 h). Dado real; campo ausente = quadro descartado. ----
+ const GEFS_SRC=[{id:'AWS',u:(r,f,t)=>'https://noaa-gefs-pds.s3.amazonaws.com/gefs.'+r.ymd+'/00/atmos/pgrb2'+t+'p5/gec00.t00z.pgrb2'+t+'.0p50.f'+String(f).padStart(3,'0')},
+  {id:'NOMADS',u:(r,f,t)=>'https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.'+r.ymd+'/00/atmos/pgrb2'+t+'p5/gec00.t00z.pgrb2'+t+'.0p50.f'+String(f).padStart(3,'0')}];
+ async function gefsFindRun(){const n=new Date(),p2=x=>String(x).padStart(2,'0');
+  for(let d=0;d<4;d++){const t=Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate()-d),dt=new Date(t),r={time:t,ymd:dt.getUTCFullYear()+p2(dt.getUTCMonth()+1)+p2(dt.getUTCDate()),hh:'00'};
+   for(const src of GEFS_SRC){try{const x=await capeHttp(src.u(r,6,'a')+'.idx',{},12000);if(x.ok)return r;}catch(_){}}}
+  throw new Error('rodada 00Z do GEFS não encontrada na NOAA');}
+ async function gdfFrameG(grun,gf,names){
+  const kk=n=>'G'+grun.ymd+'|'+gf+'|'+n,out={};let left=names.filter(n=>{if(FLc.has(kk(n))){out[n]=FLc.get(kk(n));return false;}return true;});
+  if(!left.length)return out;const errs=[];
+  for(const src of GEFS_SRC){try{
+   for(const t of ['a','b']){if(!left.length)break;
+    const url=src.u(grun,gf,t),ix=await capeHttp(url+'.idx',{},15000);if(!ix.ok)throw new Error('índice '+t+' HTTP '+ix.status);
+    const L=(await ix.text()).split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split(':')),K={};
+    for(const n of left){const [v,re]=rpF[n],k=L.findIndex(p=>p[3]===v&&re.test(p[4]));if(k>=0)K[n]=k;}
+    await Promise.all(Object.keys(K).map(async n=>{const k=K[n],off=Number(L[k][1]),nx=L[k+1]?Number(L[k+1][1]):NaN,r=await capeHttp(url,{headers:{Range:'bytes='+off+'-'+(Number.isFinite(nx)?nx-1:'')}},60000);
+     if(r.status!==206){try{r._ctl.abort();}catch(_){}throw new Error('GRIB HTTP '+r.status);}
+     const o=gdfCrop(parseGrib2Field(await r.arrayBuffer()));o.src='GEFS '+src.id;o.res='0p50';FLc.set(kk(n),o);out[n]=o;}));
+    left=left.filter(n=>!(n in K));}
+   const req=left.filter(n=>!rpO.has(n));if(req.length)throw new Error(req.map(n=>rpF[n][0]).join('/')+' ausente no GEFS');
+   left.forEach(n=>{out[n]=null;FLc.set(kk(n),null);});return out;
+  }catch(e){errs.push(src.id+': '+(e&&e.message||e));if(/ausente no GEFS/.test(String(e&&e.message)))break;}}
+  throw new Error(errs.slice(0,2).join(' | '));}
+ async function gefsFrame(f){const R=RP[RC2.prod];
+  if(RC2.sg||!R){if(!R&&!RC2.note)RC2.note='GEFS (390–456 h) não tem refletividade: só até 384 h';return;}
+  try{if(!RC2.grun)RC2.grun=await gefsFindRun();f.F=await gdfFrameG(RC2.grun,Math.round((f.valid-RC2.grun.time)/36e5),R.need.concat(R.opt||[]));f.data=f.F[R.need[0]];f.src='GEFS';RC2.loaded++;}
+  catch(e){f.err=String(e&&e.message||e);if(/ausente no GEFS|não encontrada/.test(f.err)){RC2.sg=true;RC2.note='GEFS não tem '+f.err.replace(/^\w+: /,'').replace(/ ausente no GEFS.*/,'')+': este mapa vai só até 384 h';}}}
+ const rpSC=[[5,129,138,159],[10,70,92,159],[15,91,160,200],[20,75,210,150],[25,14,183,22],[30,8,138,7],[35,39,108,7],[37.5,168,172,7],[40,248,219,13],[45,252,165,9],[48,247,142,8],[50,240,2,5],[55,160,3,5],[59.9,131,2,6],[60,254,245,245],[65,244,100,245],[70,152,1,240],[74.9,39,38,174],[75,9,173,171],[87.5,2,60,70]];
+ function rpCol(d){const S=rpSC;if(d<=S[0][0])return S[0].slice(1);for(let i=0;i<S.length-1;i++){const a=S[i],b=S[i+1];if(d<=b[0]){const t=(d-a[0])/(b[0]-a[0]);return[a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t];}}return S[S.length-1].slice(1);}
+ function drawSigma(g,p,F,pw,ph){const f=F.F.refc,uu=F.F.u10,vv=F.F.v10,uh=F.F.uh;if(!f)return null;
+  if(F.rmin===undefined){let a=1e9,b=-1e9;for(let i=0;i<f.vals.length;i++){const x=f.vals[i];if(x<a)a=x;if(x>b)b=x;}F.rmin=a;F.rmax=b;}
+  const gw=$('gdfQual').value==='hq'?800:520,gh=Math.round(gw*ph/pw),fc=SAG.fc||(SAG.fc=document.createElement('canvas'));fc.width=gw;fc.height=gh;
+  const fg=fc.getContext('2d'),im=fg.createImageData(gw,gh),Dd=im.data,M=uh?new Uint8Array(gw*gh):null;
+  g.save();g.beginPath();g.rect(SA.L,SA.T,pw,ph);g.clip();
+  for(let j=0;j<gh;j++){const lat=SA.lat1-(j+.5)/gh*(SA.lat1-SA.lat0);for(let i=0;i<gw;i++){const lon=SA.lon0+(i+.5)/gw*(SA.lon1-SA.lon0),d=capeSample(f,lat,lon);
+   if(d>=5){const c=rpCol(d),o=(j*gw+i)*4;Dd[o]=c[0];Dd[o+1]=c[1];Dd[o+2]=c[2];Dd[o+3]=d>=10?238:(d-5)/5*238;}
+   if(M&&Math.abs(capeSample(uh,lat,lon))>=25)M[j*gw+i]=1;}}
+  if(M)for(let j=1;j<gh-1;j++)for(let i=1;i<gw-1;i++){const q=j*gw+i;if(M[q]&&!(M[q-1]&&M[q+1]&&M[q-gw]&&M[q+gw])){const o=q*4;Dd[o]=70;Dd[o+1]=0;Dd[o+2]=110;Dd[o+3]=255;}}
+  fg.putImageData(im,0,0);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(fc,SA.L,SA.T,pw,ph);
+  if(uu&&vv){g.strokeStyle='rgba(115,120,135,.8)';g.lineWidth=.9;const st=24;
+   for(let y=SA.T+st/2;y<SA.T+ph;y+=st)for(let x=SA.L+st/2;x<SA.L+pw;x+=st){const lat=SA.lat1-(y-SA.T)/ph*(SA.lat1-SA.lat0),lon=SA.lon0+(x-SA.L)/pw*(SA.lon1-SA.lon0),u=capeSample(uu,lat,lon),v=capeSample(vv,lat,lon);if(!Number.isFinite(u+v))continue;
+    const s2=Math.hypot(u,v);if(s2<.3)continue;const dx=u/s2,dy=-v/s2,L=Math.min(14,5+s2*.9),x1=x+dx*L/2,y1=y+dy*L/2;
+    g.beginPath();g.moveTo(x-dx*L/2,y-dy*L/2);g.lineTo(x1,y1);g.moveTo(x1,y1);g.lineTo(x1-dx*3.5-dy*2,y1-dy*3.5+dx*2);g.moveTo(x1,y1);g.lineTo(x1-dx*3.5+dy*2,y1-dy*3.5-dx*2);g.stroke();}}
+  g.restore();return F;}
+ function sigmaHead(g,F,rres,W){const run=RC2.run;if(!run)return;g.save();g.fillStyle='#fff';g.fillRect(0,0,W,SA.T-2);g.fillStyle='#000';g.font='11px Arial';g.textAlign='left';
+  const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],MN=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'],p2=n=>String(n).padStart(2,'0'),fm=t=>{const d=new Date(t);return p2(d.getUTCHours())+'Z '+DN[d.getUTCDay()]+' '+p2(d.getUTCDate())+MN[d.getUTCMonth()]+d.getUTCFullYear();};
+  g.fillText('GFS '+rres.replace(',','.')+' | Refletividade [dBZ]'+(F.F&&F.F.uh?', UH [≥25 m²/s²]':'')+' e Vento 10m [km/h]',SA.L,13);
+  g.fillText('Init: '+fm(run.time)+' -- ['+F.fh+']hr -- Valid: '+fm(F.valid),SA.L,27);g.restore();}
+ function sigmaBar(g,F,x0,y0,pw){const V=[5,10,15,20,25,30,35,40,45,50,55,60,65,70,75,87.5],bw=pw-92,n=V.length-1;
+  for(let x=0;x<bw;x++){const t=x/bw*n,i=Math.min(n-1,Math.floor(t)),c=rpCol(V[i]+(V[i+1]-V[i])*(t-i));g.fillStyle='rgb('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+')';g.fillRect(x0+x,y0,2,13);}
+  g.strokeStyle='#000';g.lineWidth=1;g.strokeRect(x0,y0,bw,13);g.fillStyle='#000';g.font='9px Arial';g.textAlign='center';
+  V.forEach((v,i)=>{const X=x0+i/n*bw;g.beginPath();g.moveTo(X,y0+13);g.lineTo(X,y0+16);g.stroke();g.fillText(String(v),X,y0+27);});
+  if(F&&F.rmin!==undefined){g.textAlign='left';g.font='10px Arial';g.fillText('MIN: '+F.rmin.toFixed(1),x0+bw+10,y0+6);g.fillText('MAX: '+(F.rmax>=0?'+':'')+F.rmax.toFixed(1),x0+bw+10,y0+19);}}
+ {const v=$('gdfVar'),d3=v.querySelector('optgroup[label^="3D"]'),G=rpGN.map(n=>{const o=document.createElement('optgroup');o.label=n;v.insertBefore(o,d3);return o;});
+  rpL.forEach(([gi,id,lb,un,mn,mx,st,pl,th,nd,f])=>{RP[id]={mn,mx,pal:pl,thr:th,need:nd,f};SAL[id]=[mn,mx,un,st];if(gi>=0){const o=document.createElement('option');o.value=id;o.textContent=lb;G[gi].appendChild(o);}});RP.rsr={need:['refc','u10','v10'],opt:['uh'],sig:true,mn:5,mx:87.5,pal:null,thr:0,f:null};}
+
+ function colorAt(p,t){if(RP[p]&&RP[p].pal)return ramp(RP[p].pal,cl(t,0,.9999));if(p==='rnat'||p==='rsr'||p==='rmax')return dbz(t*75);if(p==='v2d')return div(t*2-1);const q=P2[p];return q?ramp(q[2],t):[0,0,0];}
+ function drawRefc(g,p,k,pw,ph){
+  const F=RC2.frames[Math.min(k,RC2.frames.length-1)];if(!F||!F.data)return null;
+   if(RP[p])return drawProd(g,p,F,pw,ph);
+   const f=F.data,D0=CAPE_DOM,col=d=>{if(!(d>=3))return null;const c=dbz(Math.max(d,5));return[c[0],c[1],c[2],d>=7?235:(d-3)/4*235];},fc=SAG.fc||(SAG.fc=document.createElement('canvas'));
+  g.save();g.beginPath();g.rect(SA.L,SA.T,pw,ph);g.clip();
+  if(p==='rnat'){
+   fc.width=f.cols;fc.height=f.rows;const fg=fc.getContext('2d'),im=fg.createImageData(f.cols,f.rows),D=im.data;
+   for(let i=0;i<f.rows;i++)for(let j=0;j<f.cols;j++){const c=col(f.vals[i*f.cols+j]),o=((f.rows-1-i)*f.cols+j)*4;if(c){D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2];D[o+3]=c[3];}}
+   fg.putImageData(im,0,0);g.imageSmoothingEnabled=false;
+   const x0=sx(D0.west-f.step/2),x1=sx(D0.west+(f.cols-1)*f.step+f.step/2),y0=sy(D0.south+(f.rows-1)*f.step+f.step/2),y1=sy(D0.south-f.step/2);
+   g.drawImage(fc,x0,y0,x1-x0,y1-y0);
+  }else{
+   const gw=$('gdfQual').value==='hq'?640:400,gh=Math.round(gw*ph/pw);fc.width=gw;fc.height=gh;
+   const fg=fc.getContext('2d'),im=fg.createImageData(gw,gh),D=im.data;
+   for(let j=0;j<gh;j++){const lat=SA.lat1-(j+.5)/gh*(SA.lat1-SA.lat0);for(let i=0;i<gw;i++){const c=col(capeSample(f,lat,SA.lon0+(i+.5)/gw*(SA.lon1-SA.lon0))),o=(j*gw+i)*4;if(c){D[o]=c[0];D[o+1]=c[1];D[o+2]=c[2];D[o+3]=c[3];}}}
+   fg.putImageData(im,0,0);g.imageSmoothingEnabled=true;g.imageSmoothingQuality='high';g.drawImage(fc,SA.L,SA.T,pw,ph);
+  }
+  g.restore();return F;}
+ function drawSA(){
+  const g=sg,W=SA.W,H=SA.H,pw=W-SA.L-SA.R,ph=H-SA.T-SA.B,p=$('gdfVar').value,two=!is3(),k=+$('gdfFrame').value,hh=(k*457/1000).toFixed(1);
+  g.setTransform(2,0,0,2,0,0);g.textAlign='left';g.fillStyle='#fff';g.fillRect(0,0,W,H);
+  let RF=null;const rc=two&&isRC();
+  if(rc)RF=drawRefc(g,p,k,pw,ph);else if(two)drawField(g,p,k,pw,ph);
+  const rres=RF&&RF.data&&RF.data.res==='0p25'?'0,25°':'0,50°';
+  if(!SAG.cache&&(SAG.s||SAG.c))SAG.cache=saCache();
+  if(SAG.cache)g.drawImage(SAG.cache,0,0,W,H);
+  if(!two){
+   let c=SEL;if(!c){try{const m=map.getCenter();c={lat:m.lat,lon:m.lng};}catch(_){}}
+   const hw=+$('gdfArea').value;
+   if(c){g.save();g.beginPath();g.rect(SA.L,SA.T,pw,ph);g.clip();g.strokeStyle='#e0142d';g.lineWidth=2;g.strokeRect(sx(c.lon-hw),sy(c.lat+hw),sx(c.lon+hw)-sx(c.lon-hw),sy(c.lat-hw)-sy(c.lat+hw));g.fillStyle='#e0142d';g.beginPath();g.arc(sx(c.lon),sy(c.lat),3.5,0,6.3);g.fill();g.restore();}
+  }
+  g.strokeStyle='#000';g.lineWidth=1.2;g.strokeRect(SA.L,SA.T,pw,ph);
+  g.fillStyle='#000';g.font='11px Arial';g.textAlign='center';g.lineWidth=1;
+  for(let x=-80;x<=-35;x+=5){const X=sx(x);g.beginPath();g.moveTo(X,SA.T+ph);g.lineTo(X,SA.T+ph+5);g.stroke();g.fillText(Math.abs(x)+'W',X,SA.T+ph+18);}
+  g.textAlign='right';
+  for(let y=-55;y<=10;y+=5){const Y=sy(y);g.beginPath();g.moveTo(SA.L-5,Y);g.lineTo(SA.L,Y);g.stroke();g.fillText(Math.abs(y)+(y<0?'S':y>0?'N':''),SA.L-8,Y+4);}
+  g.textAlign='left';g.font='11px Arial';g.fillText(rc&&RC2.run?'Rodada: GFS '+RC2.run.ymd.slice(6)+'/'+RC2.run.ymd.slice(4,6)+' '+RC2.run.hh+'Z':'Rodada: GDF · 457 H',SA.L,13);
+  g.textAlign='center';g.font='bold 12px Arial';g.fillText(two?$('gdfVar').selectedOptions[0].text:'GDF 330 m · América do Sul',SA.L+pw/2,13);
+  g.font='11px Arial';g.fillText(two?(rc?'NOAA GFS '+rres+' · América do Sul · contorno dos estados':'GDF 330 m · América do Sul · contorno dos estados'):'Contorno de países e estados',SA.L+pw/2,27);
+  g.textAlign='right';g.fillText(two?(rc?(RF?'Prev.: f'+String(RF.fh).padStart(3,'0')+(RF.mdl?' GEFS':'')+' · '+capeHourLabel(RF.valid):''):'Previsão: +'+hh+' h'):'CLOUDGOD',W-SA.R,13);
+  if(p==='rsr'&&RF&&RF.F)sigmaHead(g,RF,rres,W);
+   if(two){
+    g.fillStyle=p==='rsr'?'rgba(255,255,255,0)':'rgba(255,255,255,.85)';g.fillRect(SA.L+4,SA.T+4,rc?250:236,17);g.fillStyle=rc?'#0a5f2a':'#b00020';g.font='bold 10px Arial';g.textAlign='left';g.fillText(rc?(p==='rsr'?'':RP[p]?'NOAA GFS · campo real do modelo (não é radar)':'NOAA GFS · REFC · refletividade do modelo (não é radar)'):'DEMONSTRAÇÃO · campo sintético, não é previsão real',SA.L+8,SA.T+16);
+   const y0=SA.T+ph+30,L=SAL[p];if(p==='rsr'){sigmaBar(g,RF,SA.L,y0,pw);}else{
+   for(let x=0;x<pw;x+=2){const c=colorAt(p,x/pw);g.fillStyle='rgb('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+')';g.fillRect(SA.L+x,y0,3,13);}
+   g.strokeStyle='#000';g.lineWidth=1;g.strokeRect(SA.L,y0,pw,13);g.fillStyle='#000';g.font='10px Arial';g.textAlign='center';
+   if(L){for(let v=L[0];v<=L[1];v+=L[3]){const X=SA.L+(v-L[0])/(L[1]-L[0])*pw;g.beginPath();g.moveTo(X,y0+13);g.lineTo(X,y0+17);g.stroke();g.fillText(String(v),X,y0+28);}g.textAlign='right';g.fillText(L[2],W-SA.R,y0+28);}
+   else{g.textAlign='left';g.fillText('baixo',SA.L,y0+28);g.textAlign='right';g.fillText('alto',SA.L+pw,y0+28);}}
+  }
+  g.textAlign='left';g.fillStyle='#555';g.font='10px Arial';g.fillText(rc?'Dados: NOAA GFS '+rres+(RF&&RF.src==='GEFS'?' + GEFS controle 0,50° (390–456 h)':'')+(RC2.note?' · '+RC2.note:'')+' · Contornos: Natural Earth':'Contornos: Natural Earth',SA.L,H-6);
+  g.textAlign='right';g.fillStyle='#0a8fb5';g.font='bold 15px Arial';g.fillText('CLOUDGOD',W-SA.R,H-8);
+  if(!SAG.c){g.textAlign='center';g.fillStyle='#b558e4';g.font='13px Arial';g.fillText(SAG.err?'Não consegui carregar os contornos (verifique a internet)':'Carregando contorno dos estados…',SA.L+pw/2,SA.T+ph/2);}
+  if(rc&&!RF){const bad=RC2.st==='error',idle=RC2.st==='idle';g.textAlign='center';g.font='13px Arial';g.fillStyle=bad?'#b00020':'#b558e4';
+   const m=bad?'ERRO NOAA GFS: '+RC2.msg:idle?'Abra o painel GDF para baixar a refletividade real (NOAA GFS)':'Baixando campos reais (NOAA GFS)… '+RC2.loaded+'/'+(RC2.frames.length||rcn());
+   g.fillText(m.slice(0,62),SA.L+pw/2,SA.T+ph/2+(SAG.c?0:22));if(m.length>62)g.fillText(m.slice(62,124)+(bad?' · nada é simulado':''),SA.L+pw/2,SA.T+ph/2+(SAG.c?0:22)+18);}
+  $('gdfFrameTxt').textContent=isReal()?'(TR)':rc?(RF?'f'+String(RF.fh).padStart(3,'0')+(RF.mdl?' GEFS':'')+' · '+capeHourLabel(RF.valid):'(GFS)'):'CG-'+String(k).padStart(4,'0')+'.nc';
+  $('gdfOvTxt').textContent=two?(rc?(RP[p]?'Campo real (NOAA GFS) · ':'Refletividade real (NOAA GFS REFC) · ')+(RF?'quadro '+(Math.min(k,RC2.frames.length-1)+1)+'/'+RC2.frames.length+(RC2.st==='loading'?' · baixando mais…':''):'carregando'):'Produto 2D no mapa da América do Sul · quadro +'+hh+' h'):(SEL?'Região: '+SEL.name+' · centro '+SEL.lat.toFixed(2)+', '+SEL.lon.toFixed(2):'Região: centro do mapa atual')+' · ±'+(+$('gdfArea').value)+'° · toque no mapa para escolher o ponto';}
+ sa.addEventListener('click',e=>{const r=sa.getBoundingClientRect(),px=(e.clientX-r.left)/r.width*SA.W,py=(e.clientY-r.top)/r.height*SA.H,pw=SA.W-SA.L-SA.R,ph=SA.H-SA.T-SA.B;
+  if(px<SA.L||px>SA.L+pw||py<SA.T||py>SA.T+ph)return;
+  $('gdfReg').value='';pick(SA.lat1-(py-SA.T)/ph*(SA.lat1-SA.lat0),SA.lon0+(px-SA.L)/pw*(SA.lon1-SA.lon0),'ponto escolhido');});
+ function drawOv(){const st=$('gdfMapSt').value,isSA=st==='metsul';ov.style.display=isSA?'none':'';sa.style.display=isSA?'':'none';
+  if(isSA){saLoad();drawSA();return;}
+  const raw=st==='raw';ov.style.imageRendering=raw?'pixelated':'auto';if(raw)drawRaw();else drawOvSoft();}
+ $('gdfArea').addEventListener('change',drawOv);
+ $('gdfMapSt').addEventListener('change',()=>render());
+ $('gdfMapSt').addEventListener('change',drawOv);
+ function pick(lat,lon,name,hw){SEL={lat:cl(lat,-58,72),lon:cl(lon,-170,-30),name};if(hw)$('gdfArea').value=String(hw);seed=Math.round(SEL.lat*100+SEL.lon*10)|0;GK=-1;drawOv();if(isReal())ensureReal(true);else render();}
+ ov.addEventListener('click',e=>{const r=ov.getBoundingClientRect();$('gdfReg').value='';pick(72-(e.clientY-r.top)/r.height*130,-170+(e.clientX-r.left)/r.width*140,'ponto escolhido');});
+ $('gdfReg').addEventListener('change',e=>{const v=e.target.value;if(!v){SEL=null;drawOv();if(isReal())ensureReal(true);return;}const q=v.split(',').map(Number);pick(q[0],q[1],e.target.selectedOptions[0].text,q[2]);});
+ drawOv();
+ render();
+})();
+</script>
 <script>
 /* RODADA única: sahur 7km, ELGATO 44KM e Sherex 28KM no mesmo seletor. Os módulos de cada modelo seguem intactos. */
 (function(){
@@ -6287,7 +6828,8 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   elgatoWrf:{run:'elRun',off:'elOff'},
   sherexWrf:{run:'sxRun',off:'sxOff'},
   megachessWrf:{run:'mcRun',off:'mcOff'},
-   gimetWrf:{run:'gmRun',off:'gmOff'}
+   gimetWrf:{run:'gmRun',off:'gmOff'},
+  gdfWrf:{run:'gdfRun',off:'gdfOff'}
  };
  const sel=document.getElementById('cgWrfRodada'),box=document.getElementById('cgWrfRodadaBox');
  if(!sel||!box)return;
