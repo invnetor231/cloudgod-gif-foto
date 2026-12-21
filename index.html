@@ -6287,7 +6287,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 <div><label for="gdfQual">RESOLUÇÃO</label><select id="gdfQual"><option value="std">GDF 330 m · RES ESPACIAL (recomendada)</option><option value="hq">GDF gsmet 4HQKM · 4K HD</option></select></div>
 <div><label for="gdfVar">PRODUTO</label><select id="gdfVar">
 <optgroup label="REFLECTIVIDADE">
-<option value="rnat">REFLECTIVIDADE SUPER-RES NATIVO</option><option value="rsr">REFLECTIVIDADE SUPER-RES</option><option value="rmax">REFL_MAX_COLUN (SUPER-RES)</option><option value="rain">TAXA DE CHUVA (mm/h) [GDF]</option></optgroup>
+<option value="rnat">REFLECTIVIDADE SUPER-RES NATIVO</option><option value="rsr">REFLECTIVIDADE SUPER-RES</option><option value="rmax">REFL_MAX_COLUN (SUPER-RES)</option><option value="rcomp">REFLECTIVIDADE COMPOSTA</option><option value="rain">TAXA DE CHUVA (mm/h) [GDF]</option></optgroup>
 <optgroup label="VENTO E INSTABILIDADE">
 <option value="v2d">VENTO ZONAL U 10 m (m/s) [GFS real]</option><option value="w10">VENTO A 10 m (m/s) [GDF]</option><option value="shear">CISALHAMENTO 0–6 km (m/s) [GDF]</option><option value="srh">HELICIDADE SRH 0–3 km [GDF]</option><option value="cape">CAPE (J/kg) [GDF]</option><option value="t2m">TEMPERATURA A 2 m (°C) [GDF]</option></optgroup>
 <optgroup label="3D · ARRASTE PARA GIRAR">
@@ -6681,6 +6681,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   for(let i=0;i<rows;i++){const lat=D.south+i*step,r=Math.round((f.lat1-lat)/f.dj);for(let j=0;j<cols;j++){const lon=((D.west+j*step)%360+360)%360,c=Math.round((lon-f.lon1)/f.di),cc=((c%f.ni)+f.ni)%f.ni,v=(r>=0&&r<f.nj)?f.values[r*f.ni+cc]:NaN;vals[i*cols+j]=(Number.isFinite(v)&&Math.abs(v)<1e15)?v:NaN;}}
   return{rows,cols,step,vals};}
  function drawProd(g,p,F,pw,ph){const R=RP[p];if(!F||!F.F)return null;
+  if(R.metbr)return drawMetbr(g,p,F,pw,ph);
   if(R.sig)return drawSigma(g,p,F,pw,ph);
   const gw=$('gdfQual').value==='hq'?640:400,gh=Math.round(gw*ph/pw),fc=SAG.fc||(SAG.fc=document.createElement('canvas'));fc.width=gw;fc.height=gh;
   const fg=fc.getContext('2d'),im=fg.createImageData(gw,gh),Dd=im.data,V={};
@@ -6722,6 +6723,22 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   if(RC2.sg||!R){if(!R&&!RC2.note)RC2.note='GEFS (390–456 h) não tem refletividade: só até 384 h';return;}
   try{if(!RC2.grun)RC2.grun=await gefsFindRun(RC2.frames[RC2.frames.length-1].valid);f.F=await gdfFrameG(RC2.grun,Math.round((f.valid-RC2.grun.time)/36e5),R.need.concat(R.opt||[]));f.data=f.F[R.need[0]];f.src='GEFS';RC2.loaded++;}
   catch(e){f.err=String(e&&e.message||e);if(/ausente no GEFS|não encontrada/.test(f.err)){RC2.sg=true;RC2.note='GEFS não tem '+f.err.replace(/^\w+: /,'').replace(/ ausente no GEFS.*/,'')+': este mapa vai só até 384 h';}}}
+ // ---- Estilo "METBR": faixas discretas de 5 em 5 dBZ (5–75), sem contorno, título em negrito, barra em blocos ----
+ const rpMB=['#4466aa','#1177dd','#22bbee','#00dd55','#00bb44','#008822','#eeee22','#ffbb00','#ff7700','#ff3322','#dd1111','#aa0000','#dd33dd','#9933bb'],rpMBr=rpMB.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)));
+ const rpNB=p=>p==='rsr'||!!(RP[p]&&RP[p].metbr);
+ function drawMetbr(g,p,F,pw,ph){const f=F.F.refc;if(!f)return null;
+  const gw=$('gdfQual').value==='hq'?1000:640,gh=Math.round(gw*ph/pw),fc=SAG.fc||(SAG.fc=document.createElement('canvas'));fc.width=gw;fc.height=gh;
+  const fg=fc.getContext('2d'),im=fg.createImageData(gw,gh),Dd=im.data;
+  g.save();g.beginPath();g.rect(SA.L,SA.T,pw,ph);g.clip();
+  for(let j=0;j<gh;j++){const lat=SA.lat1-(j+.5)/gh*(SA.lat1-SA.lat0);for(let i=0;i<gw;i++){const d=capeSample(f,lat,SA.lon0+(i+.5)/gw*(SA.lon1-SA.lon0));
+   if(d>=5){const c=rpMBr[Math.min(13,Math.floor((d-5)/5))],o=(j*gw+i)*4;Dd[o]=c[0];Dd[o+1]=c[1];Dd[o+2]=c[2];Dd[o+3]=255;}}}
+  fg.putImageData(im,0,0);g.imageSmoothingEnabled=false;g.drawImage(fc,SA.L,SA.T,pw,ph);g.restore();return F;}
+ function metbrHead(g,F,p,rres,W){const run=RC2.run;if(!run)return;g.save();g.fillStyle='#fff';g.fillRect(0,0,W,SA.T-2);g.textAlign='left';
+  const p2=n=>String(n).padStart(2,'0'),dm=t=>{const d=new Date(t);return p2(d.getUTCDate())+'/'+p2(d.getUTCMonth()+1);},v=new Date(F.valid);
+  g.fillStyle='#111';g.font='bold 14px Arial';g.fillText('NOAA GFS '+rres.replace(',','.')+' | '+RP[p].metbr+' [dBZ]',SA.L,14);
+  g.fillStyle='#222';g.font='11px Arial';g.fillText('GFS · publicado em '+dm(run.time)+'/'+new Date(run.time).getUTCFullYear()+' '+p2(new Date(run.time).getUTCHours())+'Z · previsão +'+F.fh+' h · válido '+dm(F.valid)+', '+p2(v.getUTCHours())+':00 UTC',SA.L,28);g.restore();}
+ function metbrBar(g,x0,y0,pw){const n=rpMB.length,bw=pw/n;rpMB.forEach((c,i)=>{g.fillStyle=c;g.fillRect(x0+i*bw,y0,bw+.5,13);});
+  g.fillStyle='#111';g.font='10px Arial';g.textAlign='center';for(let i=0;i<n;i++)g.fillText(String(5+5*i),x0+i*bw,y0+27);}
  const rpSC=[[5,129,138,159],[10,70,92,159],[15,91,160,200],[20,75,210,150],[25,14,183,22],[30,8,138,7],[35,39,108,7],[37.5,168,172,7],[40,248,219,13],[45,252,165,9],[48,247,142,8],[50,240,2,5],[55,160,3,5],[59.9,131,2,6],[60,254,245,245],[65,244,100,245],[70,152,1,240],[74.9,39,38,174],[75,9,173,171],[87.5,2,60,70]];
  function rpCol(d){const S=rpSC;if(d<=S[0][0])return S[0].slice(1);for(let i=0;i<S.length-1;i++){const a=S[i],b=S[i+1];if(d<=b[0]){const t=(d-a[0])/(b[0]-a[0]);return[a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t];}}return S[S.length-1].slice(1);}
  function drawSigma(g,p,F,pw,ph){const f=F.F.refc,uu=F.F.u10,vv=F.F.v10,uh=F.F.uh;if(!f)return null;
@@ -6749,7 +6766,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   V.forEach((v,i)=>{const X=x0+i/n*bw;g.beginPath();g.moveTo(X,y0+13);g.lineTo(X,y0+16);g.stroke();g.fillText(String(v),X,y0+27);});
   if(F&&F.rmin!==undefined){g.textAlign='left';g.font='10px Arial';g.fillText('MIN: '+F.rmin.toFixed(1),x0+bw+10,y0+6);g.fillText('MAX: '+(F.rmax>=0?'+':'')+F.rmax.toFixed(1),x0+bw+10,y0+19);}}
  {const v=$('gdfVar'),d3=v.querySelector('optgroup[label^="3D"]'),G=rpGN.map(n=>{const o=document.createElement('optgroup');o.label=n;v.insertBefore(o,d3);return o;});
-  rpL.forEach(([gi,id,lb,un,mn,mx,st,pl,th,nd,f])=>{RP[id]={mn,mx,pal:pl,thr:th,need:nd,f};SAL[id]=[mn,mx,un,st];if(gi>=0){const o=document.createElement('option');o.value=id;o.textContent=lb;G[gi].appendChild(o);}});RP.rsr={need:['refc','u10','v10'],opt:['uh'],sig:true,mn:5,mx:87.5,pal:null,thr:0,f:null};}
+  rpL.forEach(([gi,id,lb,un,mn,mx,st,pl,th,nd,f])=>{RP[id]={mn,mx,pal:pl,thr:th,need:nd,f};SAL[id]=[mn,mx,un,st];if(gi>=0){const o=document.createElement('option');o.value=id;o.textContent=lb;G[gi].appendChild(o);}});RP.rsr={need:['refc','u10','v10'],opt:['uh'],sig:true,mn:5,mx:87.5,pal:null,thr:0,f:null};RP.rmax={need:['refc'],metbr:'Refletividade máxima na coluna (REFL_MAX_COLUN)',mn:5,mx:75,pal:null,thr:0,f:null};RP.rcomp={need:['refc'],metbr:'Refletividade composta (REFC)',mn:5,mx:75,pal:null,thr:0,f:null};}
 
  function colorAt(p,t){if(RP[p]&&RP[p].pal)return ramp(RP[p].pal,cl(t,0,.9999));if(p==='rnat'||p==='rsr'||p==='rmax')return dbz(t*75);if(p==='v2d')return div(t*2-1);const q=P2[p];return q?ramp(q[2],t):[0,0,0];}
  function drawRefc(g,p,k,pw,ph){
@@ -6793,9 +6810,10 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   g.font='11px Arial';g.fillText(two?(rc?'NOAA GFS '+rres+' · América do Sul · contorno dos estados':'GDF 330 m · América do Sul · contorno dos estados'):'Contorno de países e estados',SA.L+pw/2,27);
   g.textAlign='right';g.fillText(two?(rc?(RF?'Prev.: f'+String(RF.fh).padStart(3,'0')+(RF.mdl?' GEFS':'')+' · '+capeHourLabel(RF.valid):''):'Previsão: +'+hh+' h'):'CLOUDGOD',W-SA.R,13);
   if(p==='rsr'&&RF&&RF.F)sigmaHead(g,RF,rres,W);
+   if(RP[p]&&RP[p].metbr&&RF&&RF.F)metbrHead(g,RF,p,rres,W);
    if(two){
-    g.fillStyle=p==='rsr'?'rgba(255,255,255,0)':'rgba(255,255,255,.85)';g.fillRect(SA.L+4,SA.T+4,rc?250:236,17);g.fillStyle=rc?'#0a5f2a':'#b00020';g.font='bold 10px Arial';g.textAlign='left';g.fillText(rc?(p==='rsr'?'':RP[p]?'NOAA GFS · campo real do modelo (não é radar)':'NOAA GFS · REFC · refletividade do modelo (não é radar)'):'DEMONSTRAÇÃO · campo sintético, não é previsão real',SA.L+8,SA.T+16);
-   const y0=SA.T+ph+30,L=SAL[p];if(p==='rsr'){sigmaBar(g,RF,SA.L,y0,pw);}else{
+    g.fillStyle=rpNB(p)?'rgba(255,255,255,0)':'rgba(255,255,255,.85)';g.fillRect(SA.L+4,SA.T+4,rc?250:236,17);g.fillStyle=rc?'#0a5f2a':'#b00020';g.font='bold 10px Arial';g.textAlign='left';g.fillText(rc?(rpNB(p)?'':RP[p]?'NOAA GFS · campo real do modelo (não é radar)':'NOAA GFS · REFC · refletividade do modelo (não é radar)'):'DEMONSTRAÇÃO · campo sintético, não é previsão real',SA.L+8,SA.T+16);
+   const y0=SA.T+ph+30,L=SAL[p];if(p==='rsr'){sigmaBar(g,RF,SA.L,y0,pw);}else if(RP[p]&&RP[p].metbr){metbrBar(g,SA.L,y0,pw);}else{
    for(let x=0;x<pw;x+=2){const c=colorAt(p,x/pw);g.fillStyle='rgb('+(c[0]|0)+','+(c[1]|0)+','+(c[2]|0)+')';g.fillRect(SA.L+x,y0,3,13);}
    g.strokeStyle='#000';g.lineWidth=1;g.strokeRect(SA.L,y0,pw,13);g.fillStyle='#000';g.font='10px Arial';g.textAlign='center';
    if(L){for(let v=L[0];v<=L[1];v+=L[3]){const X=SA.L+(v-L[0])/(L[1]-L[0])*pw;g.beginPath();g.moveTo(X,y0+13);g.lineTo(X,y0+17);g.stroke();g.fillText(String(v),X,y0+28);}g.textAlign='right';g.fillText(L[2],W-SA.R,y0+28);}
