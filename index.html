@@ -22626,5 +22626,123 @@ header{animation:cgDropIn .7s cubic-bezier(.2,.9,.2,1) backwards}
  render();
 })();
 </script>
+<script>
+/* CLOUDGOD CHUVAS · motor de previsão (nowcasting por radar + modelos + calibração por acerto medido) */
+(function(root){'use strict';
+const THR=0.2,BINS=5,clamp=(v,a,b)=>v<a?a:v>b?b:v;
+function sad(A,B,W,H,dx,dy,w){let s=0;
+ for(let y=w[1];y<w[3];y++){const ya=y-dy;for(let x=w[0];x<w[2];x++){const xa=x-dx;
+  const a=(ya<0||ya>=H||xa<0||xa>=W)?0:A[ya*W+xa];s+=Math.abs(a-B[y*W+x]);}}return s;}
+/* movimento dos ecos entre dois quadros (A antes, B depois). Devolve km/h leste/norte e qualidade 0..1 */
+function estimateMotion(A,B,W,H,o){
+ const R=clamp(Math.ceil((o.maxKmh||110)*o.dtMin/60/Math.min(o.kmX,o.kmY)),2,12),sc={};
+ let best=Infinity,bx=0,by=0,zero=0;
+ for(let dy=-R;dy<=R;dy++)for(let dx=-R;dx<=R;dx++){const s=sad(A,B,W,H,dx,dy,o.win);sc[dx+','+dy]=s;
+  if(!dx&&!dy)zero=s;
+  if(s<best||(s===best&&Math.hypot(dx,dy)<Math.hypot(bx,by))){best=s;bx=dx;by=dy;}}
+ if(!(zero>2))return null;
+ const sub=(m,p)=>{if(!isFinite(m)||!isFinite(p))return 0;const d=m-2*best+p;return d>0?clamp(.5*(m-p)/d,-.5,.5):0;};
+ const g=(x,y)=>sc[x+','+y]===undefined?NaN:sc[x+','+y];
+ const fx=bx+sub(g(bx-1,by),g(bx+1,by)),fy=by+sub(g(bx,by-1),g(bx,by+1)),h=o.dtMin/60;
+ return {vE:fx*o.kmX/h,vN:-fy*o.kmY/h,q:clamp(1-best/zero,0,1)};
+}
+/* mistura vetores de vários pares de quadros, pesando pela qualidade */
+function mergeMotion(ms){const u=ms.filter(m=>m&&m.q>=.12);if(!u.length)return null;
+ let w=0,e=0,n=0,q=0;u.forEach(m=>{w+=m.q;e+=m.vE*m.q;n+=m.vN*m.q;q+=m.q;});
+ return {vE:e/w,vN:n/w,q:q/u.length};}
+/* probabilidade de vizinhança: projeta os ecos do quadro B para frente; o raio cresce com o tempo (incerteza) */
+function nowcast(B,W,H,o){
+ return o.leads.map(t=>{
+  const sx=o.ux-o.vE*t/60/o.kmX,sy=o.uy+o.vN*t/60/o.kmY,rKm=o.r0+o.grow*t,sg=Math.max(rKm/2,.5);
+  const rx=Math.ceil(rKm/o.kmX),ry=Math.ceil(rKm/o.kmY),cx=Math.round(sx),cy=Math.round(sy);
+  let wt=0,wi=0,we=0,hit=false;
+  for(let j=-ry;j<=ry;j++)for(let i=-rx;i<=rx;i++){
+   const dkx=i*o.kmX,dky=j*o.kmY,d2=dkx*dkx+dky*dky;if(d2>rKm*rKm)continue;
+   const w=Math.exp(-d2/(2*sg*sg));wt+=w;
+   const x=cx+i,y=cy+j;if(x<0||y<0||x>=W||y>=H)continue;
+   wi+=w;if(B[y*W+x]>THR){we+=w;hit=true;}}
+  return {t:t,p:wi/wt<.5?null:we/wi,hit:hit};});}
+const eta=(ps,th)=>{for(const x of ps)if(x.p!=null&&x.p>=th)return x.t;return null;};
+const blend=(pr,pm,t)=>pr==null?pm:pm==null?pr:Math.exp(-t/75)*pr+(1-Math.exp(-t/75))*pm;
+const bin=p=>Math.min(BINS-1,Math.floor(p*BINS)),key=(t,p)=>t+':'+bin(p);
+function calibrate(p,t,tab){const b=tab&&tab[key(t,p)];return !b||b.n<8?p:clamp((b.hit+2*p)/(b.n+2),0,1);}
+function addObs(tab,t,p,obs){const k=key(t,p),b=tab[k]||(tab[k]={n:0,hit:0});b.n++;b.hit+=obs?1:0;}
+function score(r){if(!r.length)return null;let ok=0,br=0,o=0;
+ r.forEach(x=>{ok+=((x.p>=.5)===!!x.obs)?1:0;br+=(x.p-x.obs)**2;o+=x.obs;});
+ const n=r.length,m=o/n,bc=r.reduce((s,x)=>s+(m-x.obs)**2,0)/n;
+ return {n:n,acc:ok/n,brier:br/n,skill:bc>0?1-br/n/bc:null};}
+const api={estimateMotion,mergeMotion,nowcast,eta,blend,calibrate,addObs,score,THR};
+if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.cgChuvasEngine=api;
+})(typeof window!=='undefined'?window:globalThis);
+
+</script>
+<script>
+/* CLOUDGOD CHUVAS · ligação do motor ao painel (radar CPTEC + modelos Open-Meteo + placar de acerto real) */
+(function(){const E=window.cgChuvasEngine;if(!E)return;
+ const $=id=>document.getElementById(id),sleep=ms=>new Promise(r=>setTimeout(r,ms)),LEADS=[],LOGK='cgChuvasLog2',CALK='cgChuvasCal2';
+ for(let t=0;t<=120;t+=5)LEADS.push(t);
+ let pos=null,busy=false;
+ const ld=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},sv=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+ const tms=s=>Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10,12));
+ function hv(r,g,b){const mx=Math.max(r,g,b),mn=Math.min(r,g,b),d=mx-mn;if(!d)return 0;let h=mx===r?((g-b)/d)%6:mx===g?(b-r)/d+2:(r-g)/d+4;h*=60;if(h<0)h+=360;
+  const f=h<=60?.92-h/60*.27:h<=120?.65-(h-60)/60*.2:h<=180?.45-(h-120)/60*.15:h<=250?.3-(h-180)/70*.15:h<300?.15+(h-250)/50*.85:1-(h-300)/60*.08;return .2+.8*f;}
+ const inten=(r,g,b,a)=>{if(a<40)return 0;const mx=Math.max(r,g,b),mn=Math.min(r,g,b);return !mx||(mx-mn)/mx<.22?0:hv(r,g,b)*Math.min(1,a/200);};
+ const loadImg=u=>new Promise((ok,no)=>{const i=new Image(),t=setTimeout(()=>no(new Error('demorou')),30000);i.crossOrigin='anonymous';i.onload=()=>{clearTimeout(t);ok(i)};i.onerror=()=>{clearTimeout(t);no(new Error('falhou'))};i.src=u;});
+ function grid(im,W,H){const c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d',{willReadFrequently:true});x.drawImage(im,0,0,W,H);
+  const d=x.getImageData(0,0,W,H).data,g=new Float32Array(W*H);for(let q=0,k=0;q<g.length;q++,k+=4)g[q]=inten(d[k],d[k+1],d[k+2],d[k+3]);return g;}
+ async function radarNow(st,times){
+  const bb=cptecRadarBounds(st),s=bb[0][0],w=bb[0][1],n=bb[1][0],e=bb[1][1];
+  if(pos[0]<s||pos[0]>n||pos[1]<w||pos[1]>e)return null;
+  const last=tms(times[times.length-1]);if(Date.now()-last>45*60000)return {stale:true};
+  const ims=await Promise.all(times.map(t=>loadImg(cptecFrameUrl(st,t)))),W=Math.min(200,ims[0].naturalWidth)||160,H=W;
+  const kmX=(e-w)*111.32*Math.cos(pos[0]*Math.PI/180)/W,kmY=(n-s)*111.32/H,G=ims.map(i=>grid(i,W,H));
+  const ux=Math.round((pos[1]-w)/(e-w)*(W-1)),uy=Math.round((n-pos[0])/(n-s)*(H-1)),rx=Math.ceil(120/kmX),ry=Math.ceil(120/kmY);
+  const win=[Math.max(0,ux-rx),Math.max(0,uy-ry),Math.min(W,ux+rx),Math.min(H,uy+ry)],ms=[];
+  for(let i=1;i<G.length;i++)ms.push(E.estimateMotion(G[i-1],G[i],W,H,{dtMin:Math.max(1,(tms(times[i])-tms(times[i-1]))/60000),kmX,kmY,win}));
+  const m=E.mergeMotion(ms)||{vE:0,vN:0,q:0},B=G[G.length-1];
+  const ps=E.nowcast(B,W,H,{ux,uy,kmX,kmY,vE:m.vE,vN:m.vN,leads:LEADS,r0:2,grow:.1});
+  const obs=E.nowcast(B,W,H,{ux,uy,kmX,kmY,vE:0,vN:0,leads:[0],r0:2.5,grow:0})[0].hit;
+  return {ps,m,obs,last};}
+ async function modelFn(){
+  const j=await (await fetch('https://api.open-meteo.com/v1/forecast?latitude='+pos[0].toFixed(3)+'&longitude='+pos[1].toFixed(3)+'&hourly=precipitation,precipitation_probability&models=icon_seamless,gfs_seamless,ecmwf_ifs025&forecast_days=2&timezone=UTC')).json();
+  const h=j.hourly,t0=Date.parse(h.time[0]+':00Z'),pr=[],pb=[];
+  Object.keys(h).forEach(k=>{if(k==='time')return;(k.indexOf('precipitation_probability')===0?pb:k.indexOf('precipitation')===0?pr:[]).push(h[k]);});
+  return t=>{const i=Math.floor((Date.now()+t*60000-t0)/3600000),v=[];
+   pr.forEach(a=>{if(a[i]!=null)v.push(Math.min(1,a[i]/.2));});pb.forEach(a=>{if(a[i]!=null)v.push(a[i]/100);});
+   return v.length?v.reduce((x,y)=>x+y,0)/v.length:null;};}
+ const set=(id,t)=>{const el=$(id);if(el)el.textContent=t;};
+ function panel(){let p=$('cgChuvasPrev');if(p)return p;const g=document.querySelector('#cgCptecNowcastModule .cg-chuvas-main-grid');if(!g)return null;
+  p=document.createElement('div');p.id='cgChuvasPrev';p.style.cssText='margin:10px 16px;padding:12px;border:1px solid #4d068c;border-radius:13px;background:#22033e;color:#fbeaff;font-size:11px;line-height:1.5';g.insertAdjacentElement('afterend',p);return p;}
+ async function run(){
+  if(busy||!pos)return;busy=true;
+  try{
+   let st=null,times=[];
+   for(let i=0;i<40;i++){try{st=CPTEC_RADAR_CONFIG[cptecRadarActiveKey];times=cptecRadarFrames.slice().sort();}catch(e){}if(st&&st.kind==='refl'&&times.length>=3)break;await sleep(1000);}
+   let rd=null,why='';
+   if(st&&st.kind==='refl'&&times.length>=3){try{rd=await radarNow(st,times.slice(-4));}catch(e){why='radar indisponível ('+e.message+')';}}
+   if(rd&&rd.stale){rd=null;why='quadros do radar com mais de 45 min';}else if(!rd&&!why)why='você está fora da área do radar aberto';
+   let mf=null;try{mf=await modelFn();}catch(e){}
+   const cal=ld(CALK,{}),log=ld(LOGK,[]),now=Date.now();
+   /* confere previsões antigas com o que o radar mostra agora */
+   if(rd){log.forEach(r=>{if(r.obs==null&&r.tt<=rd.last+5*60000&&rd.last-r.tt<=12*60000){r.obs=rd.obs?1:0;E.addObs(cal,r.lead,r.pr,r.obs);}});}
+   const rows=LEADS.map((t,i)=>{const pr=E.blend(rd&&rd.ps[i].p,mf?mf(t):null,t);return {t,pr,p:pr==null?null:E.calibrate(pr,t<=22?15:t<=45?30:60,cal)};});
+   if(rd){[15,30,60].forEach(l=>{const r=rows.find(x=>x.t===l);if(r&&r.pr!=null&&!log.some(z=>z.obs==null&&Math.abs(z.t0-now)<4*60000))log.push({t0:now,tt:now+l*60000,lead:l,pr:r.pr,p:r.p,obs:null});});}
+   sv(LOGK,log.filter(r=>now-r.t0<7*86400000).slice(-400));sv(CALK,cal);
+   const at=t=>{const r=rows.find(x=>x.t===t);return r&&r.p!=null?Math.round(r.p*100)+'%':'—';};
+   const now0=rows[0].p,go=rows.find(x=>x.p!=null&&x.p>=.5),mx=Math.max.apply(null,rows.map(x=>x.p||0));
+   const src=rd?'radar'+(mf?' + modelos':''):(mf?'só modelos (por hora, menos preciso)':'sem dados');
+   set('cgCptecEta',now0!=null&&now0>=.5?'CHOVENDO':go?'em ~'+go.t+' min':mx<.3?'SEM CHUVA':'POSSÍVEL');
+   set('cgCptecEtaText',(go?'Chance '+Math.round(go.p*100)+'% neste horário. ':'Maior chance nas próximas 2 h: '+Math.round(mx*100)+'%. ')+'Fonte: '+src+(rd&&rd.m.q<.12?'. Sem movimento mensurável dos ecos.':'')+(why?'. Radar: '+why+'.':''));
+   const sc=E.score(log.filter(r=>r.obs!=null)),p=panel();
+   if(p)p.innerHTML='<b>CHANCE DE CHUVA NO SEU PONTO</b><br>agora '+at(0)+' · 15 min '+at(15)+' · 30 min '+at(30)+' · 1 h '+at(60)+' · 2 h '+at(120)
+    +(rd?'<br>Movimento dos ecos: '+Math.round(Math.hypot(rd.m.vE,rd.m.vN))+' km/h · rumo '+Math.round((Math.atan2(rd.m.vE,rd.m.vN)*180/Math.PI+360)%360)+'°':'')
+    +'<br><small>'+(sc&&sc.n>=20?'ACERTO MEDIDO neste aparelho: '+Math.round(sc.acc*100)+'% em '+sc.n+' verificações (chovia ou não, comparado com o radar depois).':'Placar de acerto: juntando dados ('+(sc?sc.n:0)+'/20 verificações). O número só aparece com dados reais.')+'</small>';
+  }finally{busy=false;}}
+ const g=navigator.geolocation;
+ if(g&&g.getCurrentPosition){const o=g.getCurrentPosition.bind(g);g.getCurrentPosition=function(ok,er,op){return o(function(p){pos=[p.coords.latitude,p.coords.longitude];setTimeout(run,1200);ok(p);},er,op);};}
+ setInterval(run,180000);
+})();
+
+</script>
 </body>
 </html>
