@@ -652,7 +652,7 @@ body.render-superres #map .leaflet-radar-raster,body.render-superres #map .cg-db
 #cgLivePanel.open{display:block}
 .cg-live-title{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}.cg-live-title strong{font-size:14px;letter-spacing:.5px}.cg-live-close{border:0;background:#f8ebfb;border-radius:8px;padding:6px 9px;cursor:pointer}
 .cg-live-field{display:block;margin:9px 0 4px;font-size:10px;font-weight:900;color:#b558e4;letter-spacing:.6px}.cg-live-input{width:100%;border:1px solid #edc1ff;border-radius:8px;padding:10px;font-size:13px;outline:none}.cg-live-input:focus{border-color:#a616ff}
-.cg-live-actions{display:flex;gap:7px;margin-top:10px}.cg-live-actions button{flex:1;border:0;border-radius:8px;padding:10px 8px;font-weight:900;cursor:pointer;background:#a616ff;color:white}.cg-live-actions button.secondary{background:#f8ebfb;color:#350460}.cg-live-status{font-size:11px;line-height:1.45;color:#b558e4;margin:9px 0}.cg-live-share{display:flex;align-items:flex-start;gap:8px;background:#fcf0ff;border:1px solid #f7d8ff;border-radius:9px;padding:10px;margin-top:10px;font-size:11px;line-height:1.4}.cg-live-share input{margin-top:2px}
+.cg-live-actions{display:flex;gap:7px;margin-top:10px}.cg-live-actions button{flex:1;border:0;border-radius:8px;padding:10px 8px;font-weight:900;cursor:pointer;background:#a616ff;color:white}.cg-live-actions button.secondary{background:#f8ebfb;color:#350460}.cg-live-google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;margin-top:9px;padding:11px 12px;border:1px solid #d9c6e2;border-radius:9px;background:#fff;color:#350460;font-weight:900;cursor:pointer}.cg-live-google span{font:bold 17px Arial;color:#4285f4}.cg-live-status{font-size:11px;line-height:1.45;color:#b558e4;margin:9px 0}.cg-live-share{display:flex;align-items:flex-start;gap:8px;background:#fcf0ff;border:1px solid #f7d8ff;border-radius:9px;padding:10px;margin-top:10px;font-size:11px;line-height:1.4}.cg-live-share input{margin-top:2px}
 .cg-live-avatar{width:38px;height:38px;border:3px solid #fff;border-radius:50%;overflow:hidden;background:#a616ff;box-shadow:0 2px 8px #0005}.cg-live-avatar img{width:100%;height:100%;object-fit:cover}.cg-live-label{background:#2e0353;color:#fff;border:1px solid #ffffffaa;border-radius:6px;padding:3px 6px;font:800 10px Arial,sans-serif;white-space:nowrap;box-shadow:0 2px 6px #0005;margin-top:3px}.cg-live-marker{display:flex;flex-direction:column;align-items:center;transform:translateY(-3px)}
 .cg-live-count{font-size:10px;color:#b558e4;margin-top:8px}
 .cg-live-avatar-preview{display:flex;align-items:center;gap:10px;margin:9px 0}.cg-live-avatar-preview img{width:58px;height:58px;border-radius:50%;object-fit:cover;border:3px solid #f1ccff;display:none}.cg-live-avatar-preview span{font-size:10px;color:#b558e4}
@@ -1495,6 +1495,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <label class="cg-live-field" for="cgLiveEmail">E-MAIL</label><input autocomplete="email" class="cg-live-input" id="cgLiveEmail" placeholder="seu@email.com" type="email"/>
 <label class="cg-live-field" for="cgLivePassword">SENHA</label><input autocomplete="current-password" class="cg-live-input" id="cgLivePassword" placeholder="Mínimo de 6 caracteres" type="password"/>
 <div class="cg-live-actions"><button onclick="cgSignIn()" type="button">ENTRAR</button><button class="secondary" onclick="cgSignUp()" type="button">CRIAR CONTA</button></div>
+<button class="cg-live-google" onclick="cgSignInGoogle()" type="button"><span aria-hidden="true">G</span> CONTINUAR COM GOOGLE</button>
 <button id="cgLiveSkip" onclick="cgSkipLiveUsers()" type="button">NÃO OBRIGADO</button>
 </div>
 <div hidden="" id="cgLiveProfileArea">
@@ -15908,7 +15909,7 @@ async function cgEnsureProfile(){
   if(error){cgStatus('Erro ao carregar perfil: '+error.message,true);return;}
   if(!data){
     const {error:insertError}=await cgSupabase.from('profiles').upsert(
-      {id:userId,username:'Usuário',avatar_url:'',share_location:false},
+      {id:userId,username:(authData.user.user_metadata?.full_name||authData.user.user_metadata?.name||'Usuário').toString().slice(0,28),avatar_url:(authData.user.user_metadata?.avatar_url||authData.user.user_metadata?.picture||''),share_location:false},
       {onConflict:'id',ignoreDuplicates:true}
     );
     if(insertError){cgStatus('Não foi possível criar perfil: '+insertError.message+' Verifique se a sessão e a URL do projeto Supabase correspondem.',true);return;}
@@ -15930,6 +15931,16 @@ async function cgEnsureProfile(){
 }
 async function cgUpdateAuthUI(){const authArea=document.getElementById('cgLiveAuthArea'),profileArea=document.getElementById('cgLiveProfileArea');authArea.hidden=!!cgCurrentUser;profileArea.hidden=!cgCurrentUser;if(cgCurrentUser){await cgEnsureProfile();await cgLoadLiveUsers();cgStartRealtime();}else{cgStopLocationWatch();cgStopRealtime();for(const id of [...cgLiveMarkers.keys()])cgRemoveMarker(id);document.getElementById('cgLiveCount').textContent='0';}}
 async function cgSignUp(){if(!cgSupabase)return cgStatus('Biblioteca Supabase não carregou. Atualize a página.',true);const email=document.getElementById('cgLiveEmail').value.trim(),password=document.getElementById('cgLivePassword').value;if(!email||password.length<6)return cgStatus('Informe um e-mail válido e uma senha com pelo menos 6 caracteres.',true);cgStatus('Criando conta…');const {data,error}=await cgSupabase.auth.signUp({email,password});if(error)return cgStatus(error.message,true);if(data.session){cgCurrentUser=data.user;cgCloseLiveGate();await cgUpdateAuthUI();cgStatus('Conta criada. Preencha seu nome e escolha sua foto; o perfil será salvo automaticamente, sem confirmação extra.');}else cgStatus('O Supabase ainda exige confirmação por e-mail. Para não pedir confirmação, desative “Confirm email” em Authentication → Sign In / Providers → Email no painel do Supabase.');}
+async function cgSignInGoogle(){
+ if(!cgSupabase)return cgStatus('Biblioteca Supabase não carregou. Atualize a página.',true);
+ cgStatus('Abrindo autenticação do Google…');
+ const redirectTo=window.location.origin+window.location.pathname;
+ const {error}=await cgSupabase.auth.signInWithOAuth({
+  provider:'google',
+  options:{redirectTo,queryParams:{prompt:'select_account'}}
+ });
+ if(error)cgStatus('Falha ao iniciar Login com Google: '+error.message,true);
+}
 async function cgSignIn(){if(!cgSupabase)return cgStatus('Biblioteca Supabase não carregou.',true);const email=document.getElementById('cgLiveEmail').value.trim(),password=document.getElementById('cgLivePassword').value;if(!email||!password)return cgStatus('Informe seu e-mail e senha.',true);cgStatus('Entrando…');const {data,error}=await cgSupabase.auth.signInWithPassword({email,password});if(error)return cgStatus(error.message,true);cgCurrentUser=data.user;cgCloseLiveGate();await cgUpdateAuthUI();cgStatus('Conectado. Preencha seu nome e escolha sua foto; o perfil será salvo automaticamente, sem confirmação extra.');}
 async function cgSignOut(){if(cgCurrentUser){await cgSetSharing(false);}await cgSupabase.auth.signOut();cgCurrentUser=null;await cgUpdateAuthUI();cgInitLiveGate();cgStatus('Você saiu da conta.');}
 function cgPreviewAvatar(url){const img=document.getElementById('cgLiveAvatarPreview'),label=document.getElementById('cgLiveAvatarPreviewText'),safe=cgSafeAvatar(url);if(!img||!label)return;if(safe){img.src=safe;img.style.display='block';label.textContent='Prévia da foto selecionada.';}else{img.removeAttribute('src');img.style.display='none';label.textContent='A prévia da foto aparecerá aqui.';}}
