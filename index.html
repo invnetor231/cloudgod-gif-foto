@@ -7642,13 +7642,13 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <section id="cgTempModule" class="cg-nowcasting cg-search-item" data-search-item="1" aria-label="Temperatura e sensação térmica perto de você">
  <div class="cg-nowcasting-card">
   <div class="cg-nowcasting-head"><div><h2>TEMPERATURA E SENSAÇÃO TÉRMICA · PERTO DE VOCÊ</h2>
-   <p>Usa a estação de aeroporto (METAR) mais próxima. Sem estação perto, o CLOUDGOD calcula uma estimativa.</p></div>
+   <p>Usa a estação de aeroporto (METAR) mais próxima. Sem estação perto, o CLOUDGOD calcula uma estimativa. Se as estações não responderem, usa o modelo Open-Meteo.</p></div>
    <div class="cg-nowcasting-actions"><button type="button" class="primary" id="cgTempBtn" onclick="cgTempUpdate()">USAR MINHA LOCALIZAÇÃO</button></div></div>
   <div class="cg-nowcasting-values">
    <div class="cg-nowcast-value"><small>TEMPERATURA</small><div class="cg-nowcast-number" id="cgTempNow">—<em>°C</em></div></div>
    <div class="cg-nowcast-value"><small>SENSAÇÃO TÉRMICA</small><div class="cg-nowcast-number" id="cgTempFeels">—<em>°C</em></div></div>
   </div>
-  <div class="cg-nowcasting-foot"><span id="cgTempStatus" role="status">Toque no botão e permita a localização.</span><span>Observações METAR via IEM (Iowa State).</span></div>
+  <div class="cg-nowcasting-foot"><span id="cgTempStatus" role="status">Toque no botão e permita a localização.</span><span>Observações METAR via IEM (Iowa State). Reserva: Open-Meteo.</span></div>
  </div>
 </section>
 <script>
@@ -7682,41 +7682,34 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
   const f=v=>v===null?'—<em>°C</em>':v.toFixed(1).replace('.',',')+'<em>°C</em>';
   el('cgTempNow').innerHTML=f(t);el('cgTempFeels').innerHTML=f(s);el('cgTempStatus').textContent=txt;
  }
- async function buscarObservacoes(){
-  // A API do IEM pode demorar em horários de maior tráfego. O timeout é
-  // sempre limpo, inclusive quando fetch falha, e a consulta é repetida uma vez.
-  let ultimoErro=null;
-  for(let tentativa=0;tentativa<2;tentativa++){
-   const ctl=new AbortController();
-   const limite=tentativa===0?35000:50000;
-   const timer=setTimeout(()=>ctl.abort(),limite);
-   try{
-    const r=await fetch(URL_OBS+(URL_OBS.includes('?')?'&':'?')+'_cg='+Date.now(),{
-     cache:'no-store',signal:ctl.signal,headers:{'Accept':'application/json'}
-    });
-    if(!r.ok)throw new Error('IEM respondeu HTTP '+r.status);
-    const json=await r.json();
-    if(!json||!Array.isArray(json.data))throw new Error('Resposta inválida da API de observações');
-    return json.data;
-   }catch(e){
-    ultimoErro=e;
-    if(tentativa===0){
-     await new Promise(resolve=>setTimeout(resolve,900));
-    }
-   }finally{
-    clearTimeout(timer);
-   }
-  }
-  if(ultimoErro&&ultimoErro.name==='AbortError')throw new Error('a API do IEM demorou mais de 50 segundos; tente novamente');
-  throw new Error(ultimoErro&&ultimoErro.message?ultimoErro.message:'falha de rede ao acessar a API do IEM');
+ // Busca JSON com limite de tempo (vale também para o download do corpo)
+ async function baixar(url,ms){
+  const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),ms);
+  try{
+   const r=await fetch(url,{cache:'no-store',signal:ctl.signal});
+   if(!r.ok)throw new Error('HTTP '+r.status);
+   return await r.json();
+  }catch(e){
+   if(ctl.signal.aborted)throw new Error('o servidor demorou demais');
+   throw e;
+  }finally{clearTimeout(timer);}
+ }
+ // Plano B: estimativa de modelo (Open-Meteo) para o ponto exato
+ async function estimativa(motivo){
+  const j=await baixar('https://api.open-meteo.com/v1/forecast?latitude='+pos.lat.toFixed(3)+'&longitude='+pos.lon.toFixed(3)+'&current=temperature_2m,relative_humidity_2m,wind_speed_10m',15000);
+  const a=j.current||{},t=num(a.temperature_2m);
+  if(t===null)throw new Error('sem dado do Open-Meteo');
+  mostrar(t,sensacao(t,num(a.relative_humidity_2m),num(a.wind_speed_10m)),'Estimativa de modelo Open-Meteo (não é medição): '+motivo+'.');
  }
  async function carregar(){
   if(busy||!pos)return;busy=true;
   try{
-   const dados=await buscarObservacoes();
-   const lista=dados.map(estacao).filter(Boolean).sort((a,b)=>a.d-b.d);
+   let lista;
+   try{
+    lista=((await baixar(URL_OBS,10000)).data||[]).map(estacao).filter(Boolean).sort((a,b)=>a.d-b.d);
+   }catch(e){return await estimativa('as estações não responderam');}
    const p=lista[0];
-   if(!p||p.d>MAX_KM)return mostrar(null,null,'Nenhuma estação com dado recente num raio de '+MAX_KM+' km.');
+   if(!p||p.d>MAX_KM)return await estimativa('nenhuma estação com dado recente num raio de '+MAX_KM+' km');
    const hora=q=>new Date(q).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
    if(p.d<=PERTO_KM)return mostrar(p.t,sensacao(p.t,p.rh,p.vento),'Medido em '+p.nome+' ('+p.id+'), a '+Math.round(p.d)+' km, às '+hora(p.quando)+'.');
    // CLOUDGOD: média das estações vizinhas, com mais peso para as mais próximas
@@ -7724,10 +7717,8 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
    const media=k=>{let s=0,w=0;for(const e of viz)if(e[k]!==null){const p2=1/(e.d*e.d);s+=e[k]*p2;w+=p2;}return w?s/w:null;};
    const t=media('t');
    mostrar(t,sensacao(t,media('rh'),media('vento')),'Estimativa CLOUDGOD (não é medição) com '+viz.length+' estação(ões); a mais próxima fica a '+Math.round(p.d)+' km.');
-  }catch(e){
-   const msg=e&&e.message?e.message:'erro desconhecido';
-   mostrar(null,null,'Não foi possível consultar as estações: '+msg+'. Verifique a conexão e tente novamente.');
-  }finally{busy=false;}
+  }catch(e){mostrar(null,null,'Não foi possível consultar as estações ('+e.message+'). Tente de novo.');}
+  finally{busy=false;}
  }
  window.cgTempUpdate=function(){
   if(!navigator.geolocation)return mostrar(null,null,'Este navegador não oferece localização.');
