@@ -6600,18 +6600,19 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
  // ---- GDF: produtos 100% reais (NOAA GFS pgrb2). Nenhum campo sintético. ----
  Object.keys(P2).forEach(k=>delete P2[k]);
  const rpG=[[250,250,230],[190,230,140],[90,190,90],[20,130,80],[10,70,60]],rpR=[[245,245,245],[255,235,120],[255,160,40],[220,30,40],[150,0,120]],rpN=[[250,250,250],[200,200,205],[150,150,160],[90,90,100],[40,40,50]];
- const rpA=/^(.*)$/,rpO=new Set(['uh']),rpF={refc:['REFC',/^entire atmosphere/],uh:['MXUPHL',/^5000-2000 m above ground$/],cape:['CAPE',/^surface$/],cin:['CIN',/^surface$/],mlcape:['CAPE',/^(180-0|0-180) mb above ground$/],mlcin:['CIN',/^(180-0|0-180) mb above ground$/],mucape:['CAPE',/^(255-0|0-255) mb above ground$/],mucin:['CIN',/^(255-0|0-255) mb above ground$/],
-  hlc3:['HLCY',/^(3000-0|0-3000) m above ground$/],hlc1:['HLCY',/^(1000-0|0-1000) m above ground$/],lcl:['HGT',/^level of adiabatic condensation from sfc$/],z0:['HGT',/^0C isotherm$/],lftx:['LFTX',/^500-1000 mb$/],
+ const rpA=/^(.*)$/,rpO=new Set(['uh']),rpF={refc:['REFC',/^entire atmosphere/],uh:['MXUPHL',/^5000-2000 m above ground$/],cape:['CAPE',/^surface$/],cin:['CIN',/^surface$/],mlcape:['CAPE',/^(180-0|0-180) mb above ground$/,'CAPE',/^surface$/],mlcin:['CIN',/^(180-0|0-180) mb above ground$/,'CIN',/^surface$/],mucape:['CAPE',/^(255-0|0-255) mb above ground$/,'CAPE',/^surface$/],mucin:['CIN',/^(255-0|0-255) mb above ground$/,'CIN',/^surface$/],
+  hlc3:['HLCY',/^(3000-0|0-3000) m above ground$/],cape90:['CAPE',/^(90-0|0-90) mb above ground$/],lcl:['HGT',/^level of adiabatic condensation from sfc$/],z0:['HGT',/^0C isotherm$/],lftx:['LFTX',/^surface$/],
   t2:['TMP',/^2 m above ground$/],d2:['DPT',/^2 m above ground$/],rh2:['RH',/^2 m above ground$/],u10:['UGRD',/^10 m above ground$/],v10:['VGRD',/^10 m above ground$/],gust:['GUST',/^surface$/],
   mslp:['PRMSL',/^mean sea level$/],ps:['PRES',/^surface$/],pwat:['PWAT',/^entire atmosphere/],tcdc:['TCDC',/^entire atmosphere/],cwat:['CWAT',/^entire atmosphere/],vis:['VIS',/^surface$/],dswr:['DSWRF',/^surface$/],prate:['PRATE',/^surface$/],hpbl:['HPBL',/^surface$/],
   t850:['TMP',/^850 mb$/],r850:['RH',/^850 mb$/],t700:['TMP',/^700 mb$/],r700:['RH',/^700 mb$/],t500:['TMP',/^500 mb$/],h500:['HGT',/^500 mb$/],h700:['HGT',/^700 mb$/],
   u850:['UGRD',/^850 mb$/],v850:['VGRD',/^850 mb$/],u500:['UGRD',/^500 mb$/],v500:['VGRD',/^500 mb$/],u250:['UGRD',/^250 mb$/],v250:['VGRD',/^250 mb$/],abs500:['ABSV',/^500 mb$/]};
+ const rpK=(L,n)=>{const q=rpF[n];let k=L.findIndex(p=>p[3]===q[0]&&q[1].test(p[4]));if(k<0&&q[2])k=L.findIndex(p=>p[3]===q[2]&&q[3].test(p[4]));return k;};
  const rpC=k=>k-273.15,rpH=Math.hypot,rpE=t=>6.112*Math.exp(17.67*t/(t+243.5)),rpTd=(t,r)=>{const a=Math.log(Math.max(r,1)/100),b=17.625*t/(243.04+t);return 243.04*(a+b)/(17.625-a-b);};
  const rpS=F=>rpH(F.u500-F.u10,F.v500-F.v10);
  // [grupo, id, rótulo, unid, mín, máx, passo, paleta, limiar, campos, f(F)]
  const rpGN=['TORNADO · SUPERCÉLULA','INSTABILIDADE','CISALHAMENTO · HELICIDADE','TEMPERATURA · UMIDADE','NUVENS · VISIBILIDADE · ISOTERMA','VENTO · PRESSÃO'];
  const rpL=[
- [0,'stp','STP · SIGNIFICANT TORNADO PARAMETER [GFS real]','',0,8,1,rpR,.02,['cape','lcl','hlc1','mlcin','u500','v500','u10','v10'],F=>{const sh=rpS(F);return F.cape/1500*cl((2000-F.lcl)/1000,0,1)*(F.hlc1/150)*(sh<12.5?0:Math.min(sh,30)/20)*cl((200-Math.abs(F.mlcin))/150,0,1);}],
+ [0,'stp','STP · SIGNIFICANT TORNADO PARAMETER (camada efetiva) [GFS real]','',0,8,1,rpR,.02,['mlcape','t2','d2','hlc3','mlcin','u500','v500','u10','v10'],F=>{const sh=rpS(F),l=125*(F.t2-F.d2);return F.mlcape/1500*cl((2000-l)/1000,0,1)*(F.hlc3/150)*(sh<12.5?0:Math.min(sh,30)/20)*cl((200-Math.abs(F.mlcin))/150,0,1);}],
  [0,'scp','SCP · SUPERCELL COMPOSITE PARAMETER [GFS real]','',0,15,3,rpR,.02,['mucape','mucin','hlc3','u500','v500','u10','v10'],F=>{const sh=rpS(F),ci=-Math.abs(F.mucin);return F.mucape/1000*(F.hlc3/50)*(sh<10?0:Math.min(sh/20,1))*(ci<-40?-40/ci:1);}],
  [-1,'cape','','J/kg',0,5000,1000,PH,.01,['cape'],F=>F.cape],
  [-1,'srh','','m²/s²',0,400,100,PT,-9,['hlc3'],F=>F.hlc3],
@@ -6624,13 +6625,13 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
  [1,'mlcape','MLCAPE (J/kg) [GFS real]','J/kg',0,4000,1000,PH,.01,['mlcape'],F=>F.mlcape],
  [1,'cin','CIN DE SUPERFÍCIE (J/kg) [GFS real]','J/kg',-250,0,50,PT,-9,['cin'],F=>-Math.abs(F.cin)],
  [1,'mlcin','CIN MLCIN (J/kg) [GFS real]','J/kg',-250,0,50,PT,-9,['mlcin'],F=>-Math.abs(F.mlcin)],
- [1,'lcl','LCL · BASE DAS NUVENS (m) [GFS real]','m',0,3000,500,PV,-9,['lcl'],F=>F.lcl],
+ [1,'lcl','LCL · BASE DAS NUVENS (m) · 125·(T−Td) [GFS real]','m',0,3000,500,PV,-9,['t2','d2'],F=>125*(F.t2-F.d2)],
  [1,'ehi','EHI · ENERGIA-HELICIDADE [GFS real]','',0,8,1,rpR,.02,['cape','hlc3'],F=>F.cape*F.hlc3/160000],
- [1,'li','ÍNDICE LEVANTADO 500–1000 hPa [GFS real]','°C',-10,6,2,PT,-9,['lftx'],F=>F.lftx],
+ [1,'li','ÍNDICE LEVANTADO DE SUPERFÍCIE (K) [GFS real]','K',-10,6,2,PT,-9,['lftx'],F=>F.lftx],
  [1,'tt','TOTAL TOTALS [GFS real]','',30,60,5,PH,-9,['t850','r850','t500'],F=>{const t=rpC(F.t850);return t+rpTd(t,F.r850)-2*rpC(F.t500);}],
  [1,'kidx','ÍNDICE K [GFS real]','',0,40,10,rpG,-9,['t850','r850','t700','r700','t500'],F=>{const a=rpC(F.t850),b=rpC(F.t700);return a-rpC(F.t500)+rpTd(a,F.r850)-(b-rpTd(b,F.r700));}],
  [1,'lr75','LAPSE RATE 700–500 hPa (°C/km) [GFS real]','°C/km',4,9,1,PH,-9,['t700','t500','h700','h500'],F=>(F.t700-F.t500)/((F.h500-F.h700)/1000)],
- [2,'srh1','SRH 0–1 km (m²/s²) [GFS real]','m²/s²',0,300,50,PT,-9,['hlc1'],F=>F.hlc1],
+ [1,'cape90','CAPE 0–90 hPa (J/kg) [GFS real]','J/kg',0,5000,1000,PH,.01,['cape90'],F=>F.cape90],
  [2,'w500','VENTO 500 hPa (m/s) [GFS real]','m/s',0,60,10,PV,-9,['u500','v500'],F=>rpH(F.u500,F.v500)],
  [2,'w250','JATO 250 hPa (m/s) [GFS real]','m/s',0,90,10,PV,-9,['u250','v250'],F=>rpH(F.u250,F.v250)],
  [2,'w850','VENTO 850 hPa (m/s) [GFS real]','m/s',0,40,10,PV,-9,['u850','v850'],F=>rpH(F.u850,F.v850)],
@@ -6667,7 +6668,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
    const url=capeUrl(src,run,res,fh),ix=await capeHttp(url+'.idx',{},15000);
    if(!ix.ok)throw new Error('índice HTTP '+ix.status);
    const L=(await ix.text()).split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split(':')),K={};
-   for(const n of miss){const [v,re]=rpF[n],k=L.findIndex(p=>p[3]===v&&re.test(p[4]));if(k<0){if(rpO.has(n)){K[n]=-1;continue;}throw new Error(n+' ('+v+') ausente no GFS '+res);}K[n]=k;}
+   for(const n of miss){const k=rpK(L,n);if(k<0){if(rpO.has(n)){K[n]=-1;continue;}throw new Error(n+' ('+rpF[n][0]+') ausente no GFS '+res);}K[n]=k;}
    await Promise.all(miss.map(async n=>{const k=K[n];if(k<0){out[n]=null;FLc.set(kk(n),null);return;}const off=Number(L[k][1]),nx=L[k+1]?Number(L[k+1][1]):NaN,r=await capeHttp(url,{headers:{Range:'bytes='+off+'-'+(Number.isFinite(nx)?nx-1:'')}},60000);
     if(r.status!==206){try{r._ctl.abort();}catch(_){}throw new Error('GRIB HTTP '+r.status);}
     const o=gdfCrop(parseGrib2Field(await r.arrayBuffer()));o.src=src.id;o.res=res;FLc.set(kk(n),o);out[n]=o;}));
@@ -6693,18 +6694,22 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
  // ---- Extensão 390–456 h: GEFS controle (gec00, 0,50°, rodada 00Z, saída de 6 em 6 h, vai até 840 h). Dado real; campo ausente = quadro descartado. ----
  const GEFS_SRC=[{id:'AWS',u:(r,f,t)=>'https://noaa-gefs-pds.s3.amazonaws.com/gefs.'+r.ymd+'/00/atmos/pgrb2'+t+'p5/gec00.t00z.pgrb2'+t+'.0p50.f'+String(f).padStart(3,'0')},
   {id:'NOMADS',u:(r,f,t)=>'https://nomads.ncep.noaa.gov/pub/data/nccf/com/gens/prod/gefs.'+r.ymd+'/00/atmos/pgrb2'+t+'p5/gec00.t00z.pgrb2'+t+'.0p50.f'+String(f).padStart(3,'0')}];
- async function gefsFindRun(){const n=new Date(),p2=x=>String(x).padStart(2,'0');
+ async function gefsFindRun(tv){const n=new Date(),p2=x=>String(x).padStart(2,'0');
   for(let d=0;d<4;d++){const t=Date.UTC(n.getUTCFullYear(),n.getUTCMonth(),n.getUTCDate()-d),dt=new Date(t),r={time:t,ymd:dt.getUTCFullYear()+p2(dt.getUTCMonth()+1)+p2(dt.getUTCDate()),hh:'00'};
-   for(const src of GEFS_SRC){try{const x=await capeHttp(src.u(r,6,'a')+'.idx',{},12000);if(x.ok)return r;}catch(_){}}}
+   const gl=Math.round((tv-t)/36e5);for(const src of GEFS_SRC){try{const x=await capeHttp(src.u(r,gl,'a')+'.idx',{},12000);if(x.ok)return r;}catch(_){}}}
   throw new Error('rodada 00Z do GEFS não encontrada na NOAA');}
- async function gdfFrameG(grun,gf,names){
+ async function gdfFrameG(grun,gf,names0){
+  const dv=names0.includes('d2'),names=dv?[...new Set(names0.filter(n=>n!=='d2').concat(['t2','rh2']))]:names0,out=await gdfFrameG0(grun,gf,names);
+  if(dv){const T=out.t2,R=out.rh2,v=new Float32Array(T.vals.length);for(let i=0;i<v.length;i++)v[i]=rpTd(T.vals[i]-273.15,R.vals[i])+273.15;out.d2={rows:T.rows,cols:T.cols,step:T.step,vals:v,src:T.src,res:T.res};}
+  return out;}
+ async function gdfFrameG0(grun,gf,names){
   const kk=n=>'G'+grun.ymd+'|'+gf+'|'+n,out={};let left=names.filter(n=>{if(FLc.has(kk(n))){out[n]=FLc.get(kk(n));return false;}return true;});
   if(!left.length)return out;const errs=[];
   for(const src of GEFS_SRC){try{
    for(const t of ['a','b']){if(!left.length)break;
     const url=src.u(grun,gf,t),ix=await capeHttp(url+'.idx',{},15000);if(!ix.ok)throw new Error('índice '+t+' HTTP '+ix.status);
     const L=(await ix.text()).split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split(':')),K={};
-    for(const n of left){const [v,re]=rpF[n],k=L.findIndex(p=>p[3]===v&&re.test(p[4]));if(k>=0)K[n]=k;}
+    for(const n of left){const k=rpK(L,n);if(k>=0)K[n]=k;}
     await Promise.all(Object.keys(K).map(async n=>{const k=K[n],off=Number(L[k][1]),nx=L[k+1]?Number(L[k+1][1]):NaN,r=await capeHttp(url,{headers:{Range:'bytes='+off+'-'+(Number.isFinite(nx)?nx-1:'')}},60000);
      if(r.status!==206){try{r._ctl.abort();}catch(_){}throw new Error('GRIB HTTP '+r.status);}
      const o=gdfCrop(parseGrib2Field(await r.arrayBuffer()));o.src='GEFS '+src.id;o.res='0p50';FLc.set(kk(n),o);out[n]=o;}));
@@ -6715,7 +6720,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   throw new Error(errs.slice(0,2).join(' | '));}
  async function gefsFrame(f){const R=RP[RC2.prod];
   if(RC2.sg||!R){if(!R&&!RC2.note)RC2.note='GEFS (390–456 h) não tem refletividade: só até 384 h';return;}
-  try{if(!RC2.grun)RC2.grun=await gefsFindRun();f.F=await gdfFrameG(RC2.grun,Math.round((f.valid-RC2.grun.time)/36e5),R.need.concat(R.opt||[]));f.data=f.F[R.need[0]];f.src='GEFS';RC2.loaded++;}
+  try{if(!RC2.grun)RC2.grun=await gefsFindRun(RC2.frames[RC2.frames.length-1].valid);f.F=await gdfFrameG(RC2.grun,Math.round((f.valid-RC2.grun.time)/36e5),R.need.concat(R.opt||[]));f.data=f.F[R.need[0]];f.src='GEFS';RC2.loaded++;}
   catch(e){f.err=String(e&&e.message||e);if(/ausente no GEFS|não encontrada/.test(f.err)){RC2.sg=true;RC2.note='GEFS não tem '+f.err.replace(/^\w+: /,'').replace(/ ausente no GEFS.*/,'')+': este mapa vai só até 384 h';}}}
  const rpSC=[[5,129,138,159],[10,70,92,159],[15,91,160,200],[20,75,210,150],[25,14,183,22],[30,8,138,7],[35,39,108,7],[37.5,168,172,7],[40,248,219,13],[45,252,165,9],[48,247,142,8],[50,240,2,5],[55,160,3,5],[59.9,131,2,6],[60,254,245,245],[65,244,100,245],[70,152,1,240],[74.9,39,38,174],[75,9,173,171],[87.5,2,60,70]];
  function rpCol(d){const S=rpSC;if(d<=S[0][0])return S[0].slice(1);for(let i=0;i<S.length-1;i++){const a=S[i],b=S[i+1];if(d<=b[0]){const t=(d-a[0])/(b[0]-a[0]);return[a[1]+(b[1]-a[1])*t,a[2]+(b[2]-a[2])*t,a[3]+(b[3]-a[3])*t];}}return S[S.length-1].slice(1);}
