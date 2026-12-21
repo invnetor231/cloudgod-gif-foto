@@ -23123,8 +23123,9 @@ const novo=q=>{const c=document.createElement('canvas');c.width=q.W;c.height=q.H
 async function gerar(){
  if(!ret||gerando)return;
  const ir=currentProduct==='brightness';
- const serve=ir?frames[0]?.gibs:['maxcappi','03km','07km','05km','10km','infrared'].includes(currentProduct)&&map.hasLayer(radarGroup)&&frames[0]?.images;
- if(!serve)return dizer('Este produto ainda não gera GIF. Escolha MAXCAPPI, um CAPPI ou um satélite (infravermelho ou IR Longwave) e espere carregar.');
+ const serve=window.cgSimeparMotion?.active()?false:ir?frames[0]?.gibs:['maxcappi','03km','07km','05km','10km','infrared'].includes(currentProduct)&&map.hasLayer(radarGroup)&&frames[0]?.images;
+ if(typeof GIF!=='function')return dizer('O codificador de GIF não carregou. Recarregue a página.');
+ if(!serve)return gerarUniversal();
  if(typeof GIF!=='function')return dizer('O codificador de GIF não carregou. Confira a internet e recarregue a página.');
  const meu=++ficha,vivo=()=>meu===ficha;let worker;
  gerando=true;liberar();
@@ -23178,6 +23179,107 @@ async function gerar(){
   mostrar(blob);dizer('GIF pronto.');
  }catch(e){if(vivo())dizer('Não foi possível gerar o GIF: '+e.message+'.');}
  finally{if(worker)URL.revokeObjectURL(worker);if(vivo()){gerando=false;liberar();}}
+}
+/* GIF para os demais produtos: Simepar pelo proxy; o resto é copiado das camadas visíveis do mapa */
+const fotos=new Map();
+function abrirImg(src){
+ if(!fotos.has(src)){
+  const local=/^(data:|blob:|\/(?!\/))/.test(src);
+  const com=local?src:src+(src.includes('?')?'&':'?')+'cg=1';
+  fotos.set(src,imagem(com,!local).catch(async()=>imagem(radarExportSafeUrl(src),true)).catch(()=>null));
+ }
+ return fotos.get(src);
+}
+function limparSimepar(img,corte){ /* mesma chave de cor do filtro da tela */
+ const c=document.createElement('canvas');c.width=img.naturalWidth;c.height=img.naturalHeight;
+ const g=c.getContext('2d');g.drawImage(img,0,0);
+ const d=g.getImageData(0,0,c.width,c.height),p=d.data;
+ for(let k=0;k<p.length;k+=4){
+  const m=Math.min(1,2*(Math.max(p[k],p[k+1],p[k+2])-Math.min(p[k],p[k+1],p[k+2]))/255);
+  p[k+3]=Math.max(0,Math.min(1,20*m-.4*corte))*p[k+3];
+ }
+ g.putImageData(d,0,0);return c;
+}
+async function copiarTela(g,area,k){
+ const base=caixa.getBoundingClientRect(),itens=[];let falhas=0;
+ caixa.querySelectorAll('.leaflet-map-pane img,.leaflet-map-pane canvas').forEach((el,n)=>{
+  if(el.closest('.leaflet-marker-pane,.leaflet-shadow-pane,.leaflet-tooltip-pane,.leaflet-popup-pane'))return;
+  const r=el.getBoundingClientRect();let alfa=1,z=0,peso=1;
+  for(let e=el;e&&e!==caixa;e=e.parentElement){
+   const st=getComputedStyle(e);
+   if(st.display==='none'||st.visibility==='hidden')return;
+   alfa*=Number(st.opacity);
+   if(st.zIndex!=='auto'){z+=Number(st.zIndex)*peso;}
+   if(e.classList.contains('leaflet-pane')&&!e.classList.contains('leaflet-map-pane'))z+=(Number(st.zIndex)||0)*1e6;
+  }
+  if(alfa>.01&&r.width&&r.height)itens.push({el,r,alfa,z,n});
+ });
+ itens.sort((a,b)=>a.z-b.z||a.n-b.n);
+ for(const{el,r,alfa}of itens){
+  let fonte=el;
+  if(el.tagName==='IMG'){fonte=await abrirImg(el.currentSrc||el.src);if(!fonte){falhas++;continue;}}
+  else{try{const t=document.createElement('canvas');t.width=t.height=1;const x=t.getContext('2d');x.drawImage(el,0,0,1,1);x.getImageData(0,0,1,1);}catch(e){falhas++;continue;}}
+  g.globalAlpha=alfa;
+  g.drawImage(fonte,(r.left-base.left-area.x)*k,(r.top-base.top-area.y)*k,r.width*k,r.height*k);
+ }
+ g.globalAlpha=1;return falhas;
+}
+async function gerarUniversal(){
+ const meu=++ficha,vivo=()=>meu===ficha;let worker;
+ gerando=true;liberar();fotos.clear();
+ try{
+  const limites=ret.getBounds(),simepar=window.cgSimeparMotion&&window.cgSimeparMotion.active();
+  const telas=[];let falhas=0,W,H;
+  const esconder=[ret,...marcas];
+  if(simepar){
+   const q=quadro(limites);W=q.W;H=q.H;
+   dizer('Baixando o radar Simepar…');
+   const t=Math.floor(Date.now()/300000);
+   const quadros=(await Promise.all([8,7,6,5,4,3,2,1].map(n=>abrirImg((/^https?:$/.test(location.protocol)?'':'https://cloudgod-gif-foto.onrender.com')+'/api/simepar-image?n='+n+'&t='+t)))).filter(Boolean);
+   if(!quadros.length)throw new Error('o servidor não entregou as imagens do Simepar (/api/simepar-image)');
+   const fundo=novo(q),gf=fundo.getContext('2d');gf.fillStyle='#e9eef2';gf.fillRect(0,0,W,H);
+   await blocos(gf,q,baseMapLayer._url,18);
+   const b=window.cgSimeparMotion.bounds(),x=q.X(b.getWest()),y=q.Y(b.getNorth());
+   for(const img of quadros){
+    const tela=novo(q),g=tela.getContext('2d');g.drawImage(fundo,0,0);
+    g.globalAlpha=.85;g.drawImage(limparSimepar(img,window.cgSimeparMotion.cut()),x,y,q.X(b.getEast())-x,q.Y(b.getSouth())-y);
+    g.globalAlpha=1;telas.push(tela);
+   }
+  }else{
+   esconder.forEach(c=>map.removeLayer(c));
+   await new Promise(r=>setTimeout(r,200));
+   const a=map.latLngToContainerPoint(limites.getNorthWest()),z=map.latLngToContainerPoint(limites.getSouthEast());
+   const k=Math.min(3,900/Math.max(z.x-a.x,z.y-a.y));W=Math.round((z.x-a.x)*k);H=Math.round((z.y-a.y)*k);
+   let anterior='';
+   for(let n=0;n<16;n++){
+    if(!vivo())return;
+    dizer(`Capturando a animação ${n+1} de 16… não mexa no mapa.`);
+    const tela=document.createElement('canvas');tela.width=W;tela.height=H;
+    const g=tela.getContext('2d');g.fillStyle='#e9eef2';g.fillRect(0,0,W,H);
+    falhas+=await copiarTela(g,a,k);
+    const atual=tela.toDataURL('image/jpeg',.5);
+    if(atual!==anterior){telas.push(tela);anterior=atual;}
+    await new Promise(r=>setTimeout(r,550));
+   }
+  }
+  if(!vivo())return;
+  dizer('Codificando o GIF…');
+  worker=URL.createObjectURL(new Blob(['importScripts("https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js");'],{type:'application/javascript'}));
+  const gif=new GIF({workers:2,quality:10,width:W,height:H,workerScript:worker,repeat:0});
+  telas.forEach((tela,n)=>{
+   const g=tela.getContext('2d');g.fillStyle='#000a';g.fillRect(0,H-22,W,22);g.fillStyle='#fff';g.font='700 12px Arial';
+   g.fillText('CLOUDGOD · '+(simepar?'SIMEPAR':currentProduct)+' · © contribuidores do mapa',6,H-7,W-12);
+   gif.addFrame(tela,{delay:n===telas.length-1?1500:600,copy:true});
+  });
+  const blob=await new Promise((ok,no)=>{gif.on('finished',ok);setTimeout(()=>no(new Error('a codificação demorou demais')),180000);gif.render();});
+  if(!vivo())return;
+  mostrar(blob);
+  dizer(falhas?'GIF pronto, mas algumas imagens bloqueadas pela fonte ficaram de fora.':telas.length<2?'GIF pronto (só 1 quadro: ligue a animação para ter movimento).':'GIF pronto.');
+ }catch(e){if(vivo())dizer('Não foi possível gerar o GIF: '+e.message+'.');}
+ finally{
+  if(vivo())[ret,...marcas].forEach(c=>{if(c&&!map.hasLayer(c))c.addTo(map);});
+  if(worker)URL.revokeObjectURL(worker);if(vivo()){gerando=false;liberar();}
+ }
 }
 function mostrar(blob){
  const url=URL.createObjectURL(blob),v=document.createElement('div');
