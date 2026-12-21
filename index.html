@@ -1388,7 +1388,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
       <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>RES-GOD</strong><small>Resolução de radar bruto, igual à imagem de referência.</small><em style="margin-right:10px">RES: 340M</em><em>QUALIDADE: 3K</em></button>
     </div>
     <div class="startup-bottom-grid">
-      <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option></select></label>
+      <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option><option value="cartodark">CARTO ESCURO</option></select></label>
       <div class="startup-engine-state"><span class="startup-engine-icon">⌁</span><div><b>MOTOR TURBO</b><small>Inicialização automática em segundo plano</small></div><i>ATIVO</i></div>
     </div>
     <div class="startup-actions startup-actions-v2">
@@ -1445,7 +1445,7 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
     <div class="cg-overview-date" id="cgDashboardDate">HORÁRIO LOCAL</div>
     <div class="cg-central-actions" aria-label="Mapa e conta">
       <label class="cg-central-map-label" for="cgDashboardMapMode">MAPA DO DASHBOARD CENTRAL</label>
-      <select id="cgDashboardMapMode" aria-label="Escolher mapa" onchange="setBaseMap(this.value)"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option></select>
+      <select id="cgDashboardMapMode" aria-label="Escolher mapa" onchange="setBaseMap(this.value)"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option><option value="cartodark">CARTO ESCURO</option></select>
       <div class="cg-central-account-actions"><button type="button" class="secondary" onclick="cgToggleLivePanel(true)">ENTRAR</button><button type="button" class="primary" onclick="cgToggleLivePanel(true)">CRIAR CONTA</button></div>
     </div>
     <div class="cg-overview-live"><i></i> PAINEL CLOUDGOD</div>
@@ -7607,6 +7607,8 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
  </div>
 </section></div><div class="cg-tab-content" data-tab-content="ferramentas"><section class="panel export-panel cg-search-item" data-search-item="1">
 <h3>EXPORTAÇÃO METEOROLÓGICA</h3>
+<div class="export-help"><b>GIF • MEDIR ÁREA</b><br/>Marque a área no mapa (2 toques, em cantos opostos) e gere o GIF só dela.</div>
+<button class="primary" id="gifAreaBtn" type="button" style="margin-bottom:12px">GIF • MEDIR ÁREA</button>
 <div class="export-help"><b>FOTO DE ULTRA RESOLUÇÃO 1:1</b><br/>Ative a ferramenta e toque no centro da região desejada do mapa. A captura será exportada em PNG quadrado de 3072 × 3072 pixels, com as camadas visíveis. A ampliação não inventa detalhes que não existam no raster original.</div>
 <button class="primary" id="photoModeButton" onclick="toggleUltraPhotoMode()">FOTO DE ULTRA RESOLUÇÃO</button>
 <div class="export-help" style="margin-top:12px"><b>GIF · AMÉRICA DO SUL</b><br/>Enquadra a América do Sul e anima os quadros temporais reais de reflectividade carregados da REDEMET, em loop contínuo.</div>
@@ -8268,7 +8270,7 @@ function cgSchedule3DOverlaySync(){
 }
 
 function setBaseMap(mode){
- mode=(mode==="esri"||mode==="street"||mode==="carto")?mode:"street";
+ mode=(mode==="esri"||mode==="street"||mode==="carto"||mode==="cartodark")?mode:"street";
  const host=document.getElementById("map");
  const start=document.getElementById("startupMapMode");
  const dashboard=document.getElementById("cgDashboardMapMode");
@@ -8296,13 +8298,14 @@ function setBaseMap(mode){
    attribution:"Tiles © Esri — Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community",
    maxZoom:19,crossOrigin:true
   }).addTo(map);
- }else if(mode==="carto"){baseMapLayer=L.tileLayer("https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16",{attribution:"© OpenStreetMap contributors © CARTO",maxZoom:19}).addTo(map);}else{
+ }else if(mode==="carto"||mode==="cartodark"){baseMapLayer=L.tileLayer("https://basemaps.cartocdn.com/rastertiles/"+(mode==="cartodark"?"dark_all":"light_all")+"/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16",{attribution:"© OpenStreetMap contributors © CARTO",maxZoom:19}).addTo(map);}else{
   baseMapLayer=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
    attribution:"© OpenStreetMap contributors",maxZoom:19
   }).addTo(map);
  }
+ baseMapLayer.setZIndex(0);
  const sub=document.getElementById("subtitle");
- if(sub)sub.textContent=(mode==="esri"?"ESRI":mode==="carto"?"CARTO CLARO":"OPENSTREETMAP")+" · BRASIL · MAPA 2D";
+ if(sub)sub.textContent=(mode==="esri"?"ESRI":mode==="carto"?"CARTO CLARO":mode==="cartodark"?"CARTO ESCURO":"OPENSTREETMAP")+" · BRASIL · MAPA 2D";
  requestAnimationFrame(()=>map.invalidateSize({pan:false,animate:false}));
 }
 
@@ -9897,7 +9900,7 @@ document.addEventListener("DOMContentLoaded",()=>{
  const startMap=document.getElementById("startupMapMode");
  let savedMap="street";
  try{savedMap=localStorage.getItem("cgMapMode")||"street";}catch(e){}
- if(!["esri","street","carto"].includes(savedMap))savedMap="street";
+ if(!["esri","street","carto","cartodark"].includes(savedMap))savedMap="street";
  if(startMap)startMap.value=savedMap;
  const dashboardMap=document.getElementById("cgDashboardMapMode");
  if(dashboardMap)dashboardMap.value=savedMap;
@@ -15388,7 +15391,7 @@ clearRadiosonde=function(){
  function initMap3D(){
   if(areaMap)return;
   areaMap=L.map("cloud3dAreaMap",{zoomControl:true,attributionControl:true,preferCanvas:true,zoomSnap:0.1,zoomDelta:0.2});
-  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap"}).addTo(areaMap);
+  L.tileLayer(baseMapLayer._url,{maxZoom:19,attribution:baseMapLayer.options.attribution}).addTo(areaMap);
   renderer=new THREE.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:"low-power"});
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.1));
   scene=new THREE.Scene();camera=new THREE.PerspectiveCamera(43,1,1,50000);
@@ -18425,7 +18428,7 @@ function mercY(lat,z){const s=Math.sin(clamp(lat,-85,85)*RAD);return (.5-Math.lo
 const TILE_URLS={
  esri:(z,x,y)=>`https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${y}/${x}`,
  osm :(z,x,y)=>`https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
- carto:(z,x,y)=>`https://basemaps.cartocdn.com/rastertiles/light_all/${z}/${x}/${y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16`
+ carto:(z,x,y)=>`https://basemaps.cartocdn.com/rastertiles/dark_all/${z}/${x}/${y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16`
 };
 function loadTileImg(url){return new Promise((res,rej)=>{const i=new Image();i.crossOrigin="anonymous";i.onload=()=>res(i);i.onerror=()=>rej(new Error("tile"));i.src=url;});}
 async function buildGround(F,kind,id){
@@ -19199,7 +19202,7 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
  function close(){
   if(!open)return;
   open=false;request++;clearTimeout(timer);clearInterval(refresh);clear();
-  box.style.display="none";map.removeLayer(osm);
+  box.style.display="none";map.removeLayer(osm);map.attributionControl.removeAttribution("radar SIMEPAR");
   radarGroup.addTo(map);
  }
  function apply(){
@@ -19226,7 +19229,7 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   if(sub)sub.textContent="SIMEPAR · MOSAICO DE RADAR · PARANÁ";
   open=true;playing=true;play.textContent="PAUSAR";label.textContent="Carregando…";
   map.removeLayer(radarGroup);
-  osm.addTo(map);
+  map.attributionControl.addAttribution("radar SIMEPAR");
   box.style.display="block";
   map.setView(SITE,6);
   load();
@@ -19446,7 +19449,6 @@ $("vrOff").onclick=()=>{stop();req++;if(layer)map.removeLayer(layer);layer=null;
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===KEY));
   const sub=document.getElementById("subtitle");if(sub)sub.textContent="MOSAICO DE RADAR · SUPER RESOLUÇÃO";
   open=true;playing=true;q("play").textContent="Pausar";box.style.display="block";
-  map.getContainer().classList.add("cg-bw");
   load();refresh=setInterval(load,300000);
  };
 })();
@@ -20904,18 +20906,13 @@ self.onmessage=async function(e){
 })();
 </script>
 <script>
-// SUPER RES: fundo de satélite com divisas por cima do radar; ao sair, volta o mapa anterior
+// SUPER RES: divisas por cima do radar (o mapa de fundo é o que a pessoa escolheu)
 (function(){
  const ESRI="https://server.arcgisonline.com/ArcGIS/rest/services/";
  const pane=map.createPane("cgSrLabels");pane.style.zIndex=420;pane.style.pointerEvents="none";
  const labels=L.tileLayer(ESRI+"Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{pane:"cgSrLabels",maxZoom:19,crossOrigin:"anonymous",attribution:"Tiles © Esri"});
  setInterval(()=>{
   const on=currentRenderQuality==="superres"&&!/brightness|infrared/i.test(String(currentProduct));
-  const base=baseMapLayer;
-  if(base&&base.setUrl){
-   if(on&&base._url.indexOf("World_Imagery")<0){base.cgOldUrl=base._url;base.setUrl(ESRI+"World_Imagery/MapServer/tile/{z}/{y}/{x}");}
-   else if(!on&&base.cgOldUrl){base.setUrl(base.cgOldUrl);base.cgOldUrl=null;}
-  }
   if(on&&!map.hasLayer(labels))labels.addTo(map);
   else if(!on&&map.hasLayer(labels))map.removeLayer(labels);
  },700);
@@ -21276,15 +21273,16 @@ function status(text){if(box)box.querySelector("[data-st]").textContent=text;}
  }
  /* fundo escolhido por quem usa; a escolha fica salva no aparelho */
 const BASES={
-esri:{nome:"ESRI 2026",url:SAT,att:"Tiles © Esri"},
-osm:{nome:"OSM",url:"https://tile.openstreetmap.org/{z}/{x}/{y}.png",att:"© OpenStreetMap"},
-dark:{nome:"ESCURO",url:"https://basemaps.cartocdn.com/rastertiles/light_all/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16",att:"© OpenStreetMap © CARTO"}
+esri:{nome:"ESRI",modo:"esri"},
+osm:{nome:"OSM",modo:"street"},
+claro:{nome:"CLARO",modo:"carto"},
+dark:{nome:"ESCURO",modo:"cartodark"}
 };
-function savedBase(){try{const v=localStorage.getItem("cgsvBase");if(BASES[v])return v;}catch(_){}return "esri";}
+function savedBase(){let m="street";try{m=localStorage.getItem("cgMapMode")||m;}catch(_){}return Object.keys(BASES).find(k=>BASES[k].modo===m)||"osm";}
 function setBase(id){
-if(sat)map.removeLayer(sat);
-sat=L.tileLayer(BASES[id].url,{maxZoom:19,attribution:BASES[id].att}).addTo(map);sat.setZIndex(5);
-try{localStorage.setItem("cgsvBase",id);}catch(_){}
+const sub=document.getElementById("subtitle"),titulo=sub&&sub.textContent;
+setBaseMap(BASES[id].modo);
+if(sub)sub.textContent=titulo;
 if(box)box.querySelectorAll("[data-base]").forEach(x=>mark(x,x.dataset.base===id));
 }
 function mark(btn,on){btn.setAttribute("aria-pressed",on);btn.style.background=on?"#1d7fe0":"#10243a";}
@@ -21299,7 +21297,6 @@ return row;
 }
 function show(){
   open=true;fitted=false;looping=false;steps=[];step=0;
-  setBase(savedBase());
   control=L.control({position:"bottomleft"});
   control.onAdd=()=>{
    box=el("cgsv-box");
@@ -21622,7 +21619,6 @@ return on.length?" · SIMEPAR "+Math.min(42,on[0].frames.length)+"/42":off?" · 
  }
  function show(){
   open=true;fitted=false;looping=false;steps=[];step=0;
-  sat=L.tileLayer(SAT,{maxZoom:19,attribution:"© OpenStreetMap contributors © CARTO"}).addTo(map);sat.setZIndex(5);
   control=L.control({position:"bottomleft"});
   control.onAdd=()=>{
    box=el("cgsv-box");
@@ -22815,9 +22811,9 @@ body:not(.xmas) :is(#xmasSnow,#xmasSleigh){display:none}
   <select id="f2Var" aria-label="Variável da estação"><option value="t">Temperatura °C</option><option value="d">Orvalho °C</option><option value="w">Vento km/h</option><option value="h">Umidade %</option></select>
   <button type="button" id="f2Gps">📍 Meu local</button>
   <select id="f2Vel" aria-label="Velocidade"><option value="900">0,5×</option><option value="600" selected>1×</option><option value="300">2×</option><option value="150">4×</option></select>
-  <select id="f2Base" aria-label="Mapa base"><option value="light_all">Mapa claro</option><option value="rastertiles/voyager">Mapa de ruas</option></select>
+  <select id="f2Base" aria-label="Mapa base"><option value="painel" selected>Mapa do painel</option><option value="light_all">Mapa claro</option><option value="rastertiles/voyager">Mapa de ruas</option><option value="dark_all">CARTO escuro</option></select>
   <button type="button" id="f2Med">📏 Medir</button><span id="f2Msg" role="status"></span>
-  <div class="f2leg">Chuva fraca<i></i>forte · toque no mapa para a previsão de 2 h</div>
+  <div class="f2leg">Cores conforme a escala de cada radar · toque no mapa para a previsão de 2 h</div>
  </div>
 </div>
 <script>
@@ -22847,26 +22843,160 @@ const flocos=Array.from({length:innerWidth<700?55:120},()=>({x:Math.random(),y:M
  for(const f of flocos){f.y=(f.y+f.v/900)%1;cx.beginPath();cx.arc(f.x*cv.width+Math.sin(t/900+f.r*9)*12,f.y*cv.height,f.r,0,7);cx.fill();}
 })(0);
 /* NOWCASTING F2 */
-let base,map,host,frames=[],radar=[],sat,est,dados=[],timer,medir=false,pts=[],linha;
+let base,map,frames=[],est,dados=[],timer,medir=false,pts=[],linha;
 const op=()=>$('f2Op').value/100;
+/* cada horário do satélite tem a sua camada; os radares são desenhados juntos num único canvas */
+const cacheS=new Map(),imgs=new Map();
+let radares=new Map(),satAtual=null,espera=0,cvR,agendado=0;
+/* GIBS publica com atraso: procura a imagem mais nova que já existe (bloco sobre o Brasil com pixels) */
+function satExiste(ms){
+ return new Promise(ok=>{
+  const i=new Image(),fim=v=>{clearTimeout(t);ok(v)},t=setTimeout(()=>fim(false),12000);
+  i.crossOrigin='anonymous';
+  i.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');g.drawImage(i,0,0,32,32);
+   const d=g.getImageData(0,0,32,32).data;let n=0;for(let k=0;k<d.length;k+=4)if(d[k+3]>0&&d[k]+d[k+1]+d[k+2]>30)n++;fim(n>500)}catch(e){fim(true)}};
+  i.onerror=()=>fim(false);
+  i.src=`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/${new Date(ms).toISOString().slice(0,19)}Z/GoogleMapsCompatible_Level6/3/4/2.png`;
+ });
+}
+async function atrasoSat(fim){
+ const k=(await Promise.all(Array.from({length:18},(_,n)=>satExiste(fim-n*6e5)))).indexOf(true);
+ return k<0?36e5:k*6e5;
+}
+const pronta=l=>l&&l.ok>0&&!l.isLoading();
+const boa=i=>i&&i.complete&&i.naturalWidth>0;
+const redesenhar=()=>{if(!agendado)agendado=requestAnimationFrame(()=>{agendado=0;desenhar()})};
+function imagem(url){
+ let i=imgs.get(url);
+ if(!i){i=new Image();i.onload=i.onerror=redesenhar;i.src=url;imgs.set(url,i);}
+ return i;
+}
+/* imagens de um radar válidas para o quadro n, da mais nova para a mais velha (até 60 min) */
+function validas(r,n){
+ const lim=n===frames.length-1?Date.now():frames[n].time*1000;
+ return r.q.filter(x=>x.t<=lim&&lim-x.t<=36e5).reverse();
+}
+function camada(cache,chave,url,opcoes){
+ let l=cache.get(chave);if(l)return l;
+ l=L.tileLayer(url,{opacity:0,keepBuffer:4,...opcoes});l.ok=0;
+ l.on('tileload',()=>l.ok++).on('load',()=>mostrar());
+ cache.set(chave,l);l.addTo(map);return l;
+}
+/* SIMEPAR: 8 imagens sem horário (1 = mais nova, ~6 min entre elas), com o mapa embutido filtrado por cor */
+let simepar=[];
+async function carregarSimepar(){
+ const agora=Date.now(),carimbo=Math.floor(agora/3e5);
+ const lista=(await Promise.all([8,7,6,5,4,3,2,1].map(n=>new Promise(ok=>{
+  const i=new Image(),fim=v=>{clearTimeout(t);ok(v)},t=setTimeout(()=>fim(null),30000);
+  i.referrerPolicy='no-referrer';i.onload=()=>fim({i,t:agora-(n-1)*36e4});i.onerror=()=>fim(null);
+  i.src=`https://lb01.simepar.br/riak/pgw-radar/product${n}.jpeg?t=${carimbo}`;
+ })))).filter(Boolean);
+ if(!lista.length)throw new Error('sem imagens');
+ const cal={w:960,x:0,y:0};try{Object.assign(cal,JSON.parse(localStorage.getItem('cgSimeparCal')||'{}'))}catch(e){}
+ const lat=-25.5058,c=L.CRS.EPSG3857.project(L.latLng(lat,-50.3617)),k=1000/Math.cos(lat*Math.PI/180),
+  x=c.x+cal.x*k,y=c.y+cal.y*k,w=cal.w*k/2,h=w*lista[0].i.naturalHeight/lista[0].i.naturalWidth;
+ const b=L.latLngBounds(L.CRS.EPSG3857.unproject(L.point(x-w,y-h)),L.CRS.EPSG3857.unproject(L.point(x+w,y+h)));
+ const antigas=simepar;
+ simepar=lista.map(({i,t})=>{const l=L.imageOverlay(i,b,{pane:'f2radar',opacity:0,interactive:false}).addTo(map);l.getElement().style.filter='url(#simeparKey)';return{t,l};});
+ desenhar();antigas.forEach(a=>a.l.remove());
+}
+function desenharSimepar(){
+ const n=+$('f2Time').value,lim=n===frames.length-1?Date.now():frames[n].time*1000;
+ const atual=$('f2R').checked&&simepar.filter(a=>a.t<=lim&&lim-a.t<=18e5).pop();
+ for(const a of simepar){const o=a===atual?op():0;if(a.l.options.opacity!==o)a.l.setOpacity(o);}
+}
+function desenhar(){
+ if(!map||!cvR||!frames.length)return;
+ const s=map.getSize(),d=Math.min(window.devicePixelRatio||1,2),g=cvR.getContext('2d');
+ if(cvR.width!==Math.round(s.x*d)||cvR.height!==Math.round(s.y*d)){
+  cvR.width=Math.round(s.x*d);cvR.height=Math.round(s.y*d);cvR.style.width=s.x+'px';cvR.style.height=s.y+'px';}
+ L.DomUtil.setPosition(cvR,map.containerPointToLayerPoint([0,0]));
+ g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,s.x,s.y);
+ desenharSimepar();
+ if(!$('f2R').checked)return;
+ g.globalAlpha=op();g.imageSmoothingEnabled=false;
+ const n=+$('f2Time').value;
+ for(const r of [...radares.values()].sort((a,b)=>a.z-b.z)){
+  const x=validas(r,n).find(x=>boa(imgs.get(x.url)));if(!x)continue;
+  const a=map.latLngToContainerPoint([x.b[2],x.b[1]]),z=map.latLngToContainerPoint([x.b[0],x.b[3]]);
+  g.drawImage(imgs.get(x.url),a.x,a.y,z.x-a.x,z.y-a.y);
+ }
+}
+function trocar(cache,atual,alvo,ligado,opacidade){
+ if(alvo&&(pronta(alvo)||!atual||![...cache.values()].includes(atual)))atual=alvo;
+ if(atual&&!atual.ok&&!atual.isLoading())atual=[...cache.values()].reverse().find(pronta)||atual; /* horário sem imagem publicada */
+ for(const l of cache.values()){const o=ligado&&l===atual?opacidade:0;if(l.options.opacity!==o)l.setOpacity(o);}
+ return atual;
+}
 function mostrar(){
  const i=+$('f2Time').value,f=frames[i];if(!f)return;
- radar.forEach((l,n)=>l.setOpacity(n===i&&$('f2R').checked?op():0));
- $('f2Clock').textContent=new Date(f.time*1000).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
- /* GIBS publica com atraso: usa no máximo agora − 60 min */
- const t=Math.floor(Math.min(f.time*1000,Date.now()-36e5)/6e5)*6e5;
- const url=`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/${new Date(t).toISOString().slice(0,19)}Z/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`;
- if(sat._url!==url)sat.setUrl(url);
- sat.setOpacity($('f2S').checked?op()*.7:0);
+ desenhar();
+ satAtual=trocar(cacheS,satAtual,cacheS.get(f.sat),$('f2S').checked,op()*.7);
+ const hm=ms=>new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+ $('f2Clock').textContent=hm(f.time*1000)+($('f2S').checked&&f.sat!==f.time*1000?' · IR '+hm(f.sat):'');
+}
+function limpar(cache,usadas,atual){
+ for(const [k,l] of cache)if(!usadas.has(k)&&l!==atual){l.remove();cache.delete(k);}
+}
+async function json(url){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
+ try{const r=await fetch(url,{cache:'no-store',signal:c.signal});if(!r.ok)throw new Error('HTTP '+r.status);return await r.json();}
+ finally{clearTimeout(t);}
+}
+const juntar=(m,k,z,q)=>{if(!m.has(k))m.set(k,{z,q:[]});m.get(k).q.push(q);};
+async function redemet(){
+ const j=await json(API.maxcappi+'?'+new URLSearchParams({api_key:API_KEY,data:utcHour(),anima:'15'}));
+ const m=new Map();
+ for(const f of parseRadarResponse(j,utcHour()).frames){
+  const s=String(f.time).trim(),t=Date.parse(s.replace(' ','T')+(/(z|[+-]\d\d:?\d\d)$/i.test(s)?'':'Z'));
+  if(!t)continue;
+  for(const im of f.images){const b=[...im.bounds[0],...im.bounds[1]];juntar(m,'R'+b.join(),2,{t,url:im.url,b});}
+ }
+ return m;
+}
+async function inpe(){
+ const iso=t=>new Date(t).toISOString().slice(0,19)+'Z',agora=Date.now(),m=new Map();
+ let url='https://data.inpe.br/bdc/stac/v1/collections/br-weather-radar-cappi-1/items?limit=500&bbox=-75,-35,-33,6&datetime='+iso(agora-3*36e5)+'/'+iso(agora+6e5);
+ for(let p=0;p<15&&url;p++){
+  const j=await json(url);
+  for(const f of j.features||[]){
+   const pr=f.properties||{},th=f.assets?.thumbnail?.href,t=Date.parse(pr.datetime||pr.start_datetime),x=f.bbox;
+   if(th&&x&&t)juntar(m,'I'+(pr.owner||'')+'/'+(pr.radar||x.join()),1,{t,url:th.replace(/^http:/,'https:'),b:[x[1],x[0],x[3],x[2]]});
+  }
+  const prox=(j.links||[]).find(l=>l.rel==='next'&&l.href);url=prox?new URL(prox.href,url).href:null;
+ }
+ return m;
 }
 async function carregar(){
- try{
-  const j=await(await fetch('https://api.rainviewer.com/public/weather-maps.json',{cache:'no-store'})).json();
-  host=j.host;frames=j.radar.past;
-  radar.forEach(l=>l.remove());
-  radar=frames.map(f=>L.tileLayer(`${host}${f.path}/256/{z}/{x}/{y}/2/1_1.png`,{opacity:0,maxNativeZoom:7,zIndex:5,attribution:'RainViewer'}).addTo(map));
-  $('f2Time').max=$('f2Time').value=frames.length-1;mostrar();$('f2Msg').textContent='';
- }catch(e){$('f2Msg').textContent='Radar indisponível agora.'}
+ const fim=Math.floor(Date.now()/6e5)*6e5,atraso=await atrasoSat(fim);
+ frames=Array.from({length:13},(_,k)=>({time:(fim-(12-k)*6e5)/1000}));
+ /* o satélite percorre as suas 2 h mais recentes, um quadro diferente por passo: não trava no fim */
+ for(const f of frames){f.sat=f.time*1000-atraso;
+  camada(cacheS,f.sat,`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/${new Date(f.sat).toISOString().slice(0,19)}Z/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,{maxNativeZoom:6,zIndex:3,attribution:'NASA GIBS'});}
+ limpar(cacheS,new Set(frames.map(f=>f.sat)),satAtual);
+ $('f2Time').max=$('f2Time').value=frames.length-1;mostrar();
+ if(!radares.size)$('f2Msg').textContent='Carregando radares…';
+ const total={REDEMET:0,INPE:0},falhas=[];let pr='';
+ await Promise.all([carregarSimepar().then(()=>{pr=' · SIMEPAR'},()=>{falhas.push('SIMEPAR')}),...[['REDEMET','R',redemet],['INPE','I',inpe]].map(async([nome,p,buscar])=>{
+  try{
+   const m=await buscar();
+   for(const k of [...radares.keys()])if(k[0]===p)radares.delete(k);
+   for(const [k,r] of m){r.q.sort((a,b)=>a.t-b.t);radares.set(k,r);}
+   for(let n=frames.length-1;n>=0;n--)for(const r of m.values()){const x=validas(r,n)[0];if(x)imagem(x.url);}
+   total[nome]=m.size;redesenhar();
+  }catch(e){falhas.push(nome);}
+ })]);
+ const usadas=new Set([...radares.values()].flatMap(r=>r.q.map(x=>x.url)));
+ for(const u of imgs.keys())if(!usadas.has(u))imgs.delete(u);
+ $('f2Msg').textContent=`Radares ativos: REDEMET ${total.REDEMET} · INPE ${total.INPE}${pr}`+(falhas.length?' · sem resposta: '+falhas.join(' e '):'');
+}
+function avancar(){
+ if(!frames.length)return;
+ const r=$('f2Time'),n=(+r.value+1)%frames.length;
+ const sat=cacheS.get(frames[n].sat);
+ const faltam=($('f2S').checked&&sat&&sat.isLoading())||($('f2R').checked&&[...radares.values()].some(x=>{const q=validas(x,n)[0];return q&&!imagem(q.url).complete}));
+ if(faltam&&espera<10){espera++;return;}
+ espera=0;r.value=n;mostrar();
 }
 function marcar(){
  est.clearLayers();if(!$('f2E').checked)return;
@@ -22890,13 +23020,22 @@ async function prever(p){
   pop.setContent(`<b>Próximas 2 h: ${tot?tot.toFixed(1)+' mm de chuva':'sem chuva prevista'}</b><div class="f2bars">${v.map((x,i)=>`<i style="height:${(x||0)/max*100}%" title="${h[i].slice(11)}: ${x} mm"></i>`).join('')}</div>${h[0].slice(11)} – ${h[7].slice(11)}<br>${c.temperature_2m} °C · UR ${c.relative_humidity_2m}% · vento ${c.wind_speed_10m} km/h<br><small>Estimativa de modelo (Open-Meteo)</small>`);
  }catch(e){pop.setContent('Previsão indisponível agora.')}
 }
+function fundo(){
+ const v=$('f2Base').value,meu=v==='painel';
+ const url=meu?baseMapLayer._url:`https://{s}.basemaps.cartocdn.com/${v}/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16`;
+ base?.remove();
+ base=L.tileLayer(url,{maxZoom:19,zIndex:0,attribution:meu?baseMapLayer.options.attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+}
 function parar(){clearInterval(timer);timer=0;$('f2Play').textContent='▶'}
 function criar(){
  const h=location.hash.match(/f2=([\d.]+)\/(-?[\d.]+)\/(-?[\d.]+)/);
  map=L.map('f2map').setView(h?[+h[2],+h[3]]:[-14,-52],h?+h[1]:4);
- base=L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16',{attribution:'© OpenStreetMap © CARTO'}).addTo(map);
- sat=L.tileLayer('',{maxNativeZoom:6,opacity:0,zIndex:3,attribution:'NASA GIBS'}).addTo(map);
+ fundo();
  est=L.layerGroup().addTo(map);L.control.scale({imperial:false}).addTo(map);
+ const painel=map.createPane('f2radar');painel.style.zIndex=350;painel.style.pointerEvents='none';
+ cvR=L.DomUtil.create('canvas','leaflet-zoom-hide',painel);
+ map.attributionControl.addAttribution('Radar: REDEMET/DECEA · INPE (CC BY 4.0) · SIMEPAR');
+ map.on('moveend zoomend resize viewreset',desenhar);
  map.on('moveend',()=>{const c=map.getCenter();history.replaceState(null,'',`#f2=${map.getZoom()}/${c.lat.toFixed(2)}/${c.lng.toFixed(2)}`);marcar()});
  map.on('click',e=>{if(!medir)return prever(e.latlng);if(pts.length>1)pts=[];pts.push(e.latlng);linha?.remove();
   linha=L.polyline(pts,{color:'#f2c14e',dashArray:'6'}).addTo(map);
@@ -22904,18 +23043,150 @@ function criar(){
  carregar();estacoes();
  setInterval(()=>{if(!$('f2').hidden&&!timer){carregar();estacoes()}},3e5);
 }
-function abrir(){$('f2').hidden=false;if(!window.L){$('f2Msg').textContent='Mapa não carregou.';return}map?map.invalidateSize():criar()}
+function abrir(){$('f2').hidden=false;if(!window.L){$('f2Msg').textContent='Mapa não carregou.';return}map?(map.invalidateSize(),fundo()):criar()}
 $('f2Open').onclick=abrir;
 $('f2Close').onclick=()=>{parar();$('f2').hidden=true;history.replaceState(null,'',location.pathname+location.search)};
-$('f2Play').onclick=()=>{if(timer)return parar();$('f2Play').textContent='❚❚';timer=setInterval(()=>{const r=$('f2Time');r.value=(+r.value+1)%frames.length||0;mostrar()},+$('f2Vel').value)};
+$('f2Play').onclick=()=>{if(timer)return parar();$('f2Play').textContent='❚❚';timer=setInterval(avancar,+$('f2Vel').value)};
 $('f2Time').oninput=()=>{parar();mostrar()};
 $('f2R').onchange=$('f2S').onchange=$('f2Op').oninput=mostrar;
 $('f2E').onchange=$('f2Var').onchange=()=>map&&marcar();
 $('f2Vel').onchange=()=>{if(timer){parar();$('f2Play').click()}};
-$('f2Base').onchange=e=>base?.setUrl(`https://{s}.basemaps.cartocdn.com/${e.target.value}/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16`);
+$('f2Base').onchange=()=>map&&fundo();
 $('f2Gps').onclick=()=>navigator.geolocation?.getCurrentPosition(g=>{const p=L.latLng(g.coords.latitude,g.coords.longitude);map.setView(p,8);prever(p)},()=>$('f2Msg').textContent='Localização não permitida.');
 $('f2Med').onclick=e=>{medir=!medir;e.target.classList.toggle('on',medir);pts=[];linha?.remove();$('f2Msg').textContent=medir?'Toque no 1º ponto':''};
 if(location.hash.startsWith('#f2='))addEventListener('load',abrir);
+})();
+</script>
+<script>
+/* GIF • MEDIR ÁREA: só gera o GIF depois que a área é marcada no mapa */
+(()=>{
+const $=id=>document.getElementById(id);
+const entrada=$('gifAreaBtn');if(!entrada||typeof map==='undefined')return;
+const caixa=map.getContainer();
+let ativo=false,cantos=[],marcas=[],ret=null,gerando=false,ficha=0;
+const barra=document.createElement('div');
+barra.style.cssText='position:absolute;left:8px;right:8px;bottom:26px;z-index:1200;display:none;background:#fff;color:#3b0a0f;border:2px solid #c4121f;border-radius:12px;padding:8px;font:12px system-ui,sans-serif;cursor:default';
+const botao=(t,cheio)=>`<button type="button" style="flex:1;min-height:40px;border:1px solid #c4121f;border-radius:8px;font:700 11px system-ui,sans-serif;background:${cheio?'#c4121f':'#fff'};color:${cheio?'#fff':'#c4121f'}">${t}</button>`;
+barra.innerHTML='<b>GIF • MEDIR ÁREA</b><div role="status" style="margin:4px 0 6px"></div><div style="display:flex;gap:6px">'+botao('GERAR GIF',true)+botao('MARCAR DE NOVO')+botao('CANCELAR')+'</div>';
+caixa.appendChild(barra);L.DomEvent.disableClickPropagation(barra);L.DomEvent.disableScrollPropagation(barra);
+const aviso=barra.querySelector('[role=status]'),[bGerar,bNovo,bSair]=barra.querySelectorAll('button');
+const dizer=t=>aviso.textContent=t;
+const liberar=()=>{bGerar.disabled=gerando||!ret;bGerar.style.opacity=bGerar.disabled?.45:1;bNovo.disabled=gerando;};
+function apagar(){marcas.forEach(m=>map.removeLayer(m));marcas=[];if(ret)map.removeLayer(ret);ret=null;cantos=[];}
+function marcar(){apagar();dizer('Toque no 1º canto da área.');liberar();}
+function abrir(){
+ if(typeof areaMode!=='undefined'&&areaMode)toggleAreaMode();
+ ativo=true;barra.style.display='block';caixa.style.cursor='crosshair';marcar();
+ caixa.scrollIntoView({behavior:'smooth',block:'center'});
+}
+function fechar(){ativo=false;gerando=false;ficha++;apagar();barra.style.display='none';caixa.style.cursor='';}
+entrada.onclick=abrir;bNovo.onclick=marcar;bSair.onclick=fechar;
+/* captura o toque antes do mapa, para não disparar outras ferramentas; arrastar e dar zoom continuam normais */
+(caixa.parentNode||document).addEventListener('click',e=>{
+ if(!ativo||!caixa.contains(e.target)||barra.contains(e.target)||e.target.closest('.leaflet-control-container'))return;
+ e.stopPropagation();e.preventDefault();
+ if(gerando||ret||(map.dragging&&map.dragging.moved()))return;
+ const p=map.mouseEventToLatLng(e);
+ cantos.push(p);marcas.push(L.circleMarker(p,{radius:6,color:'#c4121f',fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(map));
+ if(cantos.length<2)return dizer('Agora toque no canto oposto.');
+ const a=map.latLngToContainerPoint(cantos[0]),b=map.latLngToContainerPoint(cantos[1]);
+ if(Math.abs(a.x-b.x)<30||Math.abs(a.y-b.y)<30){marcar();return dizer('Área pequena demais. Toque em dois cantos mais afastados (ou dê zoom).');}
+ ret=L.rectangle(L.latLngBounds(cantos[0],cantos[1]),{color:'#c4121f',weight:3,fillOpacity:.08,interactive:false}).addTo(map);
+ const r=ret.getBounds(),s=r.getSouth(),o=r.getWest();
+ dizer(`Área marcada: ${Math.round(haversine(s,o,s,r.getEast()))} km × ${Math.round(haversine(s,o,r.getNorth(),o))} km. Toque em GERAR GIF.`);
+ liberar();
+},true);
+
+const imagem=(src,cors)=>new Promise((ok,no)=>{const i=new Image(),t=setTimeout(()=>no(new Error('tempo esgotado')),25000);
+ if(cors)i.crossOrigin='anonymous';i.onload=()=>{clearTimeout(t);ok(i)};i.onerror=()=>{clearTimeout(t);no(new Error('imagem não carregou'))};i.src=src;});
+const merc=lat=>{const s=Math.sin(Math.max(-85,Math.min(85,lat))*Math.PI/180);return .5-Math.log((1+s)/(1-s))/(4*Math.PI);};
+/* recorte em Web Mercator: mesma projeção do mapa, então o radar cai no lugar certo */
+function quadro(limites){
+ const x0=(limites.getWest()+180)/360,x1=(limites.getEast()+180)/360,y0=merc(limites.getNorth()),y1=merc(limites.getSouth());
+ const dx=x1-x0,dy=y1-y0,W=Math.round(dx>=dy?900:900*dx/dy),H=Math.round(dx>=dy?900*dy/dx:900),mundo=W/dx;
+ return{x0,y0,dx,dy,W,H,mundo,X:lon=>((lon+180)/360-x0)*mundo,Y:lat=>(merc(lat)-y0)*mundo};
+}
+async function blocos(g,q,modelo,zmax){
+ let z=Math.max(1,Math.min(zmax,Math.ceil(Math.log2(q.mundo/256))));
+ const faixa=()=>[Math.floor(q.x0*2**z),Math.floor((q.x0+q.dx)*2**z),Math.floor(q.y0*2**z),Math.floor((q.y0+q.dy)*2**z)];
+ let f=faixa();while(z>1&&(f[1]-f[0]+1)*(f[3]-f[2]+1)>64){z--;f=faixa();}
+ const lado=q.mundo/2**z,lista=[];let ok=0;
+ for(let x=f[0];x<=f[1];x++)for(let y=f[2];y<=f[3];y++){
+  let u=modelo.replace('{s}','a').replace('{r}','').replace('{z}',z).replace('{x}',x).replace('{y}',y);
+  u+=(u.includes('?')?'&':'?')+'cg=1'; /* evita reaproveitar do cache a cópia sem CORS */
+  lista.push(imagem(u,true).then(i=>{g.drawImage(i,x*lado-q.x0*q.mundo,y*lado-q.y0*q.mundo,lado+.5,lado+.5);ok++;},()=>{}));
+ }
+ await Promise.all(lista);return ok;
+}
+const novo=q=>{const c=document.createElement('canvas');c.width=q.W;c.height=q.H;return c;};
+
+async function gerar(){
+ if(!ret||gerando)return;
+ const ir=currentProduct==='brightness';
+ const serve=ir?frames[0]?.gibs:['maxcappi','03km','07km','05km','10km','infrared'].includes(currentProduct)&&map.hasLayer(radarGroup)&&frames[0]?.images;
+ if(!serve)return dizer('Este produto ainda não gera GIF. Escolha MAXCAPPI, um CAPPI ou um satélite (infravermelho ou IR Longwave) e espere carregar.');
+ if(typeof GIF!=='function')return dizer('O codificador de GIF não carregou. Confira a internet e recarregue a página.');
+ const meu=++ficha,vivo=()=>meu===ficha;let worker;
+ gerando=true;liberar();
+ try{
+  pauseLoop();
+  const limites=ret.getBounds(),q=quadro(limites);
+  let ids=getLoopFrameIndexes().filter(i=>frames[i]);if(ids.length<2)ids=frames.map((_,i)=>i);
+  const lista=ids.slice(-24).map(i=>frames[i]);
+  if(lista.length<2)throw new Error('é preciso ter pelo menos 2 quadros carregados');
+  dizer('Montando o mapa de fundo…');
+  const fundo=novo(q),gf=fundo.getContext('2d');gf.fillStyle='#e9eef2';gf.fillRect(0,0,q.W,q.H);
+  await blocos(gf,q,baseMapLayer._url,18);
+  worker=URL.createObjectURL(new Blob(['importScripts("https://cdnjs.cloudflare.com/ajax/libs/gif.js/0.2.0/gif.worker.js");'],{type:'application/javascript'}));
+  const gif=new GIF({workers:2,quality:10,width:q.W,height:q.H,workerScript:worker,repeat:0});
+  const alfa=Math.max(.2,Math.min(1,Number($('opacity')?.value||75)/100));
+  const cache=new Map();let usados=0;
+  for(let n=0;n<lista.length;n++){
+   if(!vivo())return;
+   dizer(`Montando quadro ${n+1} de ${lista.length}…`);
+   const f=lista[n],tela=novo(q),g=tela.getContext('2d');g.drawImage(fundo,0,0);
+   if(ir){
+    const camada=novo(q);
+    if(!await blocos(camada.getContext('2d'),q,BT_GIBS.replace('{t}',btIso(f.ms))+'{z}/{y}/{x}.png',6))continue;
+    g.globalAlpha=alfa;g.drawImage(camada,0,0);usados++;
+   }else{
+    const naArea=f.images.filter(im=>L.latLngBounds(radarDisplayBounds(im.bounds)).intersects(limites));
+    const prontas=await Promise.all(naArea.map(async im=>{
+     try{
+      let p=cache.get(im.url);
+      if(!p){const src=await prepareRadarRaster(radarExportSafeUrl(im.url));p=await imagem(src,!src.startsWith('data:'));cache.set(im.url,p);}
+      return{p,b:radarDisplayBounds(im.bounds)};
+     }catch(e){return null;}
+    }));
+    const boas=prontas.filter(Boolean);
+    if(naArea.length&&!boas.length)continue; /* quadro que falhou não entra */
+    g.globalAlpha=alfa;
+    for(const{p,b}of boas){const x=q.X(b[0][1]),y=q.Y(b[1][0]);g.drawImage(p,x,y,q.X(b[1][1])-x,q.Y(b[0][0])-y);}
+    usados+=boas.length;
+   }
+   g.globalAlpha=1;
+   const fonte=(ir?'NASA GIBS':'REDEMET/DECEA')+' · '+String(baseMapLayer.options.attribution||'').replace(/<[^>]*>/g,'').slice(0,60);
+   g.fillStyle='#000a';g.fillRect(0,q.H-34,q.W,34);g.fillStyle='#fff';
+   g.font='700 14px Arial';g.fillText('CLOUDGOD · '+f.time,8,q.H-19,q.W-16);g.font='10px Arial';g.fillText(fonte,8,q.H-6,q.W-16);
+   gif.addFrame(tela,{delay:n===lista.length-1?1500:500,copy:true});
+  }
+  if(!vivo())return;
+  if(!usados)throw new Error(ir?'o satélite não respondeu para essa área':'nenhuma imagem de radar para essa área (sem cobertura ou servidor fora)');
+  dizer('Codificando o GIF…');
+  const blob=await new Promise((ok,no)=>{gif.on('finished',ok);gif.on('abort',()=>no(new Error('codificação cancelada')));setTimeout(()=>no(new Error('a codificação demorou demais')),180000);gif.render();});
+  if(!vivo())return;
+  mostrar(blob);dizer('GIF pronto.');
+ }catch(e){if(vivo())dizer('Não foi possível gerar o GIF: '+e.message+'.');}
+ finally{if(worker)URL.revokeObjectURL(worker);if(vivo()){gerando=false;liberar();}}
+}
+function mostrar(blob){
+ const url=URL.createObjectURL(blob),v=document.createElement('div');
+ v.style.cssText='position:fixed;inset:0;z-index:20000;background:#000d;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:16px';
+ v.innerHTML=`<img alt="GIF da área marcada" src="${url}" style="max-width:100%;max-height:72vh"><a download="CLOUDGOD_GIF_AREA.gif" href="${url}" style="background:#c4121f;color:#fff;border-radius:10px;padding:12px 28px;font:700 13px system-ui;text-decoration:none">BAIXAR GIF</a><button type="button" style="background:#fff;color:#c4121f;border:0;border-radius:10px;padding:10px 28px;font:700 13px system-ui">FECHAR</button>`;
+ v.querySelector('button').onclick=()=>{v.remove();URL.revokeObjectURL(url);};
+ document.body.appendChild(v);
+}
+bGerar.onclick=gerar;
 })();
 </script>
 </body>
