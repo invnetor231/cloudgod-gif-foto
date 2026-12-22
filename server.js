@@ -3666,6 +3666,16 @@ app.get('/api/simepar-history/:time', (req, res) => {
   res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }).send(f.body);
 });
 
+app.get('/api/simepar-status', (_req, res) => {
+  applyRadarImageCors(res);
+  res.set('Cache-Control', 'no-store').json({ quadros: cgSimeparHist.size, ligadoMin: Math.floor(process.uptime() / 60) });
+});
+// Plano gratuito do Render: sem visitas por 15 min o servidor dorme e perde o histórico.
+// Uma visita a si mesmo pelo endereço público, a cada 10 min, o mantém ligado.
+if (process.env.RENDER_EXTERNAL_URL) {
+  setInterval(() => fetchWithTimeout(process.env.RENDER_EXTERNAL_URL + '/api/simepar-status', {}, 15000).catch(() => {}), 10 * 60000).unref();
+}
+
 // Rota não encontrada
 // ===== AVISOS DA DEFESA CIVIL (/api/avisos) =====
 (()=>{
