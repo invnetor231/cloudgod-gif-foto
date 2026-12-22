@@ -19217,7 +19217,7 @@ frames.forEach((f,k)=>f.setOpacity(k===i?(raw.checked?0.6:0.85):0));
 const c=count(),pos=i-first,t=$id("timeline");
 if(t){t.max=c-1;t.value=pos;}
 const set=(id,v)=>{const e=$id(id);if(e)e.textContent=v;};
-set("frameDate","SIMEPAR"+(hist[i]?" · recebido "+new Date(hist[i].t).toLocaleTimeString("pt-BR"):""));
+set("frameDate","SIMEPAR"+(hist[i]&&hist[i].t?" · "+new Date(hist[i].t).toLocaleString("pt-BR"):""));
 set("frameNumber",(pos+1)+" / "+c);set("frameCounter",c+" quadros (máx. 45)");
 label.textContent="SIMEPAR "+len+"/45";
 }
@@ -19228,27 +19228,20 @@ timer=setTimeout(()=>{show(i+1);tick();},i===frames.length-1?Math.max(1500,sp):s
 }
 function stop(){playing=false;clearTimeout(timer);}
 function clear(){frames.forEach(f=>map.removeLayer(f));frames=[];}
-const idb=(mode,fn)=>new Promise(done=>{try{const r=indexedDB.open("cgSimepar",1);r.onupgradeneeded=()=>r.result.createObjectStore("h");r.onerror=()=>done();r.onsuccess=()=>{const q=fn(r.result.transaction("h",mode).objectStore("h"));q.onsuccess=()=>done(q.result);q.onerror=()=>done();};}catch(e){done();}});
 const img=src=>new Promise(done=>{const m=new Image();m.referrerPolicy="no-referrer";m.onload=()=>done(m);m.onerror=()=>done(null);m.src=src;});
 async function load(){
-const mine=++request,stamp=Math.floor(Date.now()/300000),N=[8,7,6,5,4,3,2,1];
+const mine=++request,stamp=Math.floor(Date.now()/300000);
 const host=/^https?:$/.test(location.protocol)?"":"https://cloudgod-gif-foto.onrender.com";
-const got=await Promise.all(N.map(async n=>{try{const r=await fetch(host+"/api/simepar-image?n="+n+"&t="+stamp);if(!r.ok)return null;const blob=await r.blob(),h=await crypto.subtle.digest("SHA-1",await blob.arrayBuffer());return {blob,k:Array.from(new Uint8Array(h)).join("."),t:Date.now()};}catch(e){return null;}}));
-let list=(await idb("readonly",o=>o.get("f")))||[];
-list=list.filter(x=>Date.now()-x.t<12*36e5);
-got.filter(Boolean).forEach(x=>{if(!list.some(y=>y.k===x.k))list.push(x);});
-try{const r=await fetch(host+"/api/simepar-history",{cache:"no-store"});if(r.ok){const srv=await r.json();if(srv.length>=list.length){const old=new Map(list.map(x=>[x.k,x]));
-list=(await Promise.all(srv.map(async q=>{if(old.has(q.k))return {blob:old.get(q.k).blob,k:q.k,t:q.t};const f=await fetch(host+"/api/simepar-history/"+q.k);return f.ok?{blob:await f.blob(),k:q.k,t:q.t}:null;}))).filter(Boolean);}}}catch(e){}
-list=list.slice(-MAXQ);
-if(list.length)await idb("readwrite",o=>o.put(list,"f"));
-let imgs=await Promise.all(list.map(x=>img(URL.createObjectURL(x.blob))));
-const meta=list.filter((x,k)=>imgs[k]);imgs=imgs.filter(Boolean);
-if(!imgs.length)imgs=(await Promise.all(N.map(n=>img(BASE+n+".jpeg?t="+stamp)))).filter(Boolean);
+let srv=[];
+try{const r=await fetch(host+"/api/simepar-history",{cache:"no-store"});if(r.ok)srv=await r.json();}catch(e){}
+let got=await Promise.all(srv.map(async q=>({t:q.t,m:await img(host+"/api/simepar-history/"+q.time)})));
+got=got.filter(x=>x.m);
+if(!got.length){got=(await Promise.all([8,7,6,5,4,3,2,1].map(async n=>({m:await img(BASE+n+".jpeg?t="+stamp)})))).filter(x=>x.m);}
 if(mine!==request||!open)return;
-if(!imgs.length){if(!frames.length)label.textContent="Imagens indisponíveis";return;}
-hist=meta;ratio=imgs[0].naturalHeight/imgs[0].naturalWidth;
+if(!got.length){if(!frames.length)label.textContent="Imagens indisponíveis";return;}
+hist=got;ratio=got[0].m.naturalHeight/got[0].m.naturalWidth;
 clear();
-frames=imgs.map(m=>L.imageOverlay(m,bounds(),{opacity:0,interactive:false}).addTo(map));
+frames=got.map(x=>L.imageOverlay(x.m,bounds(),{opacity:0,interactive:false}).addTo(map));
 style();show(frames.length-1);tick();
 }
 const bar={startLoop:()=>{stop();playing=true;tick();},pauseLoop:stop,stopLoop:()=>{stop();show(frames.length-1);},nextFrame:()=>{stop();show(i+1);},previousFrame:()=>{stop();show(i===frames.length-count()?frames.length-1:i-1);}};

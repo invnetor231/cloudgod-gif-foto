@@ -3649,6 +3649,23 @@ app.get('/api/simepar-image', async (req, res) => {
   }
 });
 
+// /api/simepar-history: os últimos 45 quadros que o servidor já guardou (do mais antigo ao mais recente).
+app.get('/api/simepar-history', async (_req, res) => {
+  applyRadarImageCors(res);
+  try { await cgSimeparFrames(); } catch (_e) {}
+  res.set('Cache-Control', 'no-store').json(cgSimeparSorted().slice(-45).map(({ time }) => ({
+    time,
+    t: Date.UTC(+time.slice(0, 4), time.slice(4, 6) - 1, +time.slice(6, 8), +time.slice(8, 10), +time.slice(10, 12))
+  })));
+});
+
+app.get('/api/simepar-history/:time', (req, res) => {
+  applyRadarImageCors(res);
+  const f = cgSimeparHist.get(req.params.time);
+  if (!f) return res.status(404).json({ error: 'Quadro não encontrado.' });
+  res.set({ 'Content-Type': 'image/jpeg', 'Cache-Control': 'public, max-age=86400' }).send(f.body);
+});
+
 // Rota não encontrada
 // ===== AVISOS DA DEFESA CIVIL (/api/avisos) =====
 (()=>{
