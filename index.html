@@ -1576,6 +1576,14 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <span>REDEMET · CPTEC · CEMADEN</span>
 </div>
 <div class="pg-list" id="productGroups">
+<details class="pg" data-group="fontes">
+<summary><span class="pg-ico">◉</span><span class="pg-name">TODAS AS FONTES DE RADARES</span><span class="pg-count">1</span><i class="pg-chev"></i></summary>
+<div class="pg-body">
+<div class="product" data-product="todas_fontes" onclick="selectProduct('todas_fontes')">
+<div><strong>LIGAR TODOS OS RADARES</strong><small>REDEMET MAXCAPPI · INPE · INEA · CPTEC · SIMEPAR · IPMet · sem CAPPI DECEA</small></div><div class="dot"></div>
+</div>
+</div>
+</details>
 <details class="pg has-active" data-group="redemet" open>
 <summary><span class="pg-ico">⌁</span><span class="pg-name">RADARES REDEMET</span><span class="pg-count">6</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
@@ -23739,6 +23747,319 @@ DISCUSSÃO...O radar mostra refletividade de até ${a.max} dBZ na área marcada.
 ATENÇÃO...AVISO AUTOMÁTICO E NÃO OFICIAL. Siga a Defesa Civil (199) e o INMET.`)}
 window.cgAvisosCloudGod=()=>{stop();menu()};
 render();inmet();setInterval(inmet,3e5);setInterval(detectar,3e5);setTimeout(gerar,4000);setInterval(gerar,20000);setInterval(render,60000);
+})();
+</script>
+<!-- TODAS AS FONTES DE RADARES · todos ligados juntos no mapa (imagem mais recente), sem os CAPPI da DECEA -->
+<script id="cg-todas-fontes">
+(function(){
+ if(typeof L==="undefined"||!window.map||typeof window.selectProduct!=="function")return;
+ const map=window.map,ID="todas_fontes",MAXIDADE=36e5,camadas=L.layerGroup();
+ const pane=map.createPane("cgTodos");pane.style.zIndex=360;pane.style.pointerEvents="none";
+ let ligado=false,vez=0,relogio=null;
+ const box=document.createElement("div");
+ box.style.cssText="position:absolute;left:8px;right:8px;bottom:22px;z-index:1000;display:none;background:#fff;color:#3b0a0f;border-radius:12px;box-shadow:0 4px 18px #0004;padding:8px 10px;font-size:11px;cursor:default";
+ box.innerHTML='<div data-st role="status" style="margin-bottom:6px"></div><button type="button" class="primary" data-at>ATUALIZAR</button> <button type="button" class="secondary" data-off>DESLIGAR</button>';
+ map.getContainer().appendChild(box);
+ L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);
+ const status=box.querySelector("[data-st]");
+ const limpo=s=>String(s||"").toLowerCase().replace(/[^a-z0-9]/g,"");
+ const recente=t=>t&&Date.now()-t<=MAXIDADE;
+ const lerUTC=s=>Date.parse(s.replace(" ","T")+(/(z|[+-]\d\d:?\d\d)$/i.test(s)?"":"Z"));
+ const compacto=s=>Date.UTC(+s.slice(0,4),+s.slice(4,6)-1,+s.slice(6,8),+s.slice(8,10),+s.slice(10,12));
+ async function json(url){
+  const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
+  try{const r=await fetch(url,{cache:"no-store",signal:c.signal});if(!r.ok)throw new Error("HTTP "+r.status);return await r.json();}
+  finally{clearTimeout(t);}
+ }
+ /* só entra no mapa a imagem que realmente carregou; se o primeiro endereço falhar, tenta o seguinte */
+ const imagem=urls=>new Promise((ok,no)=>{
+  const tentar=n=>{
+   if(n>=urls.length)return no(new Error("imagem não carregou"));
+   const i=new Image(),fim=v=>{clearTimeout(t);v?ok(i):tentar(n+1);},t=setTimeout(()=>fim(false),30000);
+   i.referrerPolicy="no-referrer";i.onload=()=>fim(true);i.onerror=()=>fim(false);i.src=urls[n];
+  };
+  tentar(0);
+ });
+ async function por(minha,urls,limites,z){
+  const i=await imagem(urls);
+  if(minha!==vez)return null;
+  return L.imageOverlay(i.src,limites,{pane:"cgTodos",opacity:.85,zIndex:z,interactive:false}).addTo(camadas);
+ }
+ /* quantas imagens de uma lista entraram; nenhuma = erro */
+ async function porVarias(minha,lista,z){
+  const r=await Promise.allSettled(lista.map(x=>por(minha,[x.url],x.b,z)));
+  const n=r.filter(x=>x.status==="fulfilled"&&x.value).length;
+  if(!n)throw new Error("sem imagem recente");
+  return n;
+ }
+ async function redemet(minha){
+  const hora=utcHour();
+  const j=await json(API.maxcappi+"?"+new URLSearchParams({api_key:API_KEY,data:hora,anima:"8"}));
+  const ultimos=new Map();
+  for(const f of parseRadarResponse(j,hora).frames){
+   const t=lerUTC(String(f.time).trim());
+   if(!recente(t))continue;
+   for(const im of f.images){const k=im.bounds.join(),a=ultimos.get(k);if(!a||t>a.t)ultimos.set(k,{t,url:im.url,b:im.bounds});}
+  }
+  return porVarias(minha,[...ultimos.values()],3);
+ }
+ /* rede do INPE (INEA, SDC-SC, CEMADEN...), pulando os CAPPI da DECEA */
+ async function inpe(minha,donos){
+  const iso=t=>new Date(t).toISOString().slice(0,19)+"Z",agora=Date.now(),ultimos=new Map();
+  let url="https://data.inpe.br/bdc/stac/v1/collections/br-weather-radar-cappi-1/items?limit=500&bbox=-75,-35,-33,6&datetime="+iso(agora-MAXIDADE)+"/"+iso(agora+6e5);
+  for(let p=0;p<15&&url;p++){
+   const j=await json(url);
+   for(const f of j.features||[]){
+    const pr=f.properties||{},th=f.assets&&f.assets.thumbnail&&f.assets.thumbnail.href,t=Date.parse(pr.datetime||pr.start_datetime),x=f.bbox;
+    if(!th||!x||!recente(t)||limpo(pr.owner+" "+f.id).includes("decea"))continue;
+    const k=(pr.owner||"")+"/"+(pr.radar||x.join()),a=ultimos.get(k);
+    if(!a||t>a.t)ultimos.set(k,{t,dono:limpo(pr.owner),url:th.replace(/^http:/,"https:"),b:[[x[1],x[0]],[x[3],x[2]]]});
+   }
+   const n=(j.links||[]).find(l=>l.rel==="next"&&l.href);url=n?new URL(n.href,url).href:null;
+  }
+  const n=await porVarias(minha,[...ultimos.values()],1);
+  ultimos.forEach(r=>donos.add(r.dono));
+  return n;
+ }
+ /* CPTEC: só os radares que o INPE não entregou, para não desenhar o mesmo radar duas vezes */
+ async function cptec(minha,donos){
+  const faltam=[["inea","macae"],["sdcsc","ararangua"]].filter(([dono])=>!donos.has(dono));
+  if(!faltam.length)return 0;
+  const r=await Promise.allSettled(faltam.map(async([,chave])=>{
+   const st=CPTEC_RADAR_CONFIG[chave],tempos=await cptecStationTimes(st),ultimo=tempos[tempos.length-1];
+   if(!ultimo||!recente(compacto(ultimo)))throw new Error("sem imagem recente");
+   return por(minha,[cptecFrameUrl(st,ultimo),cptecDirectFrameUrl(st,ultimo)],cptecRadarBounds(st),2);
+  }));
+  const n=r.filter(x=>x.status==="fulfilled"&&x.value).length;
+  if(!n)throw new Error("sem imagem recente");
+  return n;
+ }
+ async function simepar(minha){
+  const cal={w:960,x:0,y:0};try{Object.assign(cal,JSON.parse(localStorage.getItem("cgSimeparCal")||"{}"));}catch(e){}
+  const i=await imagem(["https://lb01.simepar.br/riak/pgw-radar/product1.jpeg?t="+Math.floor(Date.now()/3e5)]);
+  if(minha!==vez)return 0;
+  const lat=-25.5058,c=L.CRS.EPSG3857.project(L.latLng(lat,-50.3617)),k=1000/Math.cos(lat*Math.PI/180),
+   x=c.x+cal.x*k,y=c.y+cal.y*k,w=cal.w*k/2,h=w*i.naturalHeight/i.naturalWidth;
+  const b=L.latLngBounds(L.CRS.EPSG3857.unproject(L.point(x-w,y-h)),L.CRS.EPSG3857.unproject(L.point(x+w,y+h)));
+  const l=L.imageOverlay(i.src,b,{pane:"cgTodos",opacity:.85,zIndex:2,interactive:false}).addTo(camadas);
+  const el=l.getElement&&l.getElement();if(el)el.style.filter="url(#simeparKey)"; /* tira o mapa embutido na imagem */
+  return 1;
+ }
+ async function ipmet(minha){
+  const qs="p=cappi&n=1";let j=null;
+  for(const u of ["/api/ipmet-frames?"+qs,"https://www.ipmetradar.com.br/radargis/frames.php?"+qs]){
+   try{const r=await json(u);if(r&&r.layer&&r.quadros&&r.quadros.length){j=r;break;}}catch(e){}
+  }
+  if(!j)throw new Error("sem resposta");
+  const q=j.quadros[j.quadros.length-1];
+  if(!recente(compacto(q.ts)))throw new Error("sem imagem recente");
+  const crs=L.Util.extend({},L.CRS.EPSG3857,{code:"EPSG:900913"});
+  const caminhos=["/api/ipmet-wms?map="+encodeURIComponent(q.map),"https://www.ipmetradar.com.br/cgi-bin/mapserv.fcgi?map="+q.map];
+  for(const url of caminhos){
+   if(minha!==vez)return 0;
+   const l=(window.cgPixelTiles||(x=>x))(L.tileLayer.wms(url,{pane:"cgTodos",className:"cg-dbz-tiles",layers:j.layer,format:"image/png",transparent:true,version:"1.1.1",crs:crs,uppercase:true,tileSize:512,opacity:.85,zIndex:4,referrerPolicy:"no-referrer"}));
+   const carregou=await new Promise(ok=>{let n=0;const t=setTimeout(()=>ok(n>0),12000);l.on("tileload",()=>n++);l.once("load",()=>{clearTimeout(t);ok(n>0);});l.addTo(camadas);});
+   if(carregou)return 1;
+   camadas.removeLayer(l);
+  }
+  throw new Error("imagem não carregou");
+ }
+ async function carregar(){
+  const minha=++vez,donos=new Set(),certos=[],falhas=[];
+  camadas.clearLayers();
+  status.textContent="Carregando todos os radares…";
+  const fonte=(nome,p)=>p.then(n=>{if(n)certos.push(nome+(n>1?" "+n:""));},()=>{falhas.push(nome);}).then(()=>{
+   if(minha===vez)status.textContent="Carregando… "+certos.join(" · ");
+  });
+  const rede=fonte("INPE",inpe(minha,donos));
+  await Promise.all([rede,rede.then(()=>fonte("CPTEC",cptec(minha,donos))),
+   fonte("REDEMET MAXCAPPI",redemet(minha)),fonte("SIMEPAR",simepar(minha)),fonte("IPMet",ipmet(minha))]);
+  if(minha!==vez)return;
+  status.textContent=(certos.length?"No mapa: "+certos.join(" · "):"Nenhum radar carregou.")+(falhas.length?" · Sem imagem: "+falhas.join(", "):"")+" · "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+ }
+ function desligar(){
+  if(!ligado)return;
+  ligado=false;vez++;clearInterval(relogio);camadas.clearLayers();map.removeLayer(camadas);box.style.display="none";
+ }
+ const anterior=window.selectProduct;
+ window.selectProduct=function(product){
+  if(product!==ID){
+   desligar();
+   return anterior.apply(this,arguments);
+  }
+  anterior.call(this,"maxcappi"); /* desliga os outros produtos */
+  pauseLoop();map.removeLayer(radarGroup);map.removeLayer(radarStationGroup);
+  document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===ID));
+  const grupo=document.querySelector('details.pg[data-group="fontes"]');if(grupo){grupo.open=true;grupo.classList.add("has-active");}
+  const sub=document.getElementById("subtitle");if(sub)sub.textContent="TODAS AS FONTES DE RADARES · SEM CAPPI DECEA";
+  desligar();
+  ligado=true;camadas.addTo(map);box.style.display="block";
+  map.fitBounds([[-34,-74],[6,-34]]);
+  map.getContainer().scrollIntoView({block:"center"});
+  carregar();
+  relogio=setInterval(carregar,300000);
+ };
+ box.querySelector("[data-at]").onclick=carregar;
+ box.querySelector("[data-off]").onclick=()=>window.selectProduct("maxcappi");
+ /* a lista do INPE liga radares sem passar por selectProduct: desliga aqui também */
+ document.addEventListener("click",e=>{if(ligado&&e.target.closest&&e.target.closest("#inList button"))desligar();},true);
+})();
+</script>
+<!-- MIRA dBZ · lê a cor do radar sob o ponteiro (ou o toque) e mostra o dBZ estimado -->
+<script id="cg-mira-dbz">
+(function(){
+ if(typeof L==="undefined"||!window.map||typeof cgEstDbz!=="function")return;
+ const map=window.map,tela=map.getContainer(),cache=new Map();
+ const botao=document.createElement("button");
+ botao.type="button";botao.id="cgMiraBtn";botao.className="secondary";
+ botao.style.cssText="width:100%;margin:0 0 10px";
+ const mira=document.createElement("div");
+ mira.id="cgMira";mira.style.cssText="position:absolute;left:50%;top:50%;z-index:650;width:0;height:0;pointer-events:none";
+ mira.innerHTML='<div data-desenho></div>'
+  +'<div id="cgMiraValor" role="status" style="position:absolute;left:0;top:24px;transform:translateX(-50%);white-space:nowrap;background:#111;color:#fff;border-radius:8px;padding:6px 9px;font:bold 13px Arial,sans-serif"></div>';
+ tela.appendChild(mira);
+ const lista=document.getElementById("productGroups");
+ if(lista)lista.before(botao);
+ const valor=mira.querySelector("#cgMiraValor");
+ let ligada=true,vez=0;
+ const desenho=mira.querySelector("[data-desenho]");
+ const PADRAO={estilo:"cruz",cor:"#111111",tamanho:18,espessura:2,valor:true},CHAVE="cgMiraConfig";
+ let cfg={...PADRAO},ligadaSalva=true;
+ try{const g=JSON.parse(localStorage.getItem(CHAVE)||"{}");ligadaSalva=g.ligada!==false;
+  for(const k in PADRAO)if(typeof g[k]===typeof PADRAO[k])cfg[k]=g[k];}catch(e){}
+ const config=document.createElement("button");
+ config.type="button";config.id="cgMiraCfgBtn";config.className="secondary";
+ config.textContent="⚙ Configurar mira";config.style.cssText="width:100%;margin:0 0 10px";
+ config.setAttribute("aria-expanded","false");config.setAttribute("aria-controls","cgMiraPainel");
+ const painel=document.createElement("div");
+ painel.id="cgMiraPainel";painel.hidden=true;
+ painel.style.cssText="border:1px solid #8886;border-radius:10px;padding:10px;margin:0 0 10px;font-size:14px";
+ const linha=(nome,campo)=>'<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:40px"><span>'+nome+'</span>'+campo+'</label>';
+ painel.innerHTML=linha("Formato",'<select data-k="estilo" style="width:60%"><option value="cruz">Cruz</option><option value="alvo">Cruz com círculo</option><option value="circulo">Círculo com ponto</option><option value="ponto">Ponto</option></select>')
+  +linha("Cor",'<input type="color" data-k="cor" style="width:60%;height:32px">')
+  +linha("Tamanho",'<input type="range" data-k="tamanho" min="10" max="60" style="width:60%">')
+  +linha("Espessura",'<input type="range" data-k="espessura" min="1" max="6" style="width:60%">')
+  +linha("Mostrar valor dBZ",'<input type="checkbox" data-k="valor" style="width:22px;height:22px">')
+  +'<button type="button" class="secondary" data-padrao style="width:100%;margin-top:6px">Restaurar padrão</button>';
+ const salvar=()=>{try{localStorage.setItem(CHAVE,JSON.stringify({...cfg,ligada}));}catch(e){}};
+ function desenhar(){
+  const t=cfg.tamanho,e=cfg.espessura,n=parseInt(cfg.cor.slice(1),16);
+  /* contorno claro em mira escura e escuro em mira clara */
+  const halo=.299*(n>>16)+.587*(n>>8&255)+.114*(n&255)>140?"#000":"#fff";
+  const peca=c=>'<i style="position:absolute;box-sizing:border-box;'+c+'"></i>';
+  const traco=(x,y,w,h)=>peca("left:"+x+"px;top:"+y+"px;width:"+w+"px;height:"+h+"px;background:"+cfg.cor+";box-shadow:0 0 0 1px "+halo);
+  const anel=r=>peca("left:"+-r+"px;top:"+-r+"px;width:"+2*r+"px;height:"+2*r+"px;border-radius:50%;border:"+e+"px solid "+cfg.cor+";box-shadow:0 0 0 1px "+halo+",inset 0 0 0 1px "+halo);
+  const ponto=d=>peca("left:"+-d/2+"px;top:"+-d/2+"px;width:"+d+"px;height:"+d+"px;border-radius:50%;background:"+cfg.cor+";box-shadow:0 0 0 1px "+halo);
+  const g=Math.round(t*.28),c=t-g;
+  const cruz=traco(-t,-e/2,c,e)+traco(g,-e/2,c,e)+traco(-e/2,-t,e,c)+traco(-e/2,g,e,c);
+  desenho.innerHTML=cfg.estilo==="alvo"?cruz+anel(Math.round(t*.65)):cfg.estilo==="circulo"?anel(t)+ponto(e+2):cfg.estilo==="ponto"?ponto(Math.round(t/3)+e):cruz;
+  valor.style.top=(t+6)+"px";valor.style.display=cfg.valor?"block":"none";
+ }
+ const preencher=()=>painel.querySelectorAll("[data-k]").forEach(i=>{const k=i.dataset.k;if(i.type==="checkbox")i.checked=cfg[k];else i.value=cfg[k];});
+ painel.addEventListener("input",ev=>{
+  const i=ev.target,k=i.dataset.k;if(!k)return;
+  cfg[k]=i.type==="checkbox"?i.checked:i.type==="range"?Number(i.value):i.value;desenhar();salvar();
+ });
+ painel.querySelector("[data-padrao]").onclick=()=>{cfg={...PADRAO};preencher();desenhar();salvar();};
+ config.onclick=()=>{painel.hidden=!painel.hidden;config.setAttribute("aria-expanded",String(!painel.hidden));};
+ botao.after(config,painel);
+ ligada=ligadaSalva;
+
+ const endereco=l=>String(l._cgOriginalRadarUrl||(typeof l._url==="string"?l._url:l._url&&l._url.src)||"");
+ /* só camadas de refletividade: fora satélite, velocidade, largura espectral e mapas-base */
+ function ehRadar(l,url){
+  const o=l.options||{},classe=o.className||"";
+  if(/satelite|cbers|gibs|ppivr|velocity|velocidade|vrad|largura|spectral|moment=width|superres|ressuper/i.test(url))return false;
+  const produto=typeof currentProduct==="string"?currentProduct:"";
+  if(/leaflet-radar-raster|cg-raw-radar/.test(classe))return !/^(infrared|brightness)$|^cbers|_(vel|sw)_/.test(produto);
+  return o.pane==="cgTodos"||/radar/i.test(o.attribution||"")||/simepar|redemet|br-weather-radar|radar-image/i.test(url)||(produto==="mosaico_sr"&&url.indexOf("data:")===0);
+ }
+ function fonte(url){
+  if(/simepar|pgw-radar/i.test(url))return "SIMEPAR";
+  if(/ipmet/i.test(url))return "IPMet";
+  if(/redemet|maxcappi/i.test(url))return "REDEMET";
+  if(/cptec(?!.*inpe\.br\/bdc)|api\/cptec/i.test(url))return "CPTEC";
+  if(/inpe|br-weather-radar/i.test(url))return "INPE";
+  return "radar";
+ }
+ /* cópia da imagem que o navegador deixa ler: direta e, se bloqueada, pelo proxy do servidor */
+ function carregar(url){
+  if(cache.has(url))return cache.get(url);
+  const rotas=[url];
+  if(!/^(data|blob):/.test(url)){
+   const abs=new URL(url,location.href).href,enc=encodeURIComponent(abs);
+   if(typeof RADAR_IMAGE_PROXY==="string")rotas.push(RADAR_IMAGE_PROXY.replace(/\/api\/radar-image$/,"/api/radar-pixels")+"?url="+enc,RADAR_IMAGE_PROXY+"?url="+enc);
+  }
+  const tarefa=new Promise((ok,no)=>{
+   const tentar=n=>{
+    if(n>=rotas.length)return no(new Error("bloqueada"));
+    const i=new Image(),t=setTimeout(()=>{i.onload=i.onerror=null;tentar(n+1);},12000);
+    i.crossOrigin="anonymous";i.onload=()=>{clearTimeout(t);ok(i);};i.onerror=()=>{clearTimeout(t);tentar(n+1);};i.src=rotas[n];
+   };
+   tentar(0);
+  });
+  cache.set(url,tarefa);
+  tarefa.catch(()=>setTimeout(()=>cache.delete(url),60000));
+  while(cache.size>80)cache.delete(cache.keys().next().value);
+  return tarefa;
+ }
+ /* imagens de radar que cobrem o ponto, com a posição relativa (0 a 1) dentro de cada uma */
+ function sobOPonto(latlng){
+  const achadas=[],p=map.project(latlng),r=tela.getBoundingClientRect(),c=map.latLngToContainerPoint(latlng);
+  map.eachLayer(l=>{
+   const o=l.options||{};
+   if(o.opacity===0)return;
+   if(L.ImageOverlay&&l instanceof L.ImageOverlay){
+    const url=endereco(l);if(!url||!ehRadar(l,url))return;
+    const b=l.getBounds(),a=map.project(b.getNorthWest()),z=map.project(b.getSouthEast());
+    const fx=(p.x-a.x)/(z.x-a.x),fy=(p.y-a.y)/(z.y-a.y);
+    if(fx>=0&&fx<1&&fy>=0&&fy<1)achadas.push({url,fx,fy,fonte:fonte(url)});
+   }else if(L.TileLayer&&L.TileLayer.WMS&&l instanceof L.TileLayer.WMS&&/cg-dbz-tiles/.test(o.className||"")){
+    for(const t of Object.values(l._tiles||{})){
+     const q=t.el.getBoundingClientRect(),x=r.left+c.x-q.left,y=r.top+c.y-q.top;
+     if(x>=0&&y>=0&&x<q.width&&y<q.height){achadas.push({url:l.getTileUrl(t.coords),fx:x/q.width,fy:y/q.height,fonte:"IPMet"});break;}
+    }
+   }
+  });
+  return achadas;
+ }
+ function dbzDe(img,a){
+  const c=document.createElement("canvas");c.width=c.height=1;
+  const g=c.getContext("2d",{willReadFrequently:true});
+  g.imageSmoothingEnabled=false;
+  g.drawImage(img,Math.floor(a.fx*img.naturalWidth),Math.floor(a.fy*img.naturalHeight),1,1,0,0,1,1);
+  const [r,v,b,alfa]=g.getImageData(0,0,1,1).data;
+  if(alfa<40)return null;
+  /* a imagem do SIMEPAR traz o mapa junto: só vale cor forte, como o filtro que aparece na tela */
+  if(a.fonte==="SIMEPAR"&&Math.abs(r-v)+Math.abs(v-b)+Math.abs(b-r)<=178)return null;
+  return cgEstDbz(r,v,b);
+ }
+ async function ler(){
+  if(!ligada||document.hidden)return;
+  /* sempre o meio do mapa */
+  const minha=++vez,t=map.getSize(),lugar=map.containerPointToLatLng([t.x/2,t.y/2]);
+  const lista=sobOPonto(lugar);
+  if(!lista.length){valor.textContent="Sem radar neste ponto";return;}
+  let melhor=null,lidas=0,falhas=0;
+  await Promise.all(lista.map(async a=>{
+   try{const d=dbzDe(await carregar(a.url),a);lidas++;if(d!==null&&(!melhor||d>melhor.d))melhor={d,fonte:a.fonte};}
+   catch(e){falhas++;}
+  }));
+  if(minha!==vez||!ligada)return;
+  valor.textContent=melhor?"≈ "+Math.round(melhor.d)+" dBZ · "+melhor.fonte+(falhas?" (leitura parcial)":"")
+   :!lidas?"Não consegui ler a imagem deste radar":"Sem eco aqui"+(falhas?" (leitura parcial)":"");
+ }
+ function pintarBotao(){
+  botao.textContent=ligada?"⌖ Desativar mira":"⌖ Ativar mira";
+  botao.setAttribute("aria-pressed",String(ligada));
+  mira.style.display=ligada?"block":"none";
+ }
+ botao.onclick=()=>{ligada=!ligada;vez++;pintarBotao();salvar();ler();};
+ map.on("moveend zoomend resize",ler);
+ preencher();desenhar();pintarBotao();
+ valor.textContent="Lendo…";
+ setTimeout(ler,0); /* espera o mapa ter posição */
+ setInterval(ler,800); /* acompanha a chegada das imagens e a animação */
 })();
 </script>
 </body>
