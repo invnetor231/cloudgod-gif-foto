@@ -2647,8 +2647,8 @@ app.get('/api/cloudgod-velocity', async (req, res) => {
 // ============================================================================
 const CG_SR_AZ_DEG = 0.5;
 const CG_SR_GATE_KM = 0.25;
-const CG_SR_LOOP_FRAMES = 45;                    // quadros do loop por radar (barra de animação temporal)
-const CG_SR_HISTORY_MS = 9 * 60 * 60 * 1000;     // 45 quadros de ~10 min = 7,5 h; sobra margem
+const CG_SR_LOOP_FRAMES = 70;                    // quadros do loop por radar (barra de animação temporal)
+const CG_SR_HISTORY_MS = 14 * 60 * 60 * 1000;    // até 70 quadros de ~10 min
 const CG_SR_MAX_AGE_MS = 90 * 60 * 1000;   // radar cujo ÚLTIMO quadro é mais velho que isso fica fora do mosaico
 
 const CG_SR_PAL_DEFAULT = `units: MPH
