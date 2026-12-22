@@ -15843,7 +15843,6 @@ async function refreshBulletinData(){const status={};
   const center=map.getCenter(),lat=center.lat.toFixed(4),lon=center.lng.toFixed(4);
   button.disabled=true;button.textContent="CONSULTANDO GFS...";
   status.textContent=`Consultando o GFS para o centro do mapa (${lat}°, ${lon}°)...`;
-  Object.values(fields).forEach(id=>document.getElementById(id).textContent="…");
   try{
    const hourly=["pressure_msl","cape","convective_inhibition","lifted_index","wind_speed_10m","wind_direction_10m","wind_speed_500hPa","wind_direction_500hPa","geopotential_height_500hPa","relative_humidity_2m","relative_humidity_850hPa","relative_humidity_700hPa","relative_humidity_500hPa","cloud_cover","cloud_cover_low","cloud_cover_mid","cloud_cover_high","precipitation","precipitation_probability","showers","temperature_2m","dew_point_2m"].join(",");
    const url=`https://api.open-meteo.com/v1/gfs?latitude=${lat}&longitude=${lon}&hourly=${hourly}&forecast_days=7&timezone=auto&wind_speed_unit=kmh`;
@@ -15879,7 +15878,6 @@ async function refreshBulletinData(){const status={};
   }catch(error){
    if(error.name!=="AbortError"){
     status.textContent="Não foi possível carregar os parâmetros: "+error.message+". Aguarde e tente novamente.";
-    Object.values(fields).forEach(id=>document.getElementById(id).textContent="N/D");
     void 0;
    }
   }finally{button.disabled=false;button.textContent="ATUALIZAR NO CENTRO DO MAPA";}
