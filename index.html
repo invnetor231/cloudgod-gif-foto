@@ -1519,6 +1519,9 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <div class="product" id="cgAvOpt" onclick="cgToggleAvisos()">
 <div><strong>AVISOS DA DEFESA CIVIL</strong><small id="cgAvInfo">Toque para ligar</small></div><div class="dot"></div>
 </div>
+<div class="product" id="cgwOpt" onclick="cgAvisosCloudGod()">
+<div><strong>AVISOS • CLOUDGOD</strong><small id="cgwInfo">Automático</small></div><div class="dot"></div>
+</div>
 </section>
 <section class="loop cg-search-item" data-search-item="1">
 <div class="loop-head">
@@ -7945,6 +7948,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button id="menu-cape_gfs" onclick="selectProduct('cape_gfs');closeEconomyMenu()">ÍNDICE CAPE · NOAA GFS</button>
 <button id="menu-ozone_gfs" onclick="selectProduct('ozone_gfs');closeEconomyMenu()">OZONE LAYER · NOAA GFS</button>
 <button id="menu-avisos" onclick="cgToggleAvisos();closeEconomyMenu()">AVISOS DA DEFESA CIVIL</button>
+<button id="menu-avisos-cg" onclick="cgAvisosCloudGod();closeEconomyMenu()">AVISOS • CLOUDGOD</button>
 <button id="menu-stsc" onclick="toggleSTSC();closeEconomyMenu()">ATIVAR / DESATIVAR TSC</button>
 <button onclick="cgSplitToggle();closeEconomyMenu()">DIVIDIR TELA</button>
 <button onclick="cgOpenPublicChat();closeEconomyMenu()">CHAT PÚBLICO</button>
@@ -23446,6 +23450,295 @@ window.selectProduct=function(p){
  map.getContainer().scrollIntoView({behavior:'smooth',block:'center'});
  abrir(p);
 };
+})();
+</script>
+<!-- AVISOS • CLOUDGOD -->
+<style>
+.cgw-b{width:58px;height:58px;border:0;border-radius:14px;background:#fbbf24;color:#111;font:700 26px/1 Arial;position:relative}
+.cgw-b i{position:absolute;top:-7px;right:-7px;background:#e11;color:#fff;border-radius:12px;padding:3px 7px;font:700 12px Arial}
+#cgw{position:fixed;inset:0;z-index:99999;background:#000;color:#fff;overflow:auto;padding:14px 16px 90px;font:15px/1.45 Arial,sans-serif;text-align:left}
+#cgw h2{color:#ff2b3d;font-size:18px;margin:6px 0}
+#cgw label{display:block;margin-top:10px;color:#bbb;font-size:13px}
+#cgw input,#cgw select,#cgw textarea{box-sizing:border-box;width:100%;padding:10px;background:#181818;color:#fff;border:1px solid #444;border-radius:8px;font-size:16px}
+#cgw button,#cgwBar button{margin:10px 8px 0 0;padding:11px 14px;border:0;border-radius:9px;background:#0e7fa6;color:#fff;font-weight:700}
+#cgw pre{white-space:pre-wrap;font:600 15px/1.5 Arial;margin:14px 0}
+#cgwBar{position:fixed;left:8px;right:8px;bottom:14px;z-index:99998;background:#111;color:#fff;border-radius:14px;padding:10px;text-align:center;font:14px Arial}
+</style>
+<div id="cgw" hidden></div><div id="cgwBar" hidden></div>
+<script>
+(function(){
+/* nome, cor CloudGod, cor estilo NWS, situação, vento km/h, granizo cm, tornado, chance */
+const N=[
+["TEMPESTADE MODERADA","#22c55e","#00ff00","Chuva moderada a forte, raios e rajadas de vento.","40-60","-","Não esperado",20],
+["TEMPESTADE FORTE","#facc15","#ffff00","Chuva intensa, muitos raios, rajadas fortes e possível granizo.","60-90","1-2","Baixo",40],
+["SUPERCÉLULA / TEMPESTADE SEVERA","#f97316","#ffa500","Tempestade severa com potencial de rotação, vento destrutivo e granizo.","90-110","2-4","Possível",60],
+["DISCUSSÃO DE MESOESCALA","#ef4444","#ff0000","Ambiente favorável a supercélulas nas próximas horas.","90-120","2-5","Possível",80],
+["RELATO DE TORNADO","#991b1b","#8b0000","Há relato de tornado, ainda sujeito a confirmação.","100-150","2-4","Relatado",90],
+["SURTO SEVERO (OUTBREAK)","#a855f7","#ff00ff","Várias tempestades severas e risco de múltiplos tornados.","100-160","3-6","Múltiplos possíveis",95],
+["TORNADO","#581c87","#9932cc","Tornado em andamento. Procure abrigo AGORA, longe de janelas.","150+","2-5","Em andamento",100]];
+const $=id=>document.querySelector("#cgw #"+id+",#cgwBar #"+id)||document.getElementById(id),box=$("cgw"),bar=$("cgwBar"),K="cgAvisosProprios";
+let list=[];try{list=JSON.parse(localStorage.getItem(K))||[]}catch(e){}
+let autoOn=true,autos=[],status="Automático",lastKey="",lastT=0,deb,cur,pal=1,pts=[],draw=false,tmp=L.layerGroup().addTo(map),layer=L.layerGroup().addTo(map);try{autoOn=localStorage.getItem("cgAvisosAuto")!=="0"}catch(e){}
+map.createPane("cgw").style.zIndex=460;const rd=L.svg({pane:"cgw"});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const save=()=>{try{localStorage.setItem(K,JSON.stringify(list))}catch(e){alert("Não consegui salvar neste aparelho.")}};
+const hora=t=>new Date(t).toLocaleString("pt-BR",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+const z=t=>{const d=new Date(t),p=n=>String(n).padStart(2,"0");return p(d.getUTCDate())+p(d.getUTCHours())+p(d.getUTCMinutes())+"Z"};
+function render(){
+ list=list.filter(a=>a.fim>Date.now());save();layer.clearLayers();
+ todos().forEach(a=>{const c=N[a.n][pal];L.polygon(a.p,{renderer:rd,color:c,weight:pal==1?3:4,fillColor:c,fillOpacity:pal==1?.2:.04,dashArray:a.n===7?"6":null}).on("click",e=>{L.DomEvent.stop(e);if(!draw)show(a)}).addTo(layer)});
+ info();
+}
+function open(h){box.innerHTML=h;box.hidden=false;box.scrollTop=0}
+const close=()=>box.hidden=true;
+const todos=()=>list.concat(autoOn?autos.concat(inm,tor).filter(a=>a.fim>Date.now()):[]);
+function info(){$("cgwInfo").textContent=autoOn?status:"Automático desligado · "+list.length+" manual(is)";$("cgwOpt").classList.toggle("on",todos().length>0)}
+function menu(){
+ open('<h2>AVISOS • CLOUDGOD</h2><button id="au">Automático: '+(autoOn?"ligado":"desligado")+'</button><button id="n">Criar aviso manual</button><button id="c">Cores: '+(pal==1?"CloudGod":"estilo NWS")+'</button><button id="x">Fechar</button>'+
+  '<p>Tornado: '+torSt+'<br>Outbreak (INMET): '+inSt+'</p>'+(todos().length?todos().map((a,i)=>'<button data-i="'+i+'" style="display:block;width:100%;background:#181818;border-left:8px solid '+N[a.n][pal]+'">'+N[a.n][0]+'<br><small>'+esc(a.cid||"toque para ver as cidades")+' · até '+hora(a.fim)+'</small></button>').join(""):"<p>Nenhum aviso ativo nesta região. Mova o mapa para analisar outra área.</p>"));
+ $("au").onclick=()=>{autoOn=!autoOn;try{localStorage.setItem("cgAvisosAuto",autoOn?"1":"0")}catch(e){}render();menu();gerar(true)};$("n").onclick=start;$("x").onclick=close;
+ $("c").onclick=()=>{pal=pal==1?2:1;render();menu()};
+ box.querySelectorAll("[data-i]").forEach(b=>b.onclick=()=>show(todos()[b.dataset.i]));
+}
+function paint(){tmp.clearLayers();pts.forEach(p=>L.circleMarker(p,{renderer:rd,radius:5,color:"#fff"}).addTo(tmp));if(pts.length>1)L.polygon(pts,{renderer:rd,color:"#fff",dashArray:"6"}).addTo(tmp)}
+function stop(){draw=false;bar.hidden=true;tmp.clearLayers()}
+function start(){
+ close();pts=[];draw=true;bar.hidden=false;map.getContainer().scrollIntoView({block:"center"});
+ bar.innerHTML='Toque no mapa para marcar os cantos da área (mínimo 3)<br><button id="ok">Pronto</button><button id="u">Desfazer</button><button id="q">Cancelar</button>';
+ $("ok").onclick=()=>{if(pts.length<3)return alert("Marque pelo menos 3 pontos.");form()};
+ $("u").onclick=()=>{pts.pop();paint()};$("q").onclick=stop;
+}
+/* intercepta o toque antes das outras ferramentas do mapa */
+const cont=map.getContainer();
+cont.parentNode.addEventListener("click",e=>{
+ if(!draw||!cont.contains(e.target)||e.target.closest(".leaflet-control-container"))return;
+ e.stopPropagation();const p=map.mouseEventToLatLng(e);pts.push([+p.lat.toFixed(4),+p.lng.toFixed(4)]);paint();
+},true);
+async function cidades(p){
+ const q='[out:json][timeout:20];node(poly:"'+p.map(x=>x.join(" ")).join(" ")+'")[place~"^(city|town)$"];out 40;';
+ const r=await fetch("https://overpass-api.de/api/interpreter?data="+encodeURIComponent(q));
+ if(!r.ok)throw 0;
+ return (await r.json()).elements.sort((a,b)=>(+b.tags.population||0)-(+a.tags.population||0)).slice(0,12).map(e=>e.tags.name).join(", ");
+}
+function form(){
+ bar.hidden=true;draw=false;
+ const inp=(id,t,v)=>'<label>'+t+'<input id="'+id+'" value="'+(v||"")+'"></label>';
+ open('<h2>Novo aviso</h2><label>Nível<select id="n">'+N.slice(0,7).map((x,i)=>'<option value="'+i+'">'+x[0]+'</option>').join("")+'</select></label>'+
+  inp("cid","Cidades na área")+inp("mov","Deslocamento","leste a 40 km/h")+inp("v","Vento (km/h)")+inp("g","Granizo (cm)")+inp("t","Risco de tornado")+
+  '<label>Duração<select id="d"><option value="1">1 hora</option><option value="2">2 horas</option><option value="3">3 horas</option><option value="6">6 horas</option></select></label>'+
+  '<label>O que está acontecendo<textarea id="o" rows="4"></textarea></label><button id="ok">Publicar aviso</button><button id="q">Cancelar</button>');
+ const fill=()=>{const x=N[$("n").value];$("v").value=x[4];$("g").value=x[5];$("t").value=x[6];$("o").value=x[3]};
+ $("n").onchange=fill;fill();
+ const c=$("cid");c.placeholder="Buscando cidades…";
+ cidades(pts).then(s=>{if(!c.value)c.value=s;if(!s)c.placeholder="Nenhuma achada, digite aqui"}).catch(()=>c.placeholder="Busca falhou, digite aqui");
+ $("q").onclick=()=>{stop();close()};
+ $("ok").onclick=()=>{
+  if(!c.value.trim())return alert("Informe pelo menos uma cidade ou região.");
+  const n=+$("n").value,now=Date.now(),a={id:list.reduce((m,x)=>Math.max(m,x.id),0)+1,n,p:pts,cid:c.value.trim(),mov:$("mov").value,v:$("v").value,g:$("g").value,t:$("t").value,o:$("o").value,ini:now,fim:now+$("d").value*36e5};
+  list.push(a);stop();render();show(a);
+ };
+}
+function texto(a){const x=N[a.n],num=String(a.id).padStart(4,"0");return (
+`Expira: ${hora(a.fim)}
+Referente a: ${x[0]}
+Probabilidade (estimada): ${x[7]}%
+Tornado: ${a.t}
+Vento: ${a.v} km/h
+Granizo: ${a.g} cm
+
+CLOUDGOD ${x[0]} ${num}
+
+Centro de Avisos CloudGod
+
+${hora(a.ini)} (horário local)
+
+Áreas afetadas...${a.cid}
+
+Válido ${z(a.ini)} - ${z(a.fim)}
+
+RESUMO...${x[3]}
+
+DISCUSSÃO...${a.o} Deslocamento previsto para ${a.mov}. Vento de até ${a.v} km/h e granizo de ${a.g} cm são estimativas para a área do polígono.
+
+..CloudGod.. ${new Date(a.ini).toLocaleDateString("pt-BR")}
+
+ATENÇÃO...AVISO NÃO OFICIAL. Siga a Defesa Civil (199) e o INMET. Bombeiros: 193.`)}
+function show(a){
+ cur=a;const t=a.auto?textoAuto(a):texto(a);
+ if(a.auto&&!a.cid&&!a.busca){a.busca=true;cidades(a.p).then(s=>{a.cid=nomes[a.p]=s||"área marcada no mapa"}).catch(()=>{a.cid="área marcada no mapa (busca de cidades falhou)"}).finally(()=>{if(cur===a&&!box.hidden&&$("s"))show(a)})}
+ open('<h2 style="color:'+N[a.n][pal]+'">'+N[a.n][0]+'</h2><pre>'+esc(t)+'</pre><button id="s">Compartilhar</button><button id="m">Ver no mapa</button>'+(a.auto?"":'<button id="del">Apagar</button>')+'<button id="x">Voltar</button>');
+ $("s").onclick=()=>{const all="AVISOS • CLOUDGOD\n\n"+t;if(navigator.share)navigator.share({text:all}).catch(()=>{});else navigator.clipboard.writeText(all).then(()=>alert("Texto copiado."))};
+ $("m").onclick=()=>{close();map.fitBounds(a.p)};
+ if($("del"))$("del").onclick=()=>{if(confirm("Apagar este aviso?")){list=list.filter(y=>y!==a);render();menu()}};
+ $("x").onclick=menu;
+}
+/* GERAÇÃO AUTOMÁTICA PELO RADAR: contorno real das células */
+const nomes={};
+const hull=q=>{q.sort((a,b)=>a[1]-b[1]||a[0]-b[0]);const cr=(o,a,b)=>(a[1]-o[1])*(b[0]-o[0])-(a[0]-o[0])*(b[1]-o[1]),half=l=>{const h=[];for(const p of l){while(h.length>1&&cr(h[h.length-2],h[h.length-1],p)<=0)h.pop();h.push(p)}h.pop();return h};return half(q).concat(half(q.slice().reverse()))};
+function celulas(dbz,W,H,T){
+ const m=new Uint8Array(W*H),seen=new Uint8Array(W*H),out=[];
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++)if(dbz[y*W+x]>=T)for(let j=-1;j<2;j++)for(let i=-1;i<2;i++)m[(y+j)*W+x+i]=1;
+ for(let s=0;s<W*H;s++){
+  if(!m[s]||seen[s])continue;
+  const q=[s],ed=new Map();let max=0,n=0;seen[s]=1;
+  const edge=(a,b,c,d)=>{const k=a+","+b;(ed.get(k)||ed.set(k,[]).get(k)).push([c,d])};
+  for(let i=0;i<q.length;i++){
+   const p=q[i],x=p%W,y=p/W|0;if(dbz[p]>=T)n++;if(dbz[p]>max)max=dbz[p];
+   [[x,y-1,x,y,x+1,y],[x+1,y,x+1,y,x+1,y+1],[x,y+1,x+1,y+1,x,y+1],[x-1,y,x,y+1,x,y]].forEach(([u,v,a,b,c,d])=>{
+    const t=v*W+u;
+    if(u<0||v<0||u>=W||v>=H||!m[t])edge(a,b,c,d);else if(!seen[t]){seen[t]=1;q.push(t)}});
+  }
+  let best=[];
+  for(const k of ed.keys())while(ed.get(k).length){
+   const l=[];let cur=k,nx;
+   while((nx=(ed.get(cur)||[]).pop())){l.push({x:nx[0],y:nx[1]});cur=nx[0]+","+nx[1]}
+   if(l.length>best.length)best=l;
+  }
+  out.push({max,n,borda:best});
+ }
+ return out;
+}
+/* limiar dBZ, nível, área mínima km² */
+const LIM=[[35,0,60],[45,1,25],[55,2,10],[60,3,8]];
+let sig="",ocupado=false;
+async function gerar(force){
+ if(!autoOn||draw||ocupado)return;
+ const rad=new Map();
+ radarGroup.eachLayer(l=>{if(l._cgOriginalRadarUrl&&l.getBounds)rad.set(l._cgOriginalRadarUrl,l.getBounds())});
+ if(!rad.size){status="Ligue o radar para gerar os avisos";info();return}
+ const nova=[...rad.keys()].sort().join();
+ if(!force&&nova===sig){autos.forEach(a=>a.fim=Date.now()+18e5);return}
+ ocupado=true;status="Analisando o radar…";info();
+ try{
+  const Z=8,im=(await Promise.all([...rad].map(async([u,b])=>{try{return{img:await createImageBitmap(await cgFetchBlobHedged(radarImageProxyUrl(u))),a:map.project(b.getNorthWest(),Z),b:map.project(b.getSouthEast(),Z)}}catch(e){console.warn(e);return null}}))).filter(Boolean);
+  if(!im.length)throw new Error("sem imagens");
+  const x0=Math.min(...im.map(i=>i.a.x)),y0=Math.min(...im.map(i=>i.a.y)),x1=Math.max(...im.map(i=>i.b.x)),y1=Math.max(...im.map(i=>i.b.y));
+  const k=Math.min(1600/Math.max(x1-x0,y1-y0),Math.max(...im.map(i=>i.img.width/(i.b.x-i.a.x))));
+  const cv=document.createElement("canvas"),W=cv.width=Math.ceil((x1-x0)*k)+2,H=cv.height=Math.ceil((y1-y0)*k)+2,g=cv.getContext("2d",{willReadFrequently:true});
+  g.imageSmoothingEnabled=false;
+  im.forEach(i=>g.drawImage(i.img,(i.a.x-x0)*k+1,(i.a.y-y0)*k+1,(i.b.x-i.a.x)*k,(i.b.y-i.a.y)*k));
+  const d=g.getImageData(0,0,W,H).data,dbz=new Uint8Array(W*H),memo=new Map();
+  for(let p=0;p<W*H;p++){const i=p*4;if(d[i+3]<40)continue;const c=d[i]<<16|d[i+1]<<8|d[i+2];let v=memo.get(c);if(v===undefined){v=Math.max(0,Math.round(cgEstDbz(d[i],d[i+1],d[i+2])||0));memo.set(c,v)}dbz[p]=v}
+  const ll=p=>map.unproject([x0+(p.x-1)/k,y0+(p.y-1)/k],Z);
+  const lat=map.unproject([x0,(y0+y1)/2],Z).lat,km=40075*Math.cos(lat*Math.PI/180)/(256*2**Z)/k,now=Date.now(),out=[];
+  LIM.forEach(([T,n,min])=>celulas(dbz,W,H,T).forEach(c=>{
+   const area=c.n*km*km;if(area<min)return;
+   const poly=L.LineUtil.simplify(c.borda,1.2).map(p=>{const q=ll(p);return[+q.lat.toFixed(3),+q.lng.toFixed(3)]});
+   if(poly.length>2)out.push({auto:true,n,p:poly,max:c.max,area,ini:now,fim:now+18e5,cid:nomes[poly]||""});
+  }));
+  out.sort((a,b)=>b.n-a.n||b.area-a.area).length=Math.min(out.length,120);
+  out.forEach((a,i)=>a.id=i+1);
+  autos=out.sort((a,b)=>a.n-b.n);
+  refl=(la,lo)=>{const p=map.project([la,lo],Z),x=(p.x-x0)*k+1|0,y=(p.y-y0)*k+1|0;let v=0;for(let j=-2;j<3;j++)for(let i=-2;i<3;i++){const q=x+i,w=y+j;if(q>=0&&w>=0&&q<W&&w<H)v=Math.max(v,dbz[w*W+q])}return v};
+  setTimeout(detectar,500);sig=nova;status=out.length+" automático(s) pelo radar";
+ }catch(e){status="Não consegui ler o radar, tento de novo";console.warn(e)}
+ ocupado=false;render();if(!box.hidden&&$("au"))menu();
+}
+/* ROTAÇÃO (TVS): +1 afastando forte, -1 aproximando forte; lados separados de través ao feixe */
+function rotacoes(m,W,H,R,cx,cy){
+ const out=[];
+ for(let y=R;y<H-R;y+=2)for(let x=R;x<W-R;x+=2){
+  if(m[y*W+x]!==-1||![m[y*W+x+2],m[y*W+x-2],m[(y+2)*W+x],m[(y-2)*W+x]].includes(1))continue;
+  if(out.some(o=>Math.hypot(o.x-x,o.y-y)<R*3))continue;
+  let a=0,ax=0,ay=0,b=0,bx=0,by=0;
+  for(let j=-R;j<=R;j++)for(let i=-R;i<=R;i++){const v=m[(y+j)*W+x+i];if(v===-1){a++;ax+=i;ay+=j}else if(v===1){b++;bx+=i;by+=j}}
+  if(a<6||b<6)continue;
+  const dx=bx/b-ax/a,dy=by/b-ay/a,d=Math.hypot(dx,dy),r=Math.hypot(x-cx,y-cy);
+  if(d<1.5||r<R*2)continue;
+  if(Math.abs(dx*(x-cx)+dy*(y-cy))/(d*r)<.5)out.push({x,y});
+ }
+ return out;
+}
+let torSt="aguardando",inSt="aguardando",tor=[],inm=[],refl=null;
+async function detectar(){
+ if(!autoOn||!refl)return;
+ const bases=[...new Set(Object.values(CPTEC_RADAR_CONFIG).filter(s=>s.kind==="cgvel").map(s=>s.base))],achados=[];let vivos=0;
+ await Promise.all(bases.map(async base=>{try{
+  const res=await cptecFetchPpivr(base),j=res.data;if(!res.ok||!j.frames||!j.frames.length)return;
+  const f=j.frames.slice().sort((a,b)=>String(a.time).localeCompare(b.time)).pop(),t=String(f.time);
+  const quando=Date.UTC(t.slice(0,4),t.slice(4,6)-1,t.slice(6,8),t.slice(8,10),t.slice(10,12));
+  if(Date.now()-quando>12e5)return;
+  const img=await createImageBitmap(await (await fetch(f.url)).blob()),e=Math.min(1,1000/img.width),W=img.width*e|0,H=img.height*e|0;
+  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");g.imageSmoothingEnabled=false;g.drawImage(img,0,0,W,H);
+  const d=g.getImageData(0,0,W,H).data,m=new Int8Array(W*H);vivos++;
+  for(let p=0;p<W*H;p++){const i=p*4,r=d[i],gr=d[i+1],bl=d[i+2],mx=Math.max(r,gr,bl),df=mx-Math.min(r,gr,bl);
+   if(d[i+3]<40||mx<200||df/mx<.35)continue;
+   const h=(60*(mx===r?(gr-bl)/df:mx===gr?(bl-r)/df+2:(r-gr)/df+4)+360)%360;
+   m[p]=h<70||h>=300?1:h>=80&&h<260?-1:0}
+  const bb=L.latLngBounds(j.bounds),a=map.project(bb.getNorthWest(),8),z2=map.project(bb.getSouthEast(),8);
+  const kmPx=map.distance(bb.getNorthWest(),bb.getNorthEast())/1000/W,c=map.project(CPTEC_RADAR_CONFIG[base].center,8);
+  rotacoes(m,W,H,Math.max(3,Math.round(3/kmPx)),(c.x-a.x)/(z2.x-a.x)*W,(c.y-a.y)/(z2.y-a.y)*H).forEach(o=>{
+   const q=map.unproject([a.x+o.x/W*(z2.x-a.x),a.y+o.y/H*(z2.y-a.y)],8),dbz=refl(q.lat,q.lng);
+   if(dbz<40||map.distance(q,CPTEC_RADAR_CONFIG[base].center)>15e4)return;
+   const p=[...Array(12)].map((_,i)=>[+(q.lat+.055*Math.sin(i*Math.PI/6)).toFixed(3),+(q.lng+.06*Math.cos(i*Math.PI/6)).toFixed(3)]);
+   achados.push({auto:true,n:7,id:900+achados.length,p,cid:nomes[p]||"",max:dbz,radar:CPTEC_RADAR_CONFIG[base].label,ini:quando,fim:quando+18e5});
+  });
+ }catch(e){console.warn("rotação",base,e)}}));
+ tor=achados;torSt=vivos?achados.length+" rotação(ões) · "+vivos+" radar(es) com Doppler ao vivo":"sem Doppler ao vivo agora, não é possível detectar";
+ render();if(!box.hidden&&$("au"))menu();
+}
+async function inmet(){
+ try{
+  const r=await fetch("https://apiprevmet3.inmet.gov.br/avisos/ativos");if(!r.ok)throw new Error(r.status);
+  const now=Date.now(),out=[];
+  ((await r.json()).hoje||[]).forEach(x=>{
+   if(!/grande perigo/i.test(x.severidade||"")||!/tempestade|vendaval|granizo|tornado/i.test(x.descricao||""))return;
+   const fim=Date.parse(String(x.data_fim||x.fim).slice(0,10)+"T"+String(x.hora_fim||"23:59").slice(0,5)+":00-03:00")||now+36e5;
+   if(fim<now)return;
+   const gj=typeof x.poligono==="string"?JSON.parse(x.poligono):x.poligono;
+   (gj.type==="MultiPolygon"?gj.coordinates:[gj.coordinates]).forEach(c=>out.push({auto:true,n:5,id:800+out.length,fonte:"INMET",p:c[0].map(q=>[q[1],q[0]]),cid:String(x.municipios||x.estados||"área do polígono").split(",").slice(0,12).join(", "),ev:x.descricao,riscos:[].concat(x.riscos||[]).join(" "),ini:now,fim}));
+  });
+  inm=out;inSt=out.length?out.length+" área(s) em Grande Perigo":"nenhum Grande Perigo de tempestade";
+ }catch(e){inSt="não consegui consultar o INMET";console.warn(e)}
+ render();
+}
+function textoOrgao(a){return a.n===5?`Expira: ${hora(a.fim)}
+Referente a: ${a.ev} - GRANDE PERIGO
+Órgão: INMET
+
+CLOUDGOD SURTO SEVERO (OUTBREAK)
+
+Áreas afetadas...${a.cid}
+
+RESUMO...Aviso vermelho (Grande Perigo) do INMET. ${a.riscos}
+
+ATENÇÃO...O CloudGod mostra como outbreak o Grande Perigo do INMET. Siga o INMET e a Defesa Civil (199).`:`Expira: ${hora(a.fim)}
+Referente a: ROTAÇÃO NO RADAR - POSSÍVEL TORNADO
+Radar: ${a.radar}
+Varredura: ${hora(a.ini)}
+Refletividade: ${a.max} dBZ
+
+Áreas afetadas...${a.cid||"buscando cidades..."}
+
+RESUMO...Ventos opostos lado a lado no radar Doppler. TORNADO NÃO CONFIRMADO.
+
+DISCUSSÃO...Se houver nuvem funil ou vento muito forte, vá para um cômodo interno, longe de janelas.
+
+ATENÇÃO...DETECÇÃO AUTOMÁTICA, EXPERIMENTAL E NÃO OFICIAL. Pode errar ou não ver um tornado. Siga a Defesa Civil (199) e o INMET.`}
+N.push(["POSSÍVEL TORNADO (ROTAÇÃO)","#581c87","#9932cc"]);
+function textoAuto(a){if(a.n===5||a.n===7)return textoOrgao(a);const x=N[a.n];return (
+`Expira: ${hora(a.fim)}
+Referente a: ${x[0]}
+Refletividade máxima (estimada): ${a.max} dBZ
+Área: ${Math.round(a.area)} km²
+
+CLOUDGOD ${x[0]} A${String(a.id).padStart(3,"0")}
+
+Centro de Avisos CloudGod (automático)
+
+${hora(a.ini)} (horário local)
+
+Áreas afetadas...${a.cid||"buscando cidades..."}
+
+Válido ${z(a.ini)} - ${z(a.fim)}
+
+RESUMO...${["Chuva moderada a forte no radar.","Tempestade forte no radar, com possíveis raios e rajadas.","Núcleo severo no radar, com possível granizo e ventania.","Núcleo muito intenso no radar, possível supercélula.","","Várias células severas ativas na região."][a.n]}
+
+DISCUSSÃO...O radar mostra refletividade de até ${a.max} dBZ na área marcada. O radar de refletividade não mede rotação nem confirma vento, granizo ou tornado.
+
+ATENÇÃO...AVISO AUTOMÁTICO E NÃO OFICIAL. Siga a Defesa Civil (199) e o INMET.`)}
+window.cgAvisosCloudGod=()=>{stop();menu()};
+render();inmet();setInterval(inmet,3e5);setInterval(detectar,3e5);setTimeout(gerar,4000);setInterval(gerar,20000);setInterval(render,60000);
 })();
 </script>
 </body>
