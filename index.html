@@ -1356,6 +1356,20 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 .lc3d-note{width:100%;font-size:9px;color:#b30f1c;line-height:1.45}
 @media(max-width:700px){.lc3d-window{height:96dvh}.lc3d-bar{gap:8px;max-height:44%;overflow:auto}.lc3d-read{width:100%;margin-left:0}.lc3d-read div{flex:1}.lc3d-bar input[type=range]{width:78px}}
 </style>
+<script>
+/* REDEMET entrega o horário em UTC: converte para Brasília só na exibição */
+window.cgHora=function(t){
+ var m=String(t).match(/^(\d{4})-(\d\d)-(\d\d)[ T](\d\d):(\d\d)(?::(\d\d))?Z?$/);
+ if(!m)return String(t);
+ return new Date(Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5],+(m[6]||0))).toLocaleString('sv-SE',{timeZone:'America/Sao_Paulo'});
+};
+</script>
+<style>
+#cgQliveBadge{font-weight:900;font-size:12px;color:#fff;background:#a30f1c;border-radius:8px;padding:9px 12px;text-align:center}
+#cgQliveBadge[hidden],#cgQliveCount[hidden],#loopFrameCount[hidden],label[for="loopFrameCount"][hidden]{display:none!important}
+.cg-qlive-blink{animation:cgQlivePisca .8s steps(1,end) infinite!important}
+@keyframes cgQlivePisca{50%{opacity:.15}}
+</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true" focusable="false"><defs>
@@ -1569,6 +1583,8 @@ html.cg-pane #map{flex:1 1 auto!important;height:auto!important;min-height:0!imp
 <option value="190">190 frames</option>
 </select>
 <label><input id="autoRefresh" type="checkbox"/> Atualização automática</label>
+<div id="cgQliveBadge" hidden></div>
+<select id="cgQliveCount" aria-label="Quadros no QLIVE" hidden><option value="5">5 quadros</option><option value="15" selected>15 quadros</option></select>
 </div>
 </section><section class="panel cg-search-item" data-search-item="1">
 <div class="panel-title">
@@ -7753,7 +7769,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
    }catch(e){return await estimativa('as estações não responderam');}
    const p=lista[0];
    if(!p||p.d>MAX_KM)return await estimativa('nenhuma estação com dado recente num raio de '+MAX_KM+' km');
-   const hora=q=>new Date(q).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+   const hora=q=>new Date(q).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
    if(p.d<=PERTO_KM)return mostrar(p.t,sensacao(p.t,p.rh,p.vento),'Medido em '+p.nome+' ('+p.id+'), a '+Math.round(p.d)+' km, às '+hora(p.quando)+'.');
    // CLOUDGOD: média das estações vizinhas, com mais peso para as mais próximas
    const viz=lista.filter(e=>e.d<=MAX_KM).slice(0,4);
@@ -8560,7 +8576,7 @@ async function btShowFrame(index){
  const sel=selectedFrameCount();
  document.getElementById("frameCounter").textContent=Math.min(frames.length,sel)+"/"+sel;
  document.getElementById("frameNumber").textContent=(pos+1)+" / "+act.length;
- document.getElementById("frameDate").textContent=String(frame.time);
+ document.getElementById("frameDate").textContent=cgHora(frame.time);
  // pré-decodifica o próximo quadro para o loop não engasgar
  const nxt=frames[act[(pos+1)%act.length]];
  if(nxt&&nxt!==frame&&!nxt.canvas)btBitmap(nxt).catch(()=>{});
@@ -9025,7 +9041,7 @@ btShowFrame=async function(index){
  const tl=document.getElementById("timeline");tl.max=Math.max(0,act.length-1);tl.value=pos;
  document.getElementById("frameCounter").textContent=Math.min(frames.length,sel)+"/"+sel;
  document.getElementById("frameNumber").textContent=(pos+1)+" / "+act.length;
- document.getElementById("frameDate").textContent=String(frame.time);
+ document.getElementById("frameDate").textContent=cgHora(frame.time);
  await loading;
  if(ticket!==group.ticket||goes13Layer!==group||!group.hasLayer(frame.layer))return;
  group.cur=frame.layer;group.setOpacity();
@@ -10262,7 +10278,7 @@ function cptecRenderFrame(){
  const stationLabel=document.getElementById("cptecRadarStationLabel");
  if(!time||!station)return Promise.resolve(false);
  const token=++cptecFrameRenderToken;
- const pretty=time.slice(6,8)+"/"+time.slice(4,6)+"/"+time.slice(0,4)+" · "+time.slice(8,10)+":"+time.slice(10,12)+" UTC";
+ const pretty=cgHora(time.slice(0,4)+"-"+time.slice(4,6)+"-"+time.slice(6,8)+" "+time.slice(8,10)+":"+time.slice(10,12))+" (Brasília)";
  const previous=cptecRadarOverlay;
  const overlay=L.imageOverlay(cptecFrameUrl(station,time),cptecRadarBounds(station),{
   opacity:0,interactive:false,crossOrigin:false,zIndex:651,className:"leaflet-radar-raster cg-raw-radar"
@@ -12819,6 +12835,7 @@ async function showFrame(index){
   radarLayers.forEach(layer=>radarGroup.removeLayer(layer));
   nextLayers.filter((layer,i)=>!loadResults[i]).forEach(layer=>radarGroup.removeLayer(layer));
   radarLayers=successfulLayers;
+  cgQliveMark();
   if(cgMapLibre3D&&document.getElementById("map")?.classList.contains("cg-map3d-active")){
    cgSchedule3DOverlaySync();
   }
@@ -12841,7 +12858,8 @@ async function showFrame(index){
  const visibleTotal=Math.min(frames.length,selectedTotal);
  document.getElementById("frameCounter").textContent=visibleTotal+"/"+selectedTotal;
  document.getElementById("frameNumber").textContent=(activePosition+1)+" / "+activeIndexes.length;
- document.getElementById("frameDate").textContent=String(frame.time);
+ document.getElementById("frameDate").textContent=cgHora(frame.time);
+ cgQliveMark();
  if(document.getElementById("cloud3dModal")?.classList.contains("open")&&window.cloud3dReflectivityGroup){
   window.cloud3dReflectivityGroup.clearLayers();
   frame.images.forEach(im=>{if(im.bounds&&im.url)L.imageOverlay(radarExportSafeUrl(im.url),radarDisplayBounds(im.bounds),{opacity:.88,interactive:false,crossOrigin:false}).addTo(window.cloud3dReflectivityGroup);});
@@ -12961,7 +12979,9 @@ async function preloadRadarLoopFrames(indexes, startPosition, token, limit){
 }
 function getLoopFrameIndexes(){
  const selector=document.getElementById("loopFrameCount");
- const requested=selector?.value||"all";
+ /* só no QLIVE o loop usa 5 ou 15 quadros */
+ const qlive=document.getElementById("autoRefresh")?.checked;
+ const requested=qlive?(document.getElementById("cgQliveCount")?.value||"15"):selector?.value||"all";
  const count=requested==="all"?frames.length:Math.min(frames.length,Math.max(1,Number(requested)||frames.length));
  // Usa os quadros mais recentes quando o usuário escolhe uma quantidade menor.
  const first=Math.max(0,frames.length-count);
@@ -13094,14 +13114,121 @@ document.getElementById("loopFrameCount").addEventListener("change",()=>{
  }
  if(loopActive)startLoop();
 });
-document.getElementById("autoRefresh").addEventListener("change",event=>{
- if(event.target.checked){
-  refreshRadar();
-  window.radarAutoRefresh=setInterval(refreshRadar,5*60*1000);
- }else{
-  clearInterval(window.radarAutoRefresh);
-  window.radarAutoRefresh=null;
- }
+/* QLIVE: só acrescenta quadros novos, sem apagar os que já estão carregados */
+let cgQliveBusy=false,cgQliveTick=0;
+/* última imagem de cada área de radar */
+function cgQliveAreas(list){
+ const m=new Map();
+ list.forEach(f=>(f.images||[]).forEach(im=>{
+  const k=JSON.stringify(im.bounds),t=cgQliveMs(f.time);
+  if(im.bounds&&(!m.has(k)||t>m.get(k).t))m.set(k,{t,bounds:im.bounds});
+ }));
+ return m;
+}
+/* pisca-pisca em volta da área que recebeu imagem nova (2 minutos) */
+function cgQliveLimpar(){
+ clearTimeout(window.cgQliveTimer);
+ (window.cgQliveMarcas||[]).forEach(l=>l.remove());
+ window.cgQliveMarcas=[];window.cgQliveNovo=null;
+ cgQliveMark();
+}
+function cgQliveMarcar(areas,time){
+ cgQliveLimpar();
+ const m=window.map;
+ if(!m.getPane("cgQlive")){const pane=m.createPane("cgQlive");pane.style.zIndex=660;pane.style.pointerEvents="none";window.cgQliveSvg=L.svg({pane:"cgQlive"});}
+ const style={renderer:window.cgQliveSvg,pane:"cgQlive",color:"#ffe600",weight:4,fillColor:"#ffe600",fillOpacity:.1,interactive:false,className:"cg-qlive-blink"};
+ window.cgQliveMarcas=areas.map(a=>{
+  const [[s,w],[n,e]]=a.bounds;
+  const layer=currentProduct==="infrared"?L.rectangle(a.bounds,style):L.circle([(s+n)/2,(w+e)/2],{...style,radius:(n-s)/2*111320});
+  return layer.addTo(m);
+ });
+ window.cgQliveNovo=time;
+ window.cgQliveTimer=setTimeout(cgQliveLimpar,120000);
+ cgQliveMark();
+}
+window.cgQliveNovo=null;
+const cgQliveMs=t=>Date.parse(String(t).replace(" ","T")+"Z");
+function cgQliveMark(){
+ const on=!!document.getElementById("autoRefresh")?.checked;
+ const badge=document.getElementById("cgQliveBadge");
+ if(badge){badge.hidden=!on;badge.classList.toggle("cg-qlive-blink",on&&!!window.cgQliveNovo);
+  badge.textContent="● QLIVE • AO VIVO"+(window.cgQliveNovo?" · NOVA IMAGEM "+cgHora(window.cgQliveNovo).slice(11,16):"");}
+ const sel=document.getElementById("loopFrameCount");
+ if(sel){sel.hidden=on;const lb=document.querySelector('label[for="loopFrameCount"]');if(lb)lb.hidden=on;}
+ if(on){const c=document.getElementById("frameCounter");if(c)c.textContent="QUADROS: "+getLoopFrameIndexes().length;}
+ const q=document.getElementById("cgQliveCount");if(q)q.hidden=!on;
+}
+async function cgQliveCheck(){
+ if(cgQliveBusy||refreshing)return;
+ if(currentProduct==="brightness"){if(cgQliveTick++%5===0)refreshGOES13();return;}
+ if(!API[currentProduct])return;
+ if(!frames.length){refreshRadar();return;}
+ cgQliveBusy=true;
+ const product=currentProduct,list=frames,antes=cgQliveAreas(frames);
+ try{
+  const got=[];
+  for(const hour of [utcHour(-1),utcHour()]){
+   const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),15000);
+   try{
+    const r=await fetch(buildURL(hour,15),{signal:ctl.signal,cache:"no-store"});
+    if(!r.ok)continue;
+    const json=await r.json();
+    if(product!==currentProduct||frames!==list)return;
+    if(product==="infrared")got.push(...parseSatelliteResponse(json));
+    else{const parsed=parseRadarResponse(json,hour);updateRadarStations(parsed.stations);got.push(...parsed.frames);}
+   }catch(_){/* tenta de novo no próximo ciclo */}
+   finally{clearTimeout(timer);}
+  }
+  if(product!==currentProduct||frames!==list||refreshing)return;
+  const atual=frames[currentFrame],limite=Math.max(frames.length,selectedFrameCount());
+  let mudou=false;
+  got.sort((a,b)=>cgQliveMs(a.time)-cgQliveMs(b.time)).forEach(f=>{
+   const t=cgQliveMs(f.time);
+   if(!Number.isFinite(t)||!(f.images||[]).length)return;
+   const old=frames.find(x=>cgQliveMs(x.time)===t);
+   if(old){if(f.images.length>old.images.length){old.images=f.images;cgWarmFrame(old);mudou=true;}return;}
+   if(t<cgQliveMs(frames[0].time))return;
+   frames.push(f);cgWarmFrame(f);mudou=true;
+  });
+  if(!mudou)return;
+  frames.sort((a,b)=>cgQliveMs(a.time)-cgQliveMs(b.time));
+  while(frames.length>limite)frames.shift();
+  currentFrame=Math.max(0,frames.indexOf(atual));
+  const idx=getLoopFrameIndexes();
+  document.getElementById("timeline").max=Math.max(0,idx.length-1);
+  document.getElementById("timeline").value=Math.max(0,idx.indexOf(currentFrame));
+  const novas=[...cgQliveAreas(frames)].filter(([k,v])=>!antes.has(k)||v.t>antes.get(k).t).map(x=>x[1]);
+  if(novas.length){
+   const recente=frames[frames.length-1];
+   cgQliveMarcar(novas,String(recente.time));
+   if(!loopActive)await showFrame(frames.length-1);
+  }
+ }finally{cgQliveBusy=false;cgQliveMark();}
+}
+/* aplica a quantidade de quadros: reinicia o loop ou mostra a imagem mais recente */
+async function cgQliveAplicar(){
+ if(!frames.length)return;
+ const tocando=loopActive;
+ if(tocando)pauseLoop();
+ const idx=getLoopFrameIndexes();
+ document.getElementById("timeline").max=Math.max(0,idx.length-1);
+ document.getElementById("timeline").value=Math.max(0,idx.length-1);
+ await showFrame(idx[idx.length-1]);
+ if(tocando)startLoop();
+}
+document.getElementById("cgQliveCount").addEventListener("change",cgQliveAplicar);
+document.getElementById("autoRefresh").addEventListener("change",async event=>{
+ clearInterval(window.radarAutoRefresh);
+ window.radarAutoRefresh=null;
+ cgQliveLimpar();
+ if(!event.target.checked){cgQliveAplicar();return;}
+ window.radarAutoRefresh=setInterval(cgQliveCheck,60*1000);
+ const d=new Date(),dia=d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+ const input=document.getElementById("loopDate");
+ if(input&&input.value!==dia){input.max=input.value=dia;await refreshRadar();}else await cgQliveCheck();
+ /* o loop começa sozinho e segue até a imagem mais recente */
+ if(event.target.checked&&frames.length>1){await cgQliveAplicar();if(!loopActive)startLoop();}
+ cgQliveMark();
 });
 
 // ============================================
@@ -13538,7 +13665,7 @@ function showSTSCFrame(index){
    info.topo!==undefined?`Topo: ${stscEscapeHTML(info.topo)}`:"",
    radiusMeters!==null?`Raio: ${Math.round(radiusMeters)} m`:""
   ].filter(Boolean).join("<br>");
-  const popup=`<b>TSC · Tempo severo convectivo</b><br>Horário: ${stscEscapeHTML(frame.time)}${details?`<br>${details}`:""}<br>Fonte: REDEMET/DECEA`;
+  const popup=`<b>TSC · Tempo severo convectivo</b><br>Horário: ${stscEscapeHTML(cgHora(frame.time))}${details?`<br>${details}`:""}<br>Fonte: REDEMET/DECEA`;
 
   frame.positions.forEach(points=>{
    points.forEach(point=>{
@@ -16527,8 +16654,8 @@ label{color:#b30f1c!important}
     const now=new Date();
     const clock=document.getElementById('cgDashboardClock');
     const date=document.getElementById('cgDashboardDate');
-    if(clock) clock.textContent=new Intl.DateTimeFormat('pt-BR',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now);
-    if(date) date.textContent=new Intl.DateTimeFormat('pt-BR',{weekday:'long',day:'2-digit',month:'long',year:'numeric'}).format(now).toUpperCase()+' · HORA LOCAL';
+    if(clock) clock.textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}).format(now);
+    if(date) date.textContent=new Intl.DateTimeFormat('pt-BR',{timeZone:'America/Sao_Paulo',weekday:'long',day:'2-digit',month:'long',year:'numeric'}).format(now).toUpperCase()+' · HORA DE BRASÍLIA';
   }
   updateClock();
   setInterval(updateClock,1000);
@@ -16729,7 +16856,7 @@ function cgCptecRequestLocation(){
 
  function pretty(iso){
   const d=new Date(iso);
-  return pad(d.getUTCDate())+"/"+pad(d.getUTCMonth()+1)+"/"+d.getUTCFullYear()+" · "+pad(d.getUTCHours())+":"+pad(d.getUTCMinutes())+" UTC";
+  return d.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" (Brasília)";
  }
  function boundsOf(bbox){return [[bbox[1],bbox[0]],[bbox[3],bbox[2]]];}
  function setStatus(message){
@@ -17066,7 +17193,7 @@ function cgCptecRequestLocation(){
 
  function pretty(iso){
   const d=new Date(iso);
-  return pad(d.getUTCDate())+"/"+pad(d.getUTCMonth()+1)+"/"+d.getUTCFullYear()+" · "+pad(d.getUTCHours())+":"+pad(d.getUTCMinutes())+" UTC";
+  return d.toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})+" (Brasília)";
  }
  function boundsOf(bbox){return [[bbox[1],bbox[0]],[bbox[3],bbox[2]]];}
  function setStatus(message){const el=$("cbersWfiStatus");if(el)el.textContent=message;}
@@ -18663,7 +18790,7 @@ function bindControls(){
 
 /* ---------- interface ---------- */
 function setMsg(t,err){const m=$("lc3dMsg");if(!m)return;m.textContent=t||"";m.style.display=t?"block":"none";m.classList.toggle("err",!!err);}
-function fmtTime(d){return d?d.toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}):"—";}
+function fmtTime(d){return d?d.toLocaleTimeString("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit"}):"—";}
 function updateHud(){
  if(!S.field)return;
  $("lc3dHud").textContent=`Domínio ${Math.round(S.field.kmX).toLocaleString("pt-BR")} × ${Math.round(S.field.kmY).toLocaleString("pt-BR")} km · exagero vertical ×${S.exag}`;
@@ -19471,7 +19598,7 @@ $("vrOff").onclick=()=>{stop();req++;if(layer)map.removeLayer(layer);layer=null;
    if(direct)showDirect(f,opacity);
    else if(overlay){overlay.setBounds(r.bounds);overlay.setUrl(r.url);overlay.setOpacity(opacity);}
    else overlay=L.imageOverlay(r.url,r.bounds,{opacity,interactive:false}).addTo(map);
-   label.textContent=f.time+" · "+(i+1)+"/"+frames.length+" · "+(direct?"imagens originais, sem super resolução":r.count+" de "+f.images.length+" radares");
+   label.textContent=cgHora(f.time)+" · "+(i+1)+"/"+frames.length+" · "+(direct?"imagens originais, sem super resolução":r.count+" de "+f.images.length+" radares");
    if(playing&&frames.length>1)timer=setTimeout(()=>show(i+1),i===frames.length-1?1500:600);
   }catch(err){if(mine===job)label.textContent="Falha ao montar o mosaico: "+err.message;}
  }
@@ -21821,7 +21948,7 @@ function draw(){
   else if(l._url!==f.url){l.setUrl(f.url);l.setBounds(b);}
   n++;
  });
- const hora=new Date(t).toISOString().slice(11,16)+' UTC';
+ const hora=new Date(t).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
  info.textContent=n+(n===1?' radar':' radares')+' · até '+hora;
  $('timeline').max=times.length-1;$('timeline').value=i;
  $('frameDate').textContent=hora;$('frameNumber').textContent=(i+1)+' / '+times.length;
@@ -22991,7 +23118,7 @@ function mostrar(){
  const i=+$('f2Time').value,f=frames[i];if(!f)return;
  desenhar();
  satAtual=trocar(cacheS,satAtual,cacheS.get(f.sat),$('f2S').checked,op()*.7);
- const hm=ms=>new Date(ms).toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});
+ const hm=ms=>new Date(ms).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
  $('f2Clock').textContent=hm(f.time*1000)+($('f2S').checked&&f.sat!==f.time*1000?' · IR '+hm(f.sat):'');
 }
 function limpar(cache,usadas,atual){
@@ -23875,7 +24002,7 @@ render();inmet();setInterval(inmet,3e5);setInterval(detectar,3e5);setTimeout(ger
   await Promise.all([rede,rede.then(()=>fonte("CPTEC",cptec(minha,donos))),
    fonte("REDEMET MAXCAPPI",redemet(minha)),fonte("SIMEPAR",simepar(minha)),fonte("IPMet",ipmet(minha))]);
   if(minha!==vez)return;
-  status.textContent=(certos.length?"No mapa: "+certos.join(" · "):"Nenhum radar carregou.")+(falhas.length?" · Sem imagem: "+falhas.join(", "):"")+" · "+new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"});
+  status.textContent=(certos.length?"No mapa: "+certos.join(" · "):"Nenhum radar carregou.")+(falhas.length?" · Sem imagem: "+falhas.join(", "):"")+" · "+new Date().toLocaleTimeString("pt-BR",{timeZone:"America/Sao_Paulo",hour:"2-digit",minute:"2-digit"});
  }
  function desligar(){
   if(!ligado)return;
