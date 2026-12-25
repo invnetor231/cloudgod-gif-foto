@@ -1370,6 +1370,7 @@ window.cgHora=function(t){
 .cg-qlive-blink{animation:cgQlivePisca .8s steps(1,end) infinite!important}
 @keyframes cgQlivePisca{50%{opacity:.15}}
 </style>
+<style>#x39{display:none!important}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true" focusable="false"><defs>
@@ -1575,6 +1576,7 @@ window.cgHora=function(t){
 <option value="15">15 frames</option>
 <option value="20">20 frames</option>
 <option value="30">30 frames</option>
+<option value="34">34 frames</option>
 <option value="45">45 frames</option>
 <option value="60">60 frames</option>
 <option value="90">90 frames</option>
@@ -20391,7 +20393,7 @@ window.ozoneGlobeUpdate=function(g,info){
   }
   let sig;try{sig=src.sig();}catch(e){return;}
   if(sig===lastSig&&!force)return;
-  lastSig=sig;busy=true;say("Calculando deslocamento…");
+  lastSig=sig;busy=true;say("Calculando deslocamento…",20000);
   try{
    const pairs=src.pairs();
    if(!pairs.length)throw new Error("preciso de pelo menos 2 quadros do radar");
@@ -23015,11 +23017,20 @@ b.classList.toggle('xmas',on);
 $('xmasToggle').onclick=()=>{on=b.classList.toggle('xmas');try{localStorage.setItem('cgNatal',on?'1':'0')}catch(e){}};
 /* 39 produtos chegando */
 const x39=document.createElement('section');x39.id='x39';
-x39.innerHTML='<h2>🎁 39 NOVOS PRODUTOS METEOROLÓGICOS CHEGAM NO NATAL</h2><b id="x39t"></b><small>Em breve no CLOUDGOD</small><ol>'+Array.from({length:39},(_,i)=>`<li>🎁 ${i+1}</li>`).join('')+'</ol>';
+x39.innerHTML='<h2>🎄 39 + 1 PRODUTOS DE NATAL LIBERADOS</h2><small>Satélite GOES-19 · imagens oficiais NOAA/STAR</small><div id="x39g"></div><dialog id="x39v" style="width:96vw;max-width:900px;padding:10px;border:0;border-radius:14px;background:#0b1020;color:#fff"><b id="x39n"></b><a id="x39a" target="_blank" rel="noopener"><img id="x39i" alt="" style="width:100%;margin:8px 0;display:block"></a><small id="x39m">Toque na imagem para ampliar</small><button type="button" id="x39x" style="width:100%;padding:11px">Fechar</button></dialog>';
 (document.querySelector('main')||b).prepend(x39);
-const natal=new Date(2026,11,25);
-const conta=()=>{const d=Math.max(0,natal-Date.now());$('x39t').textContent=d?`Faltam ${Math.floor(d/864e5)}d ${Math.floor(d/36e5)%24}h ${Math.floor(d/6e4)%60}min`:'🎄 Chegou o Natal!'};
-conta();setInterval(conta,30000);
+{const P=[['GEOCOLOR','Cor real'],['AirMass','Massas de ar'],['Sandwich','Sanduíche (tempestades)'],['FireTemperature','Temperatura do fogo']];
+['Azul visível','Vermelho visível','Vegetação','Cirrus','Neve/gelo','Tamanho de partículas','Infravermelho curto','Vapor alto','Vapor médio','Vapor baixo','Topo das nuvens (fase)','Ozônio','IR janela limpa','IR longwave','IR janela suja','CO₂'].forEach((n,i)=>P.push([String(i+1).padStart(2,'0'),'Banda '+(i+1)+' · '+n]));
+const g=x39.querySelector('#x39g'),q=i=>x39.querySelector('#'+i);
+[['ssa','Sul da América do Sul'],['nsa','Norte da América do Sul']].forEach(([sec,area])=>{
+ g.insertAdjacentHTML('beforeend','<h3 style="margin:12px 0 6px">'+area+'</h3>');
+ const box=document.createElement('div');box.style.cssText='display:grid;grid-template-columns:1fr 1fr;gap:6px';g.append(box);
+ P.forEach(([id,nome])=>{const c=document.createElement('button');c.type='button';c.textContent='🎁 '+nome;c.style.cssText='padding:10px;border:1px solid #c4121f55;border-radius:10px;background:#fff;color:#3b0a10;font-weight:700';
+  c.onclick=()=>{const u='https://cdn.star.nesdis.noaa.gov/GOES19/ABI/SECTOR/'+sec+'/'+id+'/latest.jpg';q('x39n').textContent=nome+' · '+area;q('x39m').textContent='Toque na imagem para ampliar';
+   q('x39i').onerror=()=>q('x39m').textContent='A NOAA não entregou esta imagem agora.';q('x39i').src=u+'?t='+Math.floor(Date.now()/6e5);q('x39a').href=u;q('x39v').showModal()};
+  box.append(c)});
+});
+q('x39x').onclick=()=>q('x39v').close();}
 /* neve */
 const cv=$('xmasSnow'),cx=cv.getContext('2d');
 const fit=()=>{cv.width=innerWidth;cv.height=innerHeight};fit();addEventListener('resize',fit);
@@ -23733,13 +23744,70 @@ function celulas(dbz,W,H,T){
  }
  return out;
 }
+/*FILTRO-INI*/
+/* LINHA DE INTERFERÊNCIA: eco reto, comprido (>50 km) e fino (<10 km) não é tempestade. Zera antes de gerar polígonos. */
+function limparLinhas(dbz,W,H,T,km){
+ const seen=new Uint8Array(W*H);let removidas=0;
+ for(let s=0;s<W*H;s++){
+  if(seen[s]||dbz[s]<T)continue;
+  const q=[s];seen[s]=1;let sx=0,sy=0,xx=0,yy=0,xy=0;
+  for(let i=0;i<q.length;i++){
+   const x=q[i]%W,y=q[i]/W|0;sx+=x;sy+=y;xx+=x*x;yy+=y*y;xy+=x*y;
+   for(let j=-2;j<=2;j++)for(let k=-2;k<=2;k++){const u=x+k,v=y+j,t=v*W+u;if(u>=0&&v>=0&&u<W&&v<H&&!seen[t]&&dbz[t]>=T){seen[t]=1;q.push(t)}}
+  }
+  const n=q.length,a=xx/n-(sx/n)**2,c=yy/n-(sy/n)**2,b=xy/n-sx*sy/n/n,r=Math.hypot((a-c)/2,b);
+  const comp=Math.sqrt(12*((a+c)/2+r))*km,larg=Math.sqrt(12*Math.max(0,(a+c)/2-r)+1)*km;
+  if(comp>50&&larg<10&&comp/larg>7){q.forEach(p=>dbz[p]=0);removidas++}
+ }
+ return removidas;
+}
+/* GANCHO (hook echo): entalhe fraco abraçado por eco >=40 dBZ em 225° a 295°, com núcleo >=50 dBZ. Só indica formato. */
+function ganchos(dbz,W,H,km){
+ const hits=[],dirs=[...Array(16)].map((_,i)=>[Math.cos(i*Math.PI/8),Math.sin(i*Math.PI/8)]);
+ /* só procura perto de núcleos >=50 dBZ, em vez de varrer a imagem inteira */
+ const A=Math.max(3,Math.round(4/km))+1,perto=new Uint8Array(W*H);let fortes=0;
+ for(let p=0;p<W*H;p++){if(dbz[p]<50)continue;fortes++;const x=p%W,y=p/W|0;
+  if(x&&x<W-1&&y&&y<H-1&&dbz[p-1]>=50&&dbz[p+1]>=50&&dbz[p-W]>=50&&dbz[p+W]>=50)continue;
+  for(let v=Math.max(0,y-A);v<=Math.min(H-1,y+A);v++)perto.fill(1,v*W+Math.max(0,x-A),v*W+Math.min(W-1,x+A)+1);}
+ if(!fortes)return [];
+ for(const rk of [2.5,4]){
+  const R=Math.max(3,Math.round(rk/km)),M=R+2;
+  for(let y=M;y<H-M;y++)for(let x=M;x<W-M;x++){
+   if(!perto[y*W+x]||dbz[y*W+x]>=30)continue;
+   const h=dirs.map(([c,s])=>[R-1,R,R+1].some(d=>dbz[Math.round(y+s*d)*W+Math.round(x+c*d)]>=40));
+   const n=h.filter(Boolean).length;
+   if(n<10||n>13||h.filter((v,i)=>v&&!h[(i+1)%16]).length!==1)continue;
+   let max=0;for(let j=-R-1;j<=R+1;j++)for(let i=-R-1;i<=R+1;i++)max=Math.max(max,dbz[(y+j)*W+x+i]);
+   if(max>=50)hits.push({x,y,max});
+  }
+ }
+ const grupos=[];
+ hits.forEach(p=>{const g=grupos.find(g=>Math.hypot(g.x-p.x,g.y-p.y)*km<10);if(g){g.n++;g.max=Math.max(g.max,p.max)}else grupos.push({...p,n:1})});
+ return grupos.filter(g=>g.n>=4);
+}
+const circulo=q=>[...Array(12)].map((_,i)=>[+(q.lat+.055*Math.sin(i*Math.PI/6)).toFixed(3),+(q.lng+.06*Math.cos(i*Math.PI/6)).toFixed(3)]);
+/*FILTRO-FIM*/
 /* limiar dBZ, nível, área mínima km² */
-const LIM=[[35,0,60],[45,1,25],[55,2,10],[60,3,8]];
+/* na paleta do radar o vermelho vale uns 42-45 dBZ e o magenta 55+ */
+const LIM=[[35,0,60],[40,1,20]]; /* supercélula e mesoescala NÃO saem mais do radar */
+/* tira pontos soltos (ruído/eco de solo): o pixel só conta se 6 dos 9 ao redor também passam do limiar */
+function semPontos(dbz,W,H,T){
+ const z=new Uint8Array(W*H);
+ for(let y=1;y<H-1;y++)for(let x=1;x<W-1;x++){
+  const p=y*W+x;if(dbz[p]<T)continue;let n=0;
+  for(let j=-W;j<=W;j+=W)for(let i=-1;i<=1;i++)if(dbz[p+j+i]>=T)n++;
+  if(n>=4)z[p]=dbz[p];
+ }
+ return z;
+}
 let sig="",ocupado=false;
 async function gerar(force){
  if(!autoOn||draw||ocupado)return;
  const rad=new Map();
- radarGroup.eachLayer(l=>{if(l._cgOriginalRadarUrl&&l.getBounds)rad.set(l._cgOriginalRadarUrl,l.getBounds())});
+ /* com o loop rodando, usa só o quadro mais recente (senão refazia a análise o tempo todo) */
+ if(loopActive&&frames.length&&radarGroup.getLayers().length&&["mosaico_sr","maxcappi","03km","07km","05km","10km"].includes(currentProduct))
+  frames[frames.length-1].images.forEach(im=>rad.set(im.url,L.latLngBounds(radarDisplayBounds(im.bounds))));
+ else radarGroup.eachLayer(l=>{if(l._cgOriginalRadarUrl&&l.getBounds)rad.set(l._cgOriginalRadarUrl,l.getBounds())});
  if(!rad.size){status="Ligue o radar para gerar os avisos";info();return}
  const nova=[...rad.keys()].sort().join();
  if(!force&&nova===sig){autos.forEach(a=>a.fim=Date.now()+18e5);return}
@@ -23756,16 +23824,36 @@ async function gerar(force){
   for(let p=0;p<W*H;p++){const i=p*4;if(d[i+3]<40)continue;const c=d[i]<<16|d[i+1]<<8|d[i+2];let v=memo.get(c);if(v===undefined){v=Math.max(0,Math.round(cgEstDbz(d[i],d[i+1],d[i+2])||0));memo.set(c,v)}dbz[p]=v}
   const ll=p=>map.unproject([x0+(p.x-1)/k,y0+(p.y-1)/k],Z);
   const lat=map.unproject([x0,(y0+y1)/2],Z).lat,km=40075*Math.cos(lat*Math.PI/180)/(256*2**Z)/k,now=Date.now(),out=[];
-  LIM.forEach(([T,n,min])=>celulas(dbz,W,H,T).forEach(c=>{
-   const area=c.n*km*km;if(area<min)return;
+  const linhas=limparLinhas(dbz,W,H,35,km);
+  LIM.forEach(([T,n,min])=>celulas(semPontos(dbz,W,H,T),W,H,T).forEach(c=>{
+   const area=c.n*km*km;if(area<min||c.n<8)return;
    const poly=L.LineUtil.simplify(c.borda,1.2).map(p=>{const q=ll(p);return[+q.lat.toFixed(3),+q.lng.toFixed(3)]});
    if(poly.length>2)out.push({auto:true,n,p:poly,max:c.max,area,ini:now,fim:now+18e5,cid:nomes[poly]||""});
   }));
   out.sort((a,b)=>b.n-a.n||b.area-a.area).length=Math.min(out.length,120);
   out.forEach((a,i)=>a.id=i+1);
-  autos=out.sort((a,b)=>a.n-b.n);
+  /* gancho: analisado em cada radar na resolução da própria imagem */
+  const gan=[];let semRes=0;
+  for(const i of im){
+   await new Promise(r=>setTimeout(r,30)); /* deixa a tela respirar */
+   const e=Math.min(1,900/i.img.width),w=i.img.width*e|0,h=i.img.height*e|0;
+   const kmI=40075*Math.cos(lat*Math.PI/180)/(256*2**Z)*(i.b.x-i.a.x)/w;
+   if(kmI>1.6){semRes++;continue}
+   const c2=document.createElement("canvas");c2.width=w;c2.height=h;const g2=c2.getContext("2d",{willReadFrequently:true});
+   g2.imageSmoothingEnabled=false;g2.drawImage(i.img,0,0,w,h);
+   const px=g2.getImageData(0,0,w,h).data,z=new Uint8Array(w*h);
+   for(let p=0;p<w*h;p++){const j=p*4;if(px[j+3]<40)continue;const c=px[j]<<16|px[j+1]<<8|px[j+2];let v=memo.get(c);if(v===undefined){v=Math.max(0,Math.round(cgEstDbz(px[j],px[j+1],px[j+2])||0));memo.set(c,v)}z[p]=v}
+   limparLinhas(z,w,h,35,kmI);
+   ganchos(z,w,h,kmI).forEach(o=>{
+    const q=map.unproject([i.a.x+o.x/w*(i.b.x-i.a.x),i.a.y+o.y/h*(i.b.y-i.a.y)],Z);
+    if(gan.some(x=>map.distance(q,x.q)<15000))return;
+    gan.push({auto:true,n:8,id:950+gan.length,q,p:circulo(q),max:o.max,ini:now,fim:now+18e5,cid:""});
+   });
+  }
+  autos=out.sort((a,b)=>a.n-b.n).concat(gan);ganAtual=gan;
+  const ganSt=gan.length+" gancho(s) suspeito(s)"+(semRes?" ("+semRes+" radar(es) sem resolução para isso)":"")+(linhas?" · "+linhas+" linha(s) de interferência ignorada(s)":"");
   refl=(la,lo)=>{const p=map.project([la,lo],Z),x=(p.x-x0)*k+1|0,y=(p.y-y0)*k+1|0;let v=0;for(let j=-2;j<3;j++)for(let i=-2;i<3;i++){const q=x+i,w=y+j;if(q>=0&&w>=0&&q<W&&w<H)v=Math.max(v,dbz[w*W+q])}return v};
-  setTimeout(detectar,500);sig=nova;status=out.length+" automático(s) pelo radar";
+  setTimeout(detectar,500);sig=nova;status=out.length+" automático(s) pelo radar · "+ganSt;
  }catch(e){status="Não consegui ler o radar, tento de novo";console.warn(e)}
  ocupado=false;render();if(!box.hidden&&$("au"))menu();
 }
@@ -23784,29 +23872,38 @@ function rotacoes(m,W,H,R,cx,cy){
  }
  return out;
 }
-let torSt="aguardando",inSt="aguardando",tor=[],inm=[],refl=null;
+let ultDet=0,ganAtual=[],torSt="aguardando",inSt="aguardando",tor=[],inm=[],refl=null;
 async function detectar(){
- if(!autoOn||!refl)return;
+ if(!autoOn||!refl||Date.now()-ultDet<24e4)return;
+ ultDet=Date.now();
  const bases=[...new Set(Object.values(CPTEC_RADAR_CONFIG).filter(s=>s.kind==="cgvel").map(s=>s.base))],achados=[];let vivos=0;
  await Promise.all(bases.map(async base=>{try{
   const res=await cptecFetchPpivr(base),j=res.data;if(!res.ok||!j.frames||!j.frames.length)return;
-  const f=j.frames.slice().sort((a,b)=>String(a.time).localeCompare(b.time)).pop(),t=String(f.time);
-  const quando=Date.UTC(t.slice(0,4),t.slice(4,6)-1,t.slice(6,8),t.slice(8,10),t.slice(10,12));
+  const ord=j.frames.slice().sort((a,b)=>String(a.time).localeCompare(b.time)),f=ord[ord.length-1],ant=ord[ord.length-2];
+  const quandoDe=t=>{t=String(t);return Date.UTC(t.slice(0,4),t.slice(4,6)-1,t.slice(6,8),t.slice(8,10),t.slice(10,12))};
+  const quando=quandoDe(f.time);
   if(Date.now()-quando>12e5)return;
-  const img=await createImageBitmap(await (await fetch(f.url)).blob()),e=Math.min(1,1000/img.width),W=img.width*e|0,H=img.height*e|0;
-  const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");g.imageSmoothingEnabled=false;g.drawImage(img,0,0,W,H);
-  const d=g.getImageData(0,0,W,H).data,m=new Int8Array(W*H);vivos++;
-  for(let p=0;p<W*H;p++){const i=p*4,r=d[i],gr=d[i+1],bl=d[i+2],mx=Math.max(r,gr,bl),df=mx-Math.min(r,gr,bl);
-   if(d[i+3]<40||mx<200||df/mx<.35)continue;
-   const h=(60*(mx===r?(gr-bl)/df:mx===gr?(bl-r)/df+2:(r-gr)/df+4)+360)%360;
-   m[p]=h<70||h>=300?1:h>=80&&h<260?-1:0}
-  const bb=L.latLngBounds(j.bounds),a=map.project(bb.getNorthWest(),8),z2=map.project(bb.getSouthEast(),8);
-  const kmPx=map.distance(bb.getNorthWest(),bb.getNorthEast())/1000/W,c=map.project(CPTEC_RADAR_CONFIG[base].center,8);
-  rotacoes(m,W,H,Math.max(3,Math.round(3/kmPx)),(c.x-a.x)/(z2.x-a.x)*W,(c.y-a.y)/(z2.y-a.y)*H).forEach(o=>{
-   const q=map.unproject([a.x+o.x/W*(z2.x-a.x),a.y+o.y/H*(z2.y-a.y)],8),dbz=refl(q.lat,q.lng);
+  const bb=L.latLngBounds(j.bounds),a=map.project(bb.getNorthWest(),8),z2=map.project(bb.getSouthEast(),8),c=map.project(CPTEC_RADAR_CONFIG[base].center,8);
+  const analisar=async fr=>{
+   const img=await createImageBitmap(await (await fetch(fr.url)).blob()),e=Math.min(1,1000/img.width),W=img.width*e|0,H=img.height*e|0;
+   const cv=document.createElement("canvas");cv.width=W;cv.height=H;const g=cv.getContext("2d");g.imageSmoothingEnabled=false;g.drawImage(img,0,0,W,H);
+   const d=g.getImageData(0,0,W,H).data,m=new Int8Array(W*H);
+   for(let p=0;p<W*H;p++){const i=p*4,r=d[i],gr=d[i+1],bl=d[i+2],mx=Math.max(r,gr,bl),df=mx-Math.min(r,gr,bl);
+    if(d[i+3]<40||mx<200||df/mx<.35)continue;
+    const h=(60*(mx===r?(gr-bl)/df:mx===gr?(bl-r)/df+2:(r-gr)/df+4)+360)%360;
+    m[p]=h<70||h>=300?1:h>=80&&h<260?-1:0}
+   const kmPx=map.distance(bb.getNorthWest(),bb.getNorthEast())/1000/W;
+   return rotacoes(m,W,H,Math.max(3,Math.round(3/kmPx)),(c.x-a.x)/(z2.x-a.x)*W,(c.y-a.y)/(z2.y-a.y)*H).map(o=>map.unproject([a.x+o.x/W*(z2.x-a.x),a.y+o.y/H*(z2.y-a.y)],8));
+  };
+  const agora=await analisar(f);vivos++;
+  let antes=[];
+  if(agora.length&&ant&&quando-quandoDe(ant.time)<=12e5){try{antes=await analisar(ant)}catch(e){}}
+  agora.forEach(q=>{
+   const dbz=refl(q.lat,q.lng);
    if(dbz<40||map.distance(q,CPTEC_RADAR_CONFIG[base].center)>15e4)return;
-   const p=[...Array(12)].map((_,i)=>[+(q.lat+.055*Math.sin(i*Math.PI/6)).toFixed(3),+(q.lng+.06*Math.cos(i*Math.PI/6)).toFixed(3)]);
-   achados.push({auto:true,n:7,id:900+achados.length,p,cid:nomes[p]||"",max:dbz,radar:CPTEC_RADAR_CONFIG[base].label,ini:quando,fim:quando+18e5});
+   const p=circulo(q);
+   achados.push({auto:true,n:7,id:900+achados.length,p,cid:nomes[p]||"",max:dbz,radar:CPTEC_RADAR_CONFIG[base].label,ini:quando,fim:quando+18e5,
+    persiste:antes.some(x=>map.distance(q,x)<20000),gancho:ganAtual.some(x=>map.distance(q,x.q)<15000)});
   });
  }catch(e){console.warn("rotação",base,e)}}));
  tor=achados;torSt=vivos?achados.length+" rotação(ões) · "+vivos+" radar(es) com Doppler ao vivo":"sem Doppler ao vivo agora, não é possível detectar";
@@ -23845,13 +23942,22 @@ Refletividade: ${a.max} dBZ
 
 Áreas afetadas...${a.cid||"buscando cidades..."}
 
-RESUMO...Ventos opostos lado a lado no radar Doppler. TORNADO NÃO CONFIRMADO.
+RESUMO...Ventos opostos lado a lado no radar Doppler. ${a.persiste?"Vista em 2 varreduras seguidas.":"Vista em só 1 varredura, pode ser ruído."}${a.gancho?" Há também formato de gancho na refletividade.":""} TORNADO NÃO CONFIRMADO.
 
 DISCUSSÃO...Se houver nuvem funil ou vento muito forte, vá para um cômodo interno, longe de janelas.
 
 ATENÇÃO...DETECÇÃO AUTOMÁTICA, EXPERIMENTAL E NÃO OFICIAL. Pode errar ou não ver um tornado. Siga a Defesa Civil (199) e o INMET.`}
-N.push(["POSSÍVEL TORNADO (ROTAÇÃO)","#581c87","#9932cc"]);
-function textoAuto(a){if(a.n===5||a.n===7)return textoOrgao(a);const x=N[a.n];return (
+N.push(["POSSÍVEL TORNADO (ROTAÇÃO)","#581c87","#9932cc"],["GANCHO SUSPEITO (SEM DOPPLER)","#d946ef","#ff00ff"]);
+function textoAuto(a){if(a.n===5||a.n===7)return textoOrgao(a);
+if(a.n===8)return `Expira: ${hora(a.fim)}
+Referente a: FORMATO DE GANCHO (HOOK ECHO) SUSPEITO
+Refletividade: ${a.max} dBZ
+
+Áreas afetadas...${a.cid||"buscando cidades..."}
+
+RESUMO...O desenho da refletividade lembra um gancho. Isso NÃO comprova rotação nem tornado: só o radar Doppler mede o vento.
+
+ATENÇÃO...DETECÇÃO AUTOMÁTICA, EXPERIMENTAL E NÃO OFICIAL. Siga a Defesa Civil (199) e o INMET.`;const x=N[a.n];return (
 `Expira: ${hora(a.fim)}
 Referente a: ${x[0]}
 Refletividade máxima (estimada): ${a.max} dBZ
@@ -24187,6 +24293,218 @@ render();inmet();setInterval(inmet,3e5);setInterval(detectar,3e5);setTimeout(ger
  valor.textContent="Lendo…";
  setTimeout(ler,0); /* espera o mapa ter posição */
  setInterval(ler,800); /* acompanha a chegada das imagens e a animação */
+})();
+</script>
+<style>
+#tsaBtn{grid-column:1/-1;flex-basis:100%;display:block;width:100%;padding:14px;border:0;border-radius:14px;background:linear-gradient(135deg,#3b0764,#7e22ce);color:#fff;text-align:left;font-size:17px;font-weight:900}
+#tsaBtn small{display:block;font-weight:400;opacity:.85}
+#tsa{width:min(94vw,430px);max-height:92vh;padding:0;border:0;border-radius:20px;background:#120a1f;color:#f5f3ff}
+#tsa header{padding:16px;background:linear-gradient(135deg,#3b0764,#7e22ce);font-size:19px;font-weight:900}
+#tsa header small{display:block;font-size:12px;font-weight:400}
+#tsa main{display:block;padding:14px;margin:0}
+#tsa .f{display:block;border:2px dashed #a78bfa;border-radius:14px;padding:18px;text-align:center}
+#tsa img{width:100%;border-radius:14px}
+#tsa select,#tsa button{width:100%;margin-top:8px;padding:12px;border-radius:12px;border:1px solid #4c1d95;background:#1e1233;color:#fff;font-size:14px;text-align:left}
+#tsa button[aria-pressed=true]{background:#4c1d95;border-color:#fff}
+#tsaRes{margin-top:14px;padding:18px;border-radius:16px;text-align:center;font-size:34px;font-weight:900;border:4px solid}
+</style>
+<dialog id="tsa">
+<header>🌪️ TSA • Tornado reclassification<small>Criador: @vortxy.wx</small></header>
+<main>
+<label class="f">📷 Toque para enviar a foto do dano<input type="file" id="tsaFoto" accept="image/*" hidden></label>
+<img id="tsaImg" alt="Foto do dano" hidden>
+<select id="tsaPais" aria-label="País"><option value="">🌎 Em qual PAÍS foi?</option><option value="F">Brasil</option><option value="F">Argentina / Uruguai / Paraguai</option><option value="EF">Estados Unidos / Canadá</option><option value="IF">Europa</option><option value="JEF">Japão</option></select>
+<button type="button" id="tsaOk" style="text-align:center;font-weight:900;background:#7e22ce">🔎 ANALISAR E CLASSIFICAR</button>
+<div id="tsaRes" hidden></div><p id="tsaNota" role="status"></p>
+<button type="button" id="tsaX" style="text-align:center">Fechar</button>
+</main>
+</dialog>
+<script>
+(function(){
+const $=i=>document.getElementById(i);
+const COR=[["🟦","#3b82f6"],["🟩","#22c55e"],["🟨","#eab308"],["🟧","#f97316"],["🟥","#ef4444"],["🟪","#a855f7"]];
+let n=null;
+const limpa=()=>{$("tsaRes").hidden=true;$("tsaNota").textContent=""};
+/* reduz a foto antes de enviar */
+const reduzir=async f=>{const im=await createImageBitmap(f),k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.85).split(",")[1]};
+$("tsaOk").onclick=async()=>{
+ const f=$("tsaFoto").files[0],pais=$("tsaPais"),esc=pais.value,nota=$("tsaNota");
+ limpa();if(!f||!esc){nota.textContent="Envie a foto e escolha o país.";return}
+ $("tsaOk").disabled=true;nota.textContent="Analisando os danos da foto…";
+ try{
+  const r=await fetch("/api/tsa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({imagem:await reduzir(f),escala:esc,pais:pais.selectedOptions[0].text})});
+  if(!r.ok)throw new Error(r.status===429?"Muitas análises seguidas. Tente daqui a pouco.":"A análise ainda não está ligada no servidor (erro "+r.status+").");
+  const d=await r.json(),box=$("tsaRes");n=d.nivel;
+  if(!Number.isInteger(n)||!COR[n]){nota.textContent="Não dá para classificar esta foto. "+(d.motivo||"");return}
+  box.hidden=false;box.style.borderColor=COR[n][1];box.style.background=COR[n][1]+"33";box.textContent=COR[n][0]+" •|•"+esc+n;
+  nota.textContent=(d.motivo||"")+" Estimativa por IA, NÃO oficial.";
+ }catch(e){nota.textContent=e.message.startsWith("Failed")?"Sem conexão com o servidor. A análise só funciona pelo site, não pelo arquivo aberto no celular.":e.message}
+ finally{$("tsaOk").disabled=false}
+};
+const btn=document.createElement("button");btn.type="button";btn.id="tsaBtn";btn.innerHTML="🌪️ TSA • Tornado reclassification<small>Classifique o dano · @vortxy.wx</small>";
+(document.querySelector(".cg-tab-nav")||document.body).append(btn);
+btn.onclick=()=>$("tsa").showModal();$("tsaX").onclick=()=>$("tsa").close();
+$("tsaFoto").onchange=e=>{const f=e.target.files[0];if(f){$("tsaImg").src=URL.createObjectURL(f);$("tsaImg").hidden=false}limpa()};
+$("tsaPais").onchange=limpa;
+})();
+</script>
+<script>
+/* SATÉLITE GOES-19 no mapa (NOAA/STAR). Só desenha a imagem, sem ler pixels. */
+(function(){
+/*GEO-INI*/
+function geos(lat,lon){
+ const R=Math.PI/180,a=6378137,b=6356752.31414,H=42164160,f=Math.atan(b*b/(a*a)*Math.tan(lat*R)),r=b/Math.sqrt(1-.00669438*Math.cos(f)**2),dl=(lon+75)*R;
+ const x=H-r*Math.cos(f)*Math.cos(dl),y=-r*Math.cos(f)*Math.sin(dl),z=r*Math.sin(f);
+ if(H*(H-x)<y*y+a*a/(b*b)*z*z)return null;
+ return [Math.asin(-y/Math.hypot(x,y,z)),Math.atan(z/x)];
+}
+/* posição na imagem, de 0 a 1 (E = limites da grade fixa em radianos: x0,x1,y0,y1) */
+const uv=(lat,lon,E)=>{const g=geos(lat,lon);return g&&[(g[0]-E[0])/(E[1]-E[0]),(E[3]-g[1])/(E[3]-E[2])]};
+const FD=[-.151872,.151872,-.151872,.151872],CONUS=[-.10136,.03864,.04424,.12824];
+/*GEO-FIM*/
+const AREAS=[
+ ["SATÉLITE SUL DA AMÉRICA DO SUL","FD","5424x5424",FD,[[-56,-82],[-10,-34]]],
+ ["SATÉLITE NORTE DA AMÉRICA DO SUL","FD","5424x5424",FD,[[-18,-82],[13,-34]]],
+ ["SATÉLITE AMERICAN NORTH","CONUS","5000x3000",CONUS,[[15,-125],[52,-65]]]];
+const P=[["GEOCOLOR","Cor real"],["AirMass","Massas de ar"],["Sandwich","Sanduíche (tempestades)"],["FireTemperature","Temperatura do fogo"]];
+["Azul visível","Vermelho visível","Vegetação","Cirrus","Neve/gelo","Tamanho de partículas","Infravermelho curto","Vapor alto","Vapor médio","Vapor baixo","Topo das nuvens (fase)","Ozônio","IR janela limpa","IR longwave","IR janela suja","CO₂"].forEach((n,i)=>P.push([String(i+1).padStart(2,"0"),"Banda "+(i+1)+" · "+n]));
+let camada=null,ativo=null,pedido=0,quadros=[],radarEstava=false,antes=null;
+const DPR=Math.min(2,window.devicePixelRatio||1);
+function pintar(t,c){
+ const q=quadros[currentFrame];if(!q||!camada)return;const g=t.getContext("2d"),img=q.img;
+ g.setTransform(DPR,0,0,DPR,0,0);g.imageSmoothingQuality="high";
+ if(!t._mapa){ /* calcula uma vez onde cada bloco do tile fica na imagem */
+  t._mapa=[];const o=c.scaleBy(L.point(256,256)),S=16,[E,lim]=[camada.E,camada.lim];
+  for(let y=0;y<256;y+=S)for(let x=0;x<256;x+=S){
+   const m=window.map.unproject(o.add([x+S/2,y+S/2]),c.z);
+   if(m.lat<lim[0][0]||m.lat>lim[1][0]||m.lng<lim[0][1]||m.lng>lim[1][1])continue;
+   const v=[[x,y],[x+S,y],[x,y+S],[x+S,y+S]].map(([i,j])=>{const ll=window.map.unproject(o.add([i,j]),c.z);return uv(ll.lat,ll.lng,E)});
+   if(v.some(p=>!p))continue;
+   const u=v.map(p=>p[0]),w=v.map(p=>p[1]),u0=Math.min(...u),v0=Math.min(...w),u1=Math.max(...u),v1=Math.max(...w);
+   if(u0>=0&&v0>=0&&u1<=1&&v1<=1)t._mapa.push([u0,v0,u1-u0,v1-v0,x,y]);
+  }
+ }
+ t._mapa.forEach(([u,v,w,h,x,y])=>g.drawImage(img,u*img.width,v*img.height,w*img.width,h*img.height,x,y,16,16));
+}
+/* guarda só o pedaço da imagem grande que cobre a área (até 3000 px): mais nitidez com menos memória */
+function enquadrar(E,lim){
+ let u0=1,v0=1,u1=0,v1=0;
+ for(let i=0;i<=40;i++)for(let j=0;j<=40;j++){
+  const p=uv(lim[0][0]+(lim[1][0]-lim[0][0])*i/40,lim[0][1]+(lim[1][1]-lim[0][1])*j/40,E);if(!p)continue;
+  u0=Math.min(u0,p[0]);u1=Math.max(u1,p[0]);v0=Math.min(v0,p[1]);v1=Math.max(v1,p[1]);
+ }
+ u0=Math.max(0,u0-.01);v0=Math.max(0,v0-.01);u1=Math.min(1,u1+.01);v1=Math.min(1,v1+.01);
+ const dx=E[1]-E[0],dy=E[3]-E[2];
+ return {u0,v0,u1,v1,E:[E[0]+u0*dx,E[0]+u1*dx,E[3]-v1*dy,E[3]-v0*dy]};
+}
+function recortar(img,q,max){
+ const sx=q.u0*img.width,sy=q.v0*img.height,sw=(q.u1-q.u0)*img.width,sh=(q.v1-q.v0)*img.height,k=Math.min(1,max/Math.max(sw,sh));
+ const c=document.createElement("canvas");c.width=Math.round(sw*k);c.height=Math.round(sh*k);
+ const g=c.getContext("2d");g.imageSmoothingQuality="high";g.drawImage(img,sx,sy,sw,sh,0,0,c.width,c.height);
+ img.src="";return c;
+}
+function criar(E,lim){
+ const G=L.GridLayer.extend({createTile:function(c){const t=document.createElement("canvas");t.width=t.height=256*DPR;pintar(t,c);return t}});
+ const layer=new G({pane:"cgSat",bounds:lim});layer.E=E;layer.lim=lim;return layer;
+}
+const hora=ms=>new Date(ms).toLocaleString("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
+/* mostra um quadro e atualiza o painel ANIMAÇÃO TEMPORAL */
+function mostrar(i){
+ if(!quadros.length)return;
+ frames=quadros;currentFrame=(i+quadros.length)%quadros.length;
+ Object.values(camada._tiles||{}).forEach(t=>pintar(t.el,t.coords));
+ const idx=getLoopFrameIndexes(),pos=Math.max(0,idx.indexOf(currentFrame)),$=id=>document.getElementById(id);
+ $("timeline").max=Math.max(0,idx.length-1);$("timeline").value=pos;
+ $("frameCounter").textContent=idx.length+" imagens";
+ $("frameNumber").textContent=(pos+1)+" / "+idx.length;
+ $("frameDate").textContent=hora(quadros[currentFrame].ms);
+}
+/* radar e satélite: esconde a refletividade enquanto o satélite está no mapa */
+function radar(esconder){
+ const m=window.map;m.getContainer().classList.toggle("cg-sat-on",esconder);
+ if(esconder){if(loopActive)pauseLoop();if(m.hasLayer(radarGroup)){radarEstava=true;m.removeLayer(radarGroup)}}
+ else if(radarEstava){radarEstava=false;radarGroup.addTo(m)}
+}
+function tirar(){
+ pedido++;if(!ativo)return;
+ pauseLoop();if(camada)camada.remove();camada=null;
+ quadros.forEach(q=>{q.img.width=q.img.height=1});quadros=[];
+ ativo.classList.remove("on");ativo.querySelector("small").textContent="GOES-19 · NOAA";ativo=null;radar(false);
+ /* devolve ao painel os quadros que estavam antes */
+ frames=antes.frames;currentFrame=antes.atual;document.querySelector(".loop h3").textContent=antes.titulo;antes=null;
+ const $=id=>document.getElementById(id);
+ $("timeline").max=$("timeline").value=0;$("frameCounter").textContent=frames.length+" imagens";
+ $("frameNumber").textContent="0 / 0";$("frameDate").textContent="Aguardando imagens";
+}
+function carregar(url){return new Promise(ok=>{const i=new Image(),fim=v=>{clearTimeout(t);i.onload=i.onerror=null;ok(v)},t=setTimeout(()=>{fim(null);i.src=""},90000);i.onload=()=>fim(i);i.onerror=()=>fim(null);i.src=url})}
+/* quadros com horário: disco inteiro a cada 10 min, CONUS a cada 5 min */
+function endereco(area,prod,ms){
+ const d=new Date(ms),p=(n,k=2)=>String(n).padStart(k,"0"),dia=Math.floor((ms-Date.UTC(d.getUTCFullYear(),0,1))/864e5)+1;
+ return "https://cdn.star.nesdis.noaa.gov/GOES19/ABI/"+area[1]+"/"+prod+"/"+d.getUTCFullYear()+p(dia,3)+p(d.getUTCHours())+p(d.getUTCMinutes())+"_GOES19-ABI-"+area[1]+"-"+prod+"-"+area[2]+".jpg";
+}
+async function abrir(el,area,prod){
+ const m=window.map,mesmo=ativo===el;tirar();if(mesmo)return;
+ const titulo=document.querySelector(".loop h3");
+ antes={frames,atual:currentFrame,titulo:titulo.textContent};
+ ativo=el;el.classList.add("on");const n=pedido,aviso=el.querySelector("small");aviso.textContent="Carregando loop em alta resolução…";
+ titulo.textContent="ANIMAÇÃO TEMPORAL · "+area[0]+" · "+el.querySelector("strong").textContent;
+ if(!m.getPane("cgSat"))m.createPane("cgSat").style.zIndex=350;
+ radar(true);frames=quadros;currentFrame=0;
+ const q=enquadrar(area[3],area[4]);
+ const passo=area[1]==="CONUS"?3e5:6e5,desvio=area[1]==="CONUS"?6e4:0,base=Math.floor((Date.now()-desvio)/passo)*passo+desvio;
+ /* até 34 quadros; com muitos quadros cada um é guardado menor para o celular não travar */
+ const escolha=Number(document.getElementById("loopFrameCount").value)||34,total=Math.min(34,escolha),teto=total<=10?3000:total<=20?2000:1500;
+ const entrar=(img,ms)=>{
+  const visto=quadros[currentFrame];
+  quadros.push({img:recortar(img,q,teto),ms,images:[]});quadros.sort((x,y)=>x.ms-y.ms);
+  if(!camada){
+   m.fitBounds(area[4],{animate:false});camada=criar(q.E,area[4]);
+   currentFrame=0;camada.addTo(m); /* a camada precisa existir antes de desenhar */
+   m.getContainer().scrollIntoView({behavior:"smooth",block:"center"});
+  }
+  mostrar(loopActive?quadros.indexOf(visto):quadros.length-1);
+  if(quadros.length===2&&!loopActive)window.startLoop(); /* já anima enquanto o resto carrega */
+  aviso.textContent="No mapa · carregando loop… "+quadros.length+"/"+total;
+ };
+ for(let k=1;k<=total+6&&quadros.length<total;k++){
+  const ms=base-k*passo,img=await carregar(endereco(area,prod,ms));
+  if(n!==pedido)return;
+  if(img)entrar(img,ms);
+ }
+ if(!quadros.length){const img=await carregar("https://cdn.star.nesdis.noaa.gov/GOES19/ABI/"+area[1]+"/"+prod+"/"+area[2]+".jpg?t="+base);if(n!==pedido)return;if(img)entrar(img,base)}
+ if(!quadros.length){tirar();aviso.textContent="A NOAA não entregou esta imagem agora.";return}
+ aviso.textContent="No mapa · toque de novo para tirar";
+}
+/* escolher um radar de novo tira o satélite */
+const escolher=window.selectProduct;
+if(escolher)window.selectProduct=function(){tirar();return escolher.apply(this,arguments)};
+/* os botões do painel ANIMAÇÃO TEMPORAL comandam o satélite enquanto ele está no mapa */
+const inicio=window.startLoop,quadro=window.showFrame;
+window.showFrame=function(i){if(!ativo)return quadro.apply(this,arguments);mostrar(i);return Promise.resolve()};
+window.startLoop=function(){
+ if(!ativo)return inicio.apply(this,arguments);
+ pauseLoop();if(!quadros.length)return;loopActive=true;const vez=loopRunToken;
+ const passo=()=>{
+  if(vez!==loopRunToken||!ativo)return;
+  const idx=getLoopFrameIndexes(),prox=idx[(idx.indexOf(currentFrame)+1)%idx.length];mostrar(prox);
+  const v=Number(document.getElementById("speed").value)||800;
+  loopTimer=setTimeout(passo,prox===idx[idx.length-1]?Math.max(1500,v*3):v);
+ };
+ passo();
+};
+const css=document.createElement("style");
+css.textContent=".cg-sat-on .leaflet-radar-raster,.cg-sat-on .cgsv-raster{display:none!important}";
+document.head.append(css);
+const corpo=document.querySelector('details[data-group="satelite"] .pg-body');
+if(!corpo)return;
+const frag=document.createDocumentFragment();
+AREAS.forEach(area=>{
+ const h=document.createElement("h4");h.textContent=area[0];h.style.margin="14px 0 6px";frag.append(h);
+ P.forEach(([id,nome])=>{const d=document.createElement("div");d.className="product cg-goes";d.innerHTML="<div><strong>🎁 "+nome+"</strong><small>GOES-19 · NOAA</small></div><div class=\"dot\"></div>";d.onclick=()=>abrir(d,area,id);frag.append(d)});
+});
+corpo.append(frag);
+const cont=document.querySelector('details[data-group="satelite"] .pg-count');if(cont)cont.textContent=corpo.querySelectorAll(".product").length;
+const velho=document.getElementById("x39");if(velho)velho.hidden=true;
 })();
 </script>
 </body>
