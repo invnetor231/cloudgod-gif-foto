@@ -1371,6 +1371,62 @@ window.cgHora=function(t){
 @keyframes cgQlivePisca{50%{opacity:.15}}
 </style>
 <style>#x39{display:none!important}</style>
+<script>
+(function(){
+const LV=[1000,975,950,925,900,850,800,750,700,650,600,550,500,450,400,350,300,250,200],C={};
+const es=t=>6.112*Math.exp(17.67*t/(t+243.5)),rs=(t,p)=>.622*es(t)/(p-es(t)),tv=(k,r)=>k*(1+.61*r);
+function env(P,p){let i=1;while(i<P.length-1&&P[i].p>p)i++;const a=P[i-1],b=P[i],f=Math.log(a.p/p)/Math.log(a.p/b.p);return{t:a.t+(b.t-a.t)*f,d:a.d+(b.d-a.d)*f};}
+function subir(P,p,tk,r){
+ let cape=0,sat=false;const fim=P[P.length-1].p,th=tk*Math.pow(1000/p,.286),dp=5;
+ while(p-dp>=fim){
+  const q=p-dp;
+  if(!sat){tk=th*Math.pow(q/1000,.286);if(rs(tk-273.15,q)<=r)sat=true;}
+  else{const s=rs(tk-273.15,p);tk-=dp*(287*tk+2.5e6*s)/(p*(1005+2.5e6*2.5e6*s*.622/(287*tk*tk)));}
+  p=q;
+  const e=env(P,p),b=tv(tk,sat?rs(tk-273.15,p):r)-tv(e.t+273.15,rs(e.d,p));
+  if(sat&&b>0)cape+=287*b*Math.log((p+dp)/p);
+ }
+ return Math.round(cape);
+}
+function parcelas(P){
+ const s=P[0],de=x=>subir(P,x.p,x.t+273.15,rs(x.d,x.p));
+ let th=0,r=0,n=0;
+ for(let p=s.p;p>=s.p-100;p-=10){const e=env(P,p);th+=(e.t+273.15)*Math.pow(1000/p,.286);r+=rs(e.d,p);n++;}
+ const sb=de(s),ml=subir(P,s.p,th/n*Math.pow(s.p/1000,.286),r/n);
+ const mu=Math.max(sb,ml,...P.filter(x=>x.p<s.p&&x.p>=s.p-300).map(de));
+ return{sb,ml,mu};
+}
+async function baixar(la,lo){
+ const v=['surface_pressure','temperature_2m','dew_point_2m'];
+ LV.forEach(l=>v.push('temperature_'+l+'hPa','dew_point_'+l+'hPa'));
+ const q='?latitude='+la.toFixed(2)+'&longitude='+lo.toFixed(2)+'&hourly='+v+'&forecast_days=3&timezone=auto';
+ let res=await fetch('https://api.open-meteo.com/v1/gfs'+q);
+ if(!res.ok)res=await fetch('https://api.open-meteo.com/v1/forecast'+q+'&models=gfs_seamless');
+ if(!res.ok)throw Error('HTTP '+res.status);
+ const d=await res.json(),h=d.hourly,M={};
+ const str=s=>{
+  s=String(s).slice(0,13);if(s in M)return M[s];
+  const i=h.time.findIndex(t=>t.slice(0,13)===s);if(i<0)return null;
+  const sp=h.surface_pressure[i],P=[{p:sp,t:h.temperature_2m[i],d:h.dew_point_2m[i]}];
+  LV.forEach(l=>{if(l<sp-2)P.push({p:l,t:h['temperature_'+l+'hPa'][i],d:h['dew_point_'+l+'hPa'][i]});});
+  const ok=x=>x.p!=null&&x.t!=null&&x.d!=null,F=P.filter(ok);
+  return M[s]=!ok(P[0])||F.length<8?null:parcelas(F);
+ };
+ return{str,ms:t=>str(new Date(t+d.utc_offset_seconds*1000).toISOString())};
+}
+window.cgCapes=(la,lo)=>{
+ const k=la.toFixed(2)+','+lo.toFixed(2);
+ if(!C[k]||Date.now()-C[k].t>9e5){C[k]={t:Date.now(),v:baixar(la,lo)};C[k].v.catch(()=>delete C[k]);}
+ return C[k].v;
+};
+window.cgCapesTabela=async tbody=>{
+ if(!window.map)return;
+ const cels=[...tbody.querySelectorAll('.cgPc')],c=window.map.getCenter().wrap();
+ try{const PC=await window.cgCapes(c.lat,c.lng);cels.forEach(e=>{const p=PC.str(e.dataset.t);e.textContent=p?p.sb+' / '+p.ml+' / '+p.mu:'N/D';});}
+ catch(_){cels.forEach(e=>e.textContent='N/D');}
+};
+})();
+</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true" focusable="false"><defs>
@@ -2253,7 +2309,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <button class="secondary" onclick="shiftForecastHour('storms',1)">▶</button>
 </div>
 <div class="forecast-selected-time" id="stormsForecastSelectedTime">Aguardando dados horários</div>
-<div class="forecast-table-wrap"><table class="forecast-table"><thead><tr><th>HORÁRIO</th><th>POTENCIAL</th><th>CAPE</th><th>CHUVA CONV.</th></tr></thead><tbody id="stormsForecastRows"><tr><td colspan="4">Ative o produto para carregar a previsão.</td></tr></tbody></table></div>
+<div class="forecast-table-wrap"><table class="forecast-table"><thead><tr><th>HORÁRIO</th><th>POTENCIAL</th><th>CAPE</th><th>CHUVA CONV.</th><th>SB/ML/MUCAPE (centro)</th></tr></thead><tbody id="stormsForecastRows"><tr><td colspan="4">Ative o produto para carregar a previsão.</td></tr></tbody></table></div>
 <div class="stsc-legend" style="flex-wrap:wrap">
 <span><i style="background:#42a66b"></i>Baixo</span>
 <span><i style="background:#e6c52e"></i>Moderado</span>
@@ -7825,6 +7881,15 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
    <label class="cg-raincalc-wide">WIND SHEAR 0–6 km (m/s)
     <input id="cgRainShear" type="number" inputmode="decimal" min="0" max="100" step="0.1" placeholder="Aguardando Atmosfera" readonly>
    </label>
+   <label>MUCAPE (J/kg)
+    <input id="cgRainMUCAPE" type="number" placeholder="Aguardando Atmosfera" readonly>
+   </label>
+   <label>SBCAPE (J/kg)
+    <input id="cgRainSBCAPE" type="number" placeholder="Aguardando Atmosfera" readonly>
+   </label>
+   <label>MLCAPE (J/kg)
+    <input id="cgRainMLCAPE" type="number" placeholder="Aguardando Atmosfera" readonly>
+   </label>
   </div>
   <button class="primary" id="cgRainCalcButton" type="button" onclick="calculateCGRainPotential()">CALCULAR POTENCIAL DE CHUVA</button>
   <div class="cg-raincalc-result" aria-live="polite">
@@ -9337,12 +9402,13 @@ function renderForecastHour(kind,index){
   const s=forecastHourlySummary(kind,j);
   const active=j===i?' class="selected"':"";
   if(kind==="storms"){
-   markup+=`<tr${active} onclick="renderForecastHour('storms',${j})"><td>${forecastHourLabel(times[j])}</td><td>${forecastRiskLabel(s.score)}</td><td>${fmt(s.cape,0)} J/kg</td><td>${fmt(s.conv,1)} mm</td></tr>`;
+   markup+=`<tr${active} onclick="renderForecastHour('storms',${j})"><td>${forecastHourLabel(times[j])}</td><td>${forecastRiskLabel(s.score)}</td><td>${fmt(s.cape,0)} J/kg</td><td>${fmt(s.conv,1)} mm</td><td class="cgPc" data-t="${times[j]}">…</td></tr>`;
   }else{
    markup+=`<tr${active} onclick="renderForecastHour('rain',${j})"><td>${forecastHourLabel(times[j])}</td><td>${fmt(s.rain)}</td><td>${fmt(s.acc3)}</td><td>${fmt(s.acc6)}</td><td>${fmt(s.acc24)}</td></tr>`;
   }
  }
  rows.innerHTML=markup||`<tr><td colspan="${kind==="storms"?4:5}">Sem dados neste horário.</td></tr>`;
+ if(kind==="storms")window.cgCapesTabela?.(rows);
  // Refresh the fluid map for the selected valid time.
  const points=data.points;
  const scores=new Array(points.length).fill(null);
@@ -16016,6 +16082,13 @@ async function refreshBulletinData(){const status={};
     if(field)field.value=Number.isFinite(value)?(id==="cgRainCape"||id==="cgRainCin"?String(Math.round(value)):value.toFixed(1)):"";
     if(!Number.isFinite(value))autoComplete=false;
    }
+   const tres=['MUCAPE','SBCAPE','MLCAPE'].map(n=>document.getElementById('cgRain'+n));
+   tres.forEach(e=>{e.value='';e.placeholder='Calculando...';});
+   window.cgCapes(Number(lat),Number(lon)).then(P=>{
+    const p=P.ms(Date.now());if(!p)throw Error('sem perfil');
+    [p.mu,p.sb,p.ml].forEach((v,k)=>tres[k].value=v);
+    if(autoComplete)calculateCGRainPotential();
+   }).catch(()=>tres.forEach(e=>e.placeholder='Indisponível'));
    if(autoComplete)calculateCGRainPotential();
    else{
     const out=document.getElementById("cgNowcastStatus");
@@ -16437,15 +16510,17 @@ function calculateCGRainPotential(){
  // de a convecção iniciar; CAPE mede energia disponível; shear tem peso
  // menor porque organiza tempestades, mas não cria chuva por si só.
  const pressureScore=Math.max(0,Math.min(100,((Math.max(0,-pressureTrend))/5)*100));
- const capeScore=Math.max(0,Math.min(100,(cape/2000)*100));
+ const mu=read("cgRainMUCAPE"),sb=read("cgRainSBCAPE"),ml=read("cgRainMLCAPE");
+ const energia=mu===null||sb===null||ml===null?cape:0.5*ml+0.3*mu+0.2*sb;
+ const capeScore=Math.max(0,Math.min(100,(energia/2000)*100));
  const cinMagnitude=Math.abs(cin);
  const cinScore=Math.max(0,Math.min(100,100-(cinMagnitude/250)*100));
  const shearScore=Math.max(0,Math.min(100,(shear/30)*100));
  let index=(pressureScore*0.25)+(capeScore*0.35)+(cinScore*0.25)+(shearScore*0.15);
 
  // Penaliza cenários com energia muito baixa ou inibição muito forte.
- if(cape<100)index*=0.45;
- else if(cape<250)index*=0.70;
+ if(energia<100)index*=0.45;
+ else if(energia<250)index*=0.70;
  if(cinMagnitude>=250)index*=0.35;
  else if(cinMagnitude>=150)index*=0.65;
 
@@ -22922,6 +22997,7 @@ const la=pos[0],lo=pos[1],P=[[la,lo],[la+.5,lo],[la-.5,lo],[la,lo+.5],[la,lo-.5]
 const r=await fetch('https://api.open-meteo.com/v1/gfs?latitude='+P.map(p=>p[0].toFixed(3))+'&longitude='+P.map(p=>p[1].toFixed(3))+'&hourly=cape,convective_inhibition,precipitation,relative_humidity_850hPa,relative_humidity_700hPa,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa&forecast_days=2&timezone=UTC&wind_speed_unit=kmh');
 if(!r.ok)throw Error('HTTP '+r.status);
 const D=await r.json(),h=D[0].hourly,t0=Date.parse(h.time[0]+':00Z'),lim=v=>Math.max(0,Math.min(1,v));
+const PC=await window.cgCapes(la,lo).catch(()=>null);
 const uv=(H,l,i)=>{const v=H['wind_speed_'+l][i],a=H['wind_direction_'+l][i]*Math.PI/180;return[-v*Math.sin(a),-v*Math.cos(a)];};
 return t=>{const i=Math.floor((Date.now()+t*60000-t0)/3600000),cape=h.cape[i],u8=h.relative_humidity_850hPa[i],u7=h.relative_humidity_700hPa[i];
 if(cape==null||u8==null||u7==null)return null;
@@ -22930,9 +23006,9 @@ const conv=-((w[3][0]-w[4][0])/(111000*Math.cos(la*Math.PI/180))+(w[1][1]-w[2][1
 const hl=(new Date(t0+i*3600000).getUTCHours()+Math.round(lo/15)+24)%24;
 const gat=conv>=2||h.precipitation[i]>=1||(cin<50&&cape>=300&&hl>=11&&hl<=18);
 const a=uv(h,'10m',i),b=uv(h,'500hPa',i),cis=Math.hypot(b[0]-a[0],b[1]-a[1]);
-const umid=(lim((u8-40)/40)+lim((u7-30)/40))/2,inst=lim(cape/1500)*(cin>150?.3:1);
-if(t===0)ambTxt='<b>AMBIENTE</b> · umidade 850/700: '+Math.round(u8)+'/'+Math.round(u7)+'% · CAPE '+Math.round(cape)+' · cisalhamento '+Math.round(cis)+' km/h · gatilho: '+(gat?'sim':'não')+'<br>';
-return lim(.45*umid+.3*inst+.25*(gat?1:0)+(cis>=37&&cape>=500&&gat?.05:0));};}
+const umid=(lim((u8-40)/40)+lim((u7-30)/40))/2,p=PC&&PC.ms(t0+i*3600000),en=p?.5*p.ml+.3*p.mu+.2*p.sb:cape,inst=lim(en/1500)*(cin>150?.3:1);
+if(t===0)ambTxt='<b>AMBIENTE</b> · umidade 850/700: '+Math.round(u8)+'/'+Math.round(u7)+'% · '+(p?'SB/ML/MUCAPE '+p.sb+'/'+p.ml+'/'+p.mu:'CAPE '+Math.round(cape))+' · cisalhamento '+Math.round(cis)+' km/h · gatilho: '+(gat?'sim':'não')+'<br>';
+return lim(.45*umid+.3*inst+.25*(gat?1:0)+(cis>=37&&en>=500&&gat?.05:0));};}
 async function modelFn(){
   const j=await (await fetch('https://api.open-meteo.com/v1/forecast?latitude='+pos[0].toFixed(3)+'&longitude='+pos[1].toFixed(3)+'&hourly=precipitation,precipitation_probability&models=icon_seamless,gfs_seamless,ecmwf_ifs025&forecast_days=2&timezone=UTC')).json();
   const h=j.hourly,t0=Date.parse(h.time[0]+':00Z'),pr=[],pb=[];
@@ -24584,16 +24660,18 @@ async function carregar(){
    if(cin!=null&&cin<50&&cape>=300&&hr>=11&&hr<=18)gat.push('aquecimento diurno');
    if(g('precipitation')>=1)gat.push('chuva no modelo');
    const td=g('dew_point_2m'),r7=g('relative_humidity_700hPa');
+   const pc=PC&&PC.str(h.time[i]),sb=pc?pc.sb:cape,ml=pc?pc.ml:cape,mu=pc?pc.mu:cape;
    let nivel=null;
-   if(cape!=null){
-    if(cape<100||li>1)nivel=0;
+   if(mu!=null){
+    if(mu<100)nivel=0;
     else if(cin>150)nivel=1;
-    else if(cape>=1000&&li<=-2&&td>=16&&r7>=50&&gat.length)nivel=3;
-    else if(cape>=500&&gat.length)nivel=2;
+    else if(ml>=800&&li<=-2&&td>=16&&r7>=50&&gat.length)nivel=3;
+    else if(mu>=500&&gat.length)nivel=2;
     else nivel=1;
    }
-   return{i,cape,cin,li,lapse,s6,s1,td,r7,gat,nivel};
+   return{i,sb,ml,mu,cape,cin,li,lapse,s6,s1,td,r7,gat,nivel};
   }
+  const PC=await window.cgCapes(la,lo).catch(()=>null);
   const H=[];
   for(let i=ini;i<Math.min(ini+24,h.time.length);i++)H.push(calc(i));
   const quando=i=>h.time[i].slice(8,10)+'/'+h.time[i].slice(5,7)+' '+h.time[i].slice(11,16);
@@ -24604,13 +24682,13 @@ async function carregar(){
   else{
    const max=Math.max(...validos.map(x=>x.nivel));
    const janela=validos.filter(x=>x.nivel===max);
-   const pico=janela.reduce((a,b)=>b.cape>a.cape?b:a);
+   const pico=janela.reduce((a,b)=>b.mu>a.mu?b:a);
    const frase=['NÃO: não há previsão de CB profundo nas próximas 24 h.','POUCO PROVÁVEL: há instabilidade ou tampa, mas faltam ingredientes.','POSSÍVEL: pode ocorrer CB.','SIM: é provável que ocorra CB profundo.'][max];
-   const org=pico.s6==null?'N/D':pico.s6<37?'células isoladas de vida curta':pico.s6<65?'multicélulas':pico.cape>=500?'células organizadas, supercélula possível':'cisalhamento alto com pouca energia';
+   const org=pico.s6==null?'N/D':pico.s6<37?'células isoladas de vida curta':pico.s6<65?'multicélulas':pico.mu>=500?'células organizadas, supercélula possível':'cisalhamento alto com pouca energia';
    out.innerHTML='<b style="font-size:14px">VAI OCORRER CB? '+frase+'</b><br>'+
    (max>=2?'<b>Quando:</b> '+janela.length+' h nesse nível, a primeira em '+quando(janela[0].i)+', a última em '+quando(janela[janela.length-1].i)+'<br>':'')+
    '<b>Valores de '+quando(pico.i)+'</b><br>'+
-   '<b>Perfil vertical:</b> CAPE '+n(pico.cape)+' J/kg · CIN '+n(pico.cin)+' · LI '+n(pico.li,1)+' · lapse 700–500 '+n(pico.lapse,1)+' °C/km<br>'+
+   '<b>Perfil vertical:</b> SBCAPE '+n(pico.sb)+' · MLCAPE '+n(pico.ml)+' · MUCAPE '+n(pico.mu)+' J/kg · CIN '+n(pico.cin)+' · LI '+n(pico.li,1)+' · lapse 700–500 '+n(pico.lapse,1)+' °C/km<br>'+
    '<b>Umidade:</b> orvalho '+n(pico.td,1)+' °C · 700 hPa '+n(pico.r7)+'%<br>'+
    '<b>Cisalhamento:</b> superfície–500 hPa '+n(pico.s6)+' km/h · superfície–850 hPa '+n(pico.s1)+' km/h → '+org+'<br>'+
    '<b>Gatilhos:</b> '+(pico.gat.join(', ')||'nenhum claro')+'<br>'+
