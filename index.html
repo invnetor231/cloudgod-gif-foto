@@ -24325,21 +24325,27 @@ const $=i=>document.getElementById(i);
 const COR=[["🟦","#3b82f6"],["🟩","#22c55e"],["🟨","#eab308"],["🟧","#f97316"],["🟥","#ef4444"],["🟪","#a855f7"]];
 let n=null;
 const limpa=()=>{$("tsaRes").hidden=true;$("tsaNota").textContent=""};
-/* reduz a foto antes de enviar */
-const reduzir=async f=>{const im=await createImageBitmap(f),k=Math.min(1,1200/Math.max(im.width,im.height)),c=document.createElement("canvas");c.width=im.width*k;c.height=im.height*k;c.getContext("2d").drawImage(im,0,0,c.width,c.height);return c.toDataURL("image/jpeg",.85).split(",")[1]};
-$("tsaOk").onclick=async()=>{
- const f=$("tsaFoto").files[0],pais=$("tsaPais"),esc=pais.value,nota=$("tsaNota");
- limpa();if(!f||!esc){nota.textContent="Envie a foto e escolha o país.";return}
- $("tsaOk").disabled=true;nota.textContent="Analisando os danos da foto…";
- try{
-  const r=await fetch("/api/tsa",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({imagem:await reduzir(f),escala:esc,pais:pais.selectedOptions[0].text})});
-  if(!r.ok)throw new Error(r.status===429?"Muitas análises seguidas. Tente daqui a pouco.":"A análise ainda não está ligada no servidor (erro "+r.status+").");
-  const d=await r.json(),box=$("tsaRes");n=d.nivel;
-  if(!Number.isInteger(n)||!COR[n]){nota.textContent="Não dá para classificar esta foto. "+(d.motivo||"");return}
-  box.hidden=false;box.style.borderColor=COR[n][1];box.style.background=COR[n][1]+"33";box.textContent=COR[n][0]+" •|•"+esc+n;
-  nota.textContent=(d.motivo||"")+" Estimativa por IA, NÃO oficial.";
- }catch(e){nota.textContent=e.message.startsWith("Failed")?"Sem conexão com o servidor. A análise só funciona pelo site, não pelo arquivo aberto no celular.":e.message}
- finally{$("tsaOk").disabled=false}
+/* classificação sem IA: vale o maior dano marcado */
+const DANOS=[
+ ["🏠 Casa",1,[["Algumas telhas soltas ou calhas danificadas",0],["Muitas telhas arrancadas, janelas ou portas quebradas",1],["Telhado inteiro arrancado, paredes em pé",2],["Várias paredes derrubadas",3],["Casa quase toda no chão",4],["Casa bem construída varrida, só a fundação",5]]],
+ ["🏭 Galpão",1,[["Poucas telhas metálicas soltas",0],["Parte da cobertura arrancada",1],["Cobertura inteira arrancada ou paredes caídas",2],["Estrutura metálica desabada",3],["Destruído, com peças lançadas longe",4]]],
+ ["🌳 Árvores",0,[["Galhos quebrados",0],["Algumas árvores arrancadas ou quebradas",1],["Muitas árvores grandes arrancadas ou quebradas",2],["Árvores descascadas, restando tocos",3]]],
+ ["🚗 Veículos",0,[["Carro arrastado ou tombado",1],["Carro levantado e jogado",2],["Carro lançado a grande distância",4]]],
+ ["⚡ Postes e torres",0,[["Poste de madeira inclinado ou quebrado",1],["Postes de concreto quebrados",2],["Torre metálica de transmissão derrubada",3]]]
+];
+const VENTO={F:["64–116","117–180","181–253","254–332","333–418","419–512"],EF:["105–137","138–177","178–217","218–266","267–322","acima de 322"],IF:["cerca de 90","cerca de 150","cerca de 220","cerca de 290","cerca de 380","cerca de 470"],JEF:["90–137","140–187","191–238","241–288","292–338","342 ou mais"]};
+const novoSelect=(rotulo,opcoes)=>{const s=document.createElement("select");s.setAttribute("aria-label",rotulo);opcoes.forEach(([t,v])=>s.add(new Option(t,v)));s.onchange=limpa;$("tsaOk").before(s);return s};
+const campos=DANOS.map(([nome,casa,itens])=>({casa,s:novoSelect(nome,[[nome+": não observado",""],...itens.map(([t,v])=>[nome+": "+t,v])])}));
+const obra=novoSelect("Resistência da construção",[["🧱 Construção comum (alvenaria)",0],["🪵 Construção fraca (madeira, sem amarração)",-1],["🏗️ Construção reforçada (concreto armado)",1]]);
+$("tsaOk").textContent="🔎 CLASSIFICAR";
+$("tsaOk").onclick=()=>{
+ const esc=$("tsaPais").value,nota=$("tsaNota");
+ limpa();if(!esc){nota.textContent="Escolha o país.";return}
+ const niveis=campos.filter(c=>c.s.value!=="").map(c=>Math.max(0,Math.min(5,Number(c.s.value)+(c.casa?Number(obra.value):0))));
+ if(!niveis.length){nota.textContent="Marque pelo menos um dano que aparece na foto.";return}
+ n=Math.max(...niveis);const box=$("tsaRes");
+ box.hidden=false;box.style.borderColor=COR[n][1];box.style.background=COR[n][1]+"33";box.textContent=COR[n][0]+" •|•"+esc+n;
+ nota.textContent="Vento estimado: "+VENTO[esc][n]+" km/h. Estimativa pelo que você marcou, NÃO oficial.";
 };
 const btn=document.createElement("button");btn.type="button";btn.id="tsaBtn";btn.innerHTML="🌪️ TSA • Tornado reclassification<small>Classifique o dano · @vortxy.wx</small>";
 (document.querySelector(".cg-tab-nav")||document.body).append(btn);

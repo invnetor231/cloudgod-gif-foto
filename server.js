@@ -283,9 +283,6 @@ let h5wasmModulePromise;
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
-// TSA: rota POST /api/tsa (precisa ficar antes do 404 no fim do arquivo)
-require('./tsa-server')(app);
-
 app.get(['/', '/index.html'], (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, 'index.html'), (error) => {
