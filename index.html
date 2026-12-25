@@ -11580,13 +11580,14 @@ async function fetchSelectedFrames(signal,onPartial){
  const message=document.getElementById("message");
  const updateProgress=()=>{
   const total=Math.min(collected.size,requested);
+  if(window.cgClockI&&window.cgClockI.open())return;
   // O denominador acompanha exatamente a quantidade escolhida no seletor.
   if(counter)counter.textContent=total+"/"+requested;
   if(number)number.textContent=total+" / "+requested;
   if(message)message.textContent="Quadros recebidos: "+total+"/"+requested;
  };
- if(counter)counter.textContent="0/"+requested;
- if(number)number.textContent="0 / "+requested;
+ if(counter&&!(window.cgClockI&&window.cgClockI.open()))counter.textContent="0/"+requested;
+ if(number&&!(window.cgClockI&&window.cgClockI.open()))number.textContent="0 / "+requested;
  if(message)message.textContent="Iniciando busca de quadros...";
 
  // A REDEMET entrega no máximo 15 quadros por consulta (parâmetro anima). Para chegar a 190 é preciso
@@ -13157,7 +13158,7 @@ function cgQliveMark(){
   badge.textContent="● QLIVE • AO VIVO"+(window.cgQliveNovo?" · NOVA IMAGEM "+cgHora(window.cgQliveNovo).slice(11,16):"");}
  const sel=document.getElementById("loopFrameCount");
  if(sel){sel.hidden=on;const lb=document.querySelector('label[for="loopFrameCount"]');if(lb)lb.hidden=on;}
- if(on){const c=document.getElementById("frameCounter");if(c)c.textContent="QUADROS: "+getLoopFrameIndexes().length;}
+ if(on&&!(window.cgClockI&&window.cgClockI.open())){const c=document.getElementById("frameCounter");if(c)c.textContent="QUADROS: "+getLoopFrameIndexes().length;}
  const q=document.getElementById("cgQliveCount");if(q)q.hidden=!on;
 }
 async function cgQliveCheck(){
@@ -18135,7 +18136,7 @@ function initPane(){
   return m?Date.UTC(+m[3],m[2]-1,+m[1],+m[4],+m[5]):null;
  }
  function clock(){
-  var c=[window.cgClockV,window.cgClockR].filter(function(x){return x&&x.open();})[0];
+  var c=[window.cgClockI,window.cgClockV,window.cgClockR].filter(function(x){return x&&x.open();})[0];
   if(c)return {times:c.times(),i:c.i(),show:c.show};
   if(kind()!=="redemet")return null;
   var ix=getLoopFrameIndexes();
@@ -18211,7 +18212,7 @@ function segments(times){
 }
 window.cgDaySegments=segments;
 var SOURCES=[
- {id:"timeline",times:function(){try{return getLoopFrameIndexes().map(function(i){return frames[i].time;});}catch(_){return [];}}},
+ {id:"timeline",times:function(){try{var p=window.cgIpmetMotion&&window.cgClockI;if(p&&p.open())return p.times().map(function(t){return new Date(t).toISOString();});return getLoopFrameIndexes().map(function(i){return frames[i].time;});}catch(_){return [];}}},
  {id:"cptecRadarTimeline",times:function(){try{return cptecRadarFrames.slice();}catch(_){return [];}}},
  {id:"cemadenRadarTimeline",times:function(){try{return window.cemadenFrameTimes?window.cemadenFrameTimes():[];}catch(_){return [];}}}
 ];
@@ -19173,7 +19174,8 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
 <script>
 /* RADAR IPMET · reflectividade (CAPPI 3,5 km e PPI 0°) do Radar GIS do IPMet/UNESP (Bauru + Presidente Prudente).
    Mesmo método do site deles: frames.php lista os quadros (mapfiles) e o MapServer devolve WMS em PNG transparente.
-   A lista vem por /api/ipmet-frames e as imagens por /api/ipmet-wms (servidor); se isso falhar, tenta direto no IPMet. */
+   A lista vem por /api/ipmet-frames e as imagens por /api/ipmet-wms (servidor); se isso falhar, tenta direto no IPMet.
+   A animação roda na ANIMAÇÃO TEMPORAL (mesmos botões, barra, velocidade e quantidade de quadros). */
 (function(){
  if(typeof L==="undefined"||!window.map||typeof window.selectProduct!=="function")return;
  const map=window.map,SITE="https://www.ipmetradar.com.br",MAPSERV=SITE+"/cgi-bin/mapserv.fcgi",PROXY="/api/ipmet-wms";
@@ -19183,12 +19185,8 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
  const fmt=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"});
  const toDate=ts=>new Date(Date.UTC(+ts.slice(0,4),+ts.slice(4,6)-1,+ts.slice(6,8),+ts.slice(8,10),+ts.slice(10,12),+(ts.slice(12,14)||0)));
  const box=document.createElement("div");
- box.style.cssText="position:absolute;left:8px;right:8px;bottom:22px;z-index:1000;display:none;background:#fff;color:#19304b;border-radius:12px;box-shadow:0 4px 18px #0004;padding:8px 10px;font-size:11px;cursor:default;max-height:55%;overflow:auto";
- box.innerHTML='<div style="display:flex;gap:8px;align-items:center">'
-  +'<button type="button" class="primary" data-play>PAUSAR</button>'
-  +'<input data-time type="range" min="0" max="7" value="0" aria-label="Quadro" style="flex:1;min-width:60px">'
-  +'<span data-label style="min-width:96px;text-align:right">Carregando…</span></div>'
-  +'<details style="margin-top:6px"><summary>Opacidade e legenda</summary>'
+ box.style.cssText="position:absolute;left:8px;max-width:min(360px,calc(100% - 16px));bottom:22px;z-index:1000;display:none;background:#fff;color:#19304b;border-radius:12px;box-shadow:0 4px 18px #0004;padding:8px 10px;font-size:11px;cursor:default;max-height:55%;overflow:auto";
+ box.innerHTML='<details><summary>Opacidade e legenda</summary>'
   +'<label style="display:flex;gap:8px;align-items:center;margin-top:6px">Opacidade<input data-op type="range" min="20" max="100" value="75" style="flex:1"></label>'
   +'<img data-leg alt="Legenda de refletividade" referrerpolicy="no-referrer" style="max-width:100%;margin-top:6px" src="'+SITE+'/imagens/legenda-chuva.jpg" onerror="this.style.display=\'none\'">'
   +'<a data-test href="#" target="_blank" rel="noopener" style="display:none;margin-top:6px">Abrir imagem de teste</a>'
@@ -19196,8 +19194,11 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
  map.getContainer().appendChild(box);
  L.DomEvent.disableClickPropagation(box);L.DomEvent.disableScrollPropagation(box);
  const q=n=>box.querySelector("[data-"+n+"]");
- const play=q("play"),time=q("time"),label=q("label"),opSlider=q("op"),testA=q("test");
- let frames=[],i=0,timer=null,refresh=null,playing=true,request=0,open=false,cur=null,op=0.75,okMode=null,lastLayer="",lastList=[];
+ const opSlider=q("op"),testA=q("test");
+ const $id=id=>document.getElementById(id),set=(id,v)=>{const e=$id(id);if(e)e.textContent=v;};
+ const title=()=>document.querySelector(".loop h3");
+ let ready=false,oldTitle="";
+ let frames=[],i=0,timer=null,refresh=null,playing=false,request=0,open=false,cur=null,op=0.75,okMode=null,lastLayer="",lastList=[];
  window.cgIpmetMotion={active:()=>open&&frames.length>1&&lastList.length>1,list:()=>lastList,layer:()=>lastLayer,product:()=>cur?cur.p:""};
  async function getJson(url){const r=await fetch(url,{cache:"no-store"});let j=null;try{j=await r.json();}catch(e){}if(!r.ok)throw new Error((j&&j.error)||("HTTP "+r.status));return j;}
  async function getFrames(p){
@@ -19218,18 +19219,32 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
  }
  const testUrl=(layer,mapfile)=>PROXY+"?map="+encodeURIComponent(mapfile)+"&service=WMS&version=1.1.1&request=GetMap&layers="+encodeURIComponent(layer)
   +"&styles=&format=image%2Fpng&transparent=true&srs=EPSG%3A900913&bbox=-6000000,-3000000,-4800000,-2100000&width=800&height=600";
+ /* quantidade de quadros escolhida no painel: usa os mais recentes */
+ function count(){const e=$id("loopFrameCount"),n=e&&Number(e.value);return Math.min(frames.length,n||frames.length);}
+ const first=()=>frames.length-count();
+ function status(text){
+  set("frameDate","IPMet · "+text);set("frameNumber","0 / 0");set("frameCounter","0 imagens");
+  const t=$id("timeline");if(t){t.max=0;t.value=0;}
+ }
  function show(n){
   if(!frames.length)return;
-  i=(n+frames.length)%frames.length;
+  const len=frames.length,ini=first();
+  i=n<ini?len-1:n>=len?ini:n;
   frames.forEach((f,k)=>f.layer.setOpacity(k===i?op:0));
-  time.value=i;
-  label.textContent=fmt.format(toDate(frames[i].ts))+(i===frames.length-1?" · recente":"");
+  const c=count(),pos=i-ini,t=$id("timeline");
+  if(t){t.max=c-1;t.value=pos;}
+  set("frameDate","IPMet · "+fmt.format(toDate(frames[i].ts))+(i===len-1?" · recente":""));
+  set("frameNumber",(pos+1)+" / "+c);set("frameCounter",c+" imagens");
  }
  function tick(){
   clearTimeout(timer);
-  if(open&&playing&&frames.length>1)timer=setTimeout(()=>{show(i+1);tick();},i===frames.length-1?1500:600);
+  if(!open||!playing||!ready||frames.length<2)return;
+  const v=Number($id("speed")&&$id("speed").value)||800;
+  timer=setTimeout(()=>{show(i+1);tick();},i===frames.length-1?Math.max(1500,v*3):v);
  }
- function clear(){frames.forEach(f=>{try{map.removeLayer(f.layer);}catch(e){}});frames=[];}
+ function pause(){playing=false;loopActive=false;clearTimeout(timer);}
+ function resume(){playing=true;loopActive=true;tick();}
+ function clear(){ready=false;frames.forEach(f=>{try{map.removeLayer(f.layer);}catch(e){}});frames=[];}
  /* tenta carregar as imagens por um caminho (servidor ou direto); se nenhuma chegar, passa para o próximo */
  function start(mine,j,list,modes){
   if(mine!==request||!open)return;
@@ -19242,43 +19257,68 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
    if(settled)return;settled=true;clearTimeout(tm);
    if(mine!==request||!open)return;
    if(good){
-    okMode=mode;
+    okMode=mode;ready=true;
     frames.forEach((f,k)=>{if(k!==newest)f.layer.addTo(map);});
     show(i);tick();
    }else if(modes.length>1){start(mine,j,list,modes.slice(1));}
-   else{label.textContent="Imagens não carregaram";box.querySelector("details").open=true;}
+   else{status("Imagens não carregaram");box.querySelector("details").open=true;}
   };
   first.on("tileload",()=>{ok++;});
   first.on("tileerror",()=>{err++;if(!ok&&err>=2)settle(false);});
   first.once("load",()=>settle(ok>0));
   tm=setTimeout(()=>settle(ok>0),10000);
-  time.max=frames.length-1;
   first.addTo(map);show(newest); /* o mais recente primeiro; os outros entram quando ele chegar */
  }
  async function load(){
   const mine=++request;
-  label.textContent="Carregando…";
+  if(!frames.length)status("Carregando…");
   let j;
   try{j=await getFrames(cur.p);}
-  catch(e){if(mine===request&&open)label.textContent="Falha: "+e.message;return;}
+  catch(e){if(mine===request&&open&&!frames.length)status("Falha: "+e.message);return;}
   if(mine!==request||!open)return;
   const list=j.quadros.slice(-N);
-  if(!list.length){label.textContent="Sem quadros disponíveis";return;}
+  if(!list.length){if(!frames.length)status("Sem quadros disponíveis");return;}
   lastLayer=j.layer;lastList=list;
   testA.href=testUrl(j.layer,list[list.length-1].map);testA.style.display="inline";
   const modes=okMode?[okMode].concat(MODES.filter(m=>m!==okMode)):MODES.slice();
   start(mine,j,list,modes);
  }
- function stop(){open=false;request++;clearTimeout(timer);clearInterval(refresh);clear();}
+ function stop(){pause();open=false;request++;clearInterval(refresh);clear();}
  function close(){
   if(!open)return;
   stop();
   box.style.display="none";
+  const h=title();if(h)h.textContent=oldTitle;
+  status("Aguardando imagens");set("frameDate","Aguardando imagens");
   try{radarGroup.addTo(map);}catch(e){}
  }
  opSlider.oninput=()=>{op=+opSlider.value/100;show(i);};
- play.onclick=()=>{playing=!playing;play.textContent=playing?"PAUSAR":"ANIMAR";tick();};
- time.oninput=()=>{playing=false;play.textContent="ANIMAR";clearTimeout(timer);show(+time.value);};
+ /* os controles da ANIMAÇÃO TEMPORAL comandam o IPMet enquanto ele está no mapa */
+ const bar={
+  startLoop:o=>{o();resume();},
+  pauseLoop:o=>{o();pause();},
+  stopLoop:()=>{pause();show(frames.length-1);},
+  nextFrame:()=>{pause();show(i+1);},
+  previousFrame:()=>{pause();show(i===first()?frames.length-1:i-1);},
+  showFrame:()=>{show(i);return Promise.resolve();} /* atualização da REDEMET em segundo plano não sobrescreve o painel */
+ };
+ const orig={pauseLoop:window.pauseLoop};
+ Object.keys(bar).forEach(n=>{
+  const o=window[n];if(typeof o!=="function")return;
+  window[n]=function(){
+   if(!open)return o.apply(this,arguments);
+   return bar[n](n==="startLoop"?()=>orig.pauseLoop():()=>o.apply(this,arguments));
+  };
+ });
+ window.addEventListener("input",e=>{if(!open||!e.target||e.target.id!=="timeline")return;e.stopImmediatePropagation();pause();show(first()+Number(e.target.value));},true);
+ window.addEventListener("change",e=>{if(!open||!e.target||!["speed","loopFrameCount"].includes(e.target.id))return;e.stopImmediatePropagation();show(i);tick();},true);
+ /* horário para as marcas de dia da barra e para a tela dividida */
+ window.cgClockI={
+  open:()=>open&&ready,
+  times:()=>frames.slice(first()).map(f=>toDate(f.ts).getTime()),
+  i:()=>i-first(),
+  show:k=>{pause();show(first()+k);}
+ };
  /* escolher qualquer outro produto fecha o IPMet (inclusive o Simepar, que não repassa a chamada) */
  document.addEventListener("click",e=>{
   const el=e.target&&e.target.closest&&e.target.closest(".product");
@@ -19297,7 +19337,9 @@ const host=document.querySelector('[data-tab-content="ferramentas"]');if(host)ho
   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product===product));
   const sub=document.getElementById("subtitle");
   if(sub)sub.textContent="IPMET · RADAR BAURU + PRES. PRUDENTE · "+cur.nome.toUpperCase();
-  open=true;playing=true;play.textContent="PAUSAR";label.textContent="Carregando…";testA.style.display="none";
+  const h=title();
+  if(h){if(!wasOpen)oldTitle=h.textContent;h.textContent="ANIMAÇÃO TEMPORAL · RADAR IPMET · "+cur.nome.toUpperCase();}
+  open=true;playing=true;loopActive=true;testA.style.display="none";
   try{map.removeLayer(radarGroup);}catch(e){}
   box.style.display="block";
   if(!wasOpen)map.setView(CENTER,cur.zoom);
