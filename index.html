@@ -11020,7 +11020,7 @@ async function ecmwfClientFetch(){
     const field=parseGrib2Field(buf);
     ecmwfSanity(field);
     const blob=await tempGridToMercatorBlob(field);
-    return {blob,run:run.ymd+" "+run.hh+"Z",step:"0h",valid:new Date(run.time).toISOString().slice(0,16).replace("T"," ")+"Z",source:src.id};
+    return {field,blob,run:run.ymd+" "+run.hh+"Z",step:"0h",valid:new Date(run.time).toISOString().slice(0,16).replace("T"," ")+"Z",source:src.id};
    }catch(e){errors.push(run.ymd+run.hh+"z "+src.id+": "+(e&&e.message||e));}
   }
   if(errors.length>=8)break;
@@ -11033,6 +11033,29 @@ async function gfsServerFetch(){
  const raw=await r.blob(),blob=await tempEquirectBlobToMercator(raw);
  return {blob,run:r.headers.get("X-Temp-Run")||"rodada indisponível",step:r.headers.get("X-Temp-Step")||"",valid:r.headers.get("X-Temp-Valid")||"",source:"NOAA GFS"};
 }
+var cgTempField=null,cgTempClickId=0,cgTempPopup=L.popup();
+function cgTempAt(f,lat,lon){
+ const rf=(f.lat1-lat)/f.dj,cf=(lon-f.lon1)/f.di,r=Math.max(0,Math.min(f.nj-2,Math.floor(rf))),c=Math.floor(cf),tr=Math.max(0,Math.min(1,rf-r)),tc=cf-c;
+ const v=(i,j)=>f.values[i*f.ni+((j%f.ni)+f.ni)%f.ni]-273.15;
+ return (v(r,c)*(1-tc)+v(r,c+1)*tc)*(1-tr)+(v(r+1,c)*(1-tc)+v(r+1,c+1)*tc)*tr;
+}
+async function cgTempMapClick(e){
+ if(currentProduct!=="temperature_gfs")return;
+ if((typeof ultraPhotoMode!=="undefined"&&ultraPhotoMode)||(typeof areaMode!=="undefined"&&areaMode))return;
+ const id=++cgTempClickId,p=e.latlng.wrap(),model=gfsTempModelInfo();
+ const show=(big,note)=>cgTempPopup.setLatLng(e.latlng).setContent('<div style="text-align:center;color:#0a1a3f"><div style="font-size:24px;font-weight:800">'+big+'</div><div style="font-size:11px">'+p.lat.toFixed(2)+'°, '+p.lng.toFixed(2)+'°<br>'+note+'</div></div>').openOn(map);
+ const fmt=t=>t.toFixed(1).replace(".",",")+" °C";
+ if(model.id!=="gfs"&&cgTempField){const t=cgTempAt(cgTempField,p.lat,p.lng);if(Number.isFinite(t)){show(fmt(t),model.short+" · mesmo campo do mapa");return;}}
+ show("…","Consultando temperatura");
+ try{
+  const r=await fetch("https://api.open-meteo.com/v1/forecast?latitude="+p.lat.toFixed(4)+"&longitude="+p.lng.toFixed(4)+"&current=temperature_2m&models="+(model.id==="gfs"?"gfs_seamless":"ecmwf_ifs025"));
+  if(!r.ok)throw new Error("HTTP "+r.status);
+  const t=(await r.json()).current.temperature_2m;
+  if(typeof t!=="number")throw new Error("sem dado");
+  if(id===cgTempClickId)show(fmt(t),model.short+" via Open-Meteo · agora");
+ }catch(_){if(id===cgTempClickId)show("—","Não consegui obter a temperatura. Toque de novo.");}
+}
+map.on("click",cgTempMapClick);
 async function loadGlobalGFSTemperature(force){
  if(ecmwfTemperatureBusy&&!force)return;
  ecmwfTemperatureBusy=true;
@@ -11051,6 +11074,7 @@ async function loadGlobalGFSTemperature(force){
    if(token!==ecmwfTemperatureRequestToken){if(map.hasLayer(newOverlay))map.removeLayer(newOverlay);URL.revokeObjectURL(url);return;}
    if(ecmwfTemperatureOverlay&&map.hasLayer(ecmwfTemperatureOverlay))map.removeLayer(ecmwfTemperatureOverlay);
    ecmwfTemperatureOverlay=newOverlay;
+   cgTempField=result.field||null;map.closePopup(cgTempPopup);
    URL.revokeObjectURL(url);
    if(status)status.textContent=model.label+' · 2 m · '+result.run+(result.step?' · '+result.step:'')+(result.valid?' · válido '+result.valid:'')+' · fonte '+result.source+' · °C';
    document.getElementById('subtitle').textContent=model.label+' · TEMPERATURA GLOBAL A 2 M · °C';
@@ -11069,7 +11093,7 @@ async function loadGlobalGFSTemperature(force){
  }
 }
 
-function deactivateGFSTemperature(){ecmwfTemperatureRequestToken++;ecmwfTemperatureBusy=false;if(ecmwfTemperatureOverlay&&map.hasLayer(ecmwfTemperatureOverlay))map.removeLayer(ecmwfTemperatureOverlay);}
+function deactivateGFSTemperature(){cgTempField=null;cgTempClickId++;map.closePopup(cgTempPopup);ecmwfTemperatureRequestToken++;ecmwfTemperatureBusy=false;if(ecmwfTemperatureOverlay&&map.hasLayer(ecmwfTemperatureOverlay))map.removeLayer(ecmwfTemperatureOverlay);}
 
 // ============================================
 // ÍNDICE CAPE · NOAA GFS (GRIB2 oficial da NOAA) · América do Sul
@@ -11550,6 +11574,8 @@ function selectProduct(product){
  if(product==="brightness"){frameRenderToken++;map.removeLayer(radarGroup);map.removeLayer(radarStationGroup);}
  else{if(!map.hasLayer(radarGroup))radarGroup.addTo(map);if(!map.hasLayer(radarStationGroup))radarStationGroup.addTo(map);}
  if(product==="infrared"){frameRenderToken++;clearRadarLayers();frames=[];map.removeLayer(radarStationGroup);}
+ if(cgSemRadar(product)){frameRenderToken++;clearRadarLayers();frames=[];map.removeLayer(radarGroup);map.removeLayer(radarStationGroup);}
+ const dbzBox=document.querySelector(".dbz-professional");if(dbzBox)dbzBox.style.display=cgSemRadar(product)?"none":"";
  document.querySelectorAll(".product").forEach(el=>{
   el.classList.toggle("active",el.dataset.product===product);
  });
@@ -12898,6 +12924,7 @@ function prepareRadarRaster(sourceUrl,prio,noPalette){
 }
 
 async function showFrame(index){
+ if(cgSemRadar(currentProduct))return;
  if(currentProduct==="brightness")return btShowFrame(index);
  if(!frames.length) return;
  const renderToken=++frameRenderToken;
@@ -13079,7 +13106,9 @@ async function showFrame(index){
   frame.images.length+(currentProduct==="infrared"?" imagem(ns) de satélite Infravermelho realçado no quadro selecionado.":" imagem(ns) de radar no quadro selecionado.");
 }
 
+function cgSemRadar(p){return p==="temperature_gfs"||p==="cape_gfs"||p==="ozone_gfs";}
 async function refreshRadar(){
+ if(cgSemRadar(currentProduct))return;
  if(currentProduct==="brightness"){refreshGOES13();return;}
  if(refreshing)return;
  refreshing=true;
@@ -13100,7 +13129,7 @@ async function refreshRadar(){
     previewTime=String(partial[currentFrame].time);
     Promise.resolve(showFrame(currentFrame)).catch(()=>{});
    });
-   if(currentProduct!==askedProduct){setTimeout(()=>{if(currentProduct!=="brightness")refreshRadar();},0);return;}
+   if(currentProduct!==askedProduct){if(!cgSemRadar(currentProduct))setTimeout(()=>{if(currentProduct!=="brightness")refreshRadar();},0);return;}
    frames=got;
    if(!frames.length)throw new Error("A REDEMET não retornou imagens com coordenadas válidas para os quadros solicitados.");
    if(currentProduct==="infrared"){
