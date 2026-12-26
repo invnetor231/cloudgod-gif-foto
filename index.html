@@ -25168,5 +25168,99 @@ document.querySelector('.cg-tab-btn[data-tab=atmosfera]')?.addEventListener('cli
 *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html{scroll-behavior:auto}
 </style>
+<!-- Carimbo de horário e fonte dos dados no mapa -->
+<style>
+#cgStamp{box-sizing:border-box;background:#ffd60a;color:#0a1a3f;border:2px solid #0a1a3f;border-radius:10px;padding:10px 12px;margin:10px 0;font-size:11px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#cgStamp strong{display:block;font-size:15px}
+#cgStamp.velho{background:#b91c1c;color:#fff;border-color:#7f1d1d}
+#cgStamp .aviso{font-weight:900}
+#cgStamp.no-mapa{margin:0;max-width:250px}
+#cgStamp[hidden]{display:none}
+</style>
+<script>
+(function(){
+ if(!window.map||!window.L)return;
+ const box=L.DomUtil.create("div");box.id="cgStamp";box.hidden=true;
+ const ctl=L.control({position:"bottomleft"});ctl.onAdd=()=>L.DomUtil.create("div");ctl.addTo(map);
+ /* fica junto do loop, sem cobrir nada; se o painel estiver oculto (modo economia), vai para o mapa */
+ const painel=document.querySelector("section.loop"),controles=painel&&painel.querySelector(".controls");
+ function posicionar(){
+  const noLoop=controles&&getComputedStyle(painel).display!=="none";
+  const destino=noLoop?painel:ctl.getContainer();
+  if(box.parentNode===destino)return;
+  if(noLoop)painel.insertBefore(box,controles);else destino.appendChild(box);
+  box.classList.toggle("no-mapa",!noLoop);
+ }
+
+ const TZ="America/Sao_Paulo";
+ const hora=ms=>new Date(ms).toLocaleTimeString("pt-BR",{timeZone:TZ,hour:"2-digit",minute:"2-digit"});
+ const dia=ms=>new Date(ms).toLocaleDateString("pt-BR",{timeZone:TZ,day:"2-digit",month:"2-digit"});
+ const quando=ms=>(dia(ms)===dia(Date.now())?"às ":"em "+dia(ms)+" às ")+hora(ms)+" BRT";
+ /* os horários das fontes chegam em UTC */
+ const utc=t=>{const m=String(t).match(/^(\d{4})-?(\d\d)-?(\d\d)[ T]?(\d\d):?(\d\d)/);return m?Date.UTC(+m[1],m[2]-1,+m[3],+m[4],+m[5]):NaN;};
+
+ /* só informa a fonte cuja imagem está de fato no mapa */
+ function lerEstado(){
+  if(cptecRadarOverlay&&map.hasLayer(cptecRadarOverlay)){
+   const st=CPTEC_RADAR_CONFIG[cptecRadarActiveKey];
+   return{tipo:"Radar",fonte:"CPTEC/INPE"+(st?", "+st.label:""),
+    ultimo:utc(cptecRadarFrames[cptecRadarFrames.length-1]),atual:utc(cptecRadarFrames[cptecRadarIndex])};
+  }
+  const sat=currentProduct==="brightness";
+  const visivel=sat?goes13Layer&&map.hasLayer(goes13Layer):map.hasLayer(radarGroup)&&radarGroup.getLayers().length>0;
+  if(!visivel||!frames.length)return null;
+  const ms=f=>f?(Number.isFinite(f.ms)?f.ms:utc(f.time)):NaN;
+  const ir=sat||currentProduct==="infrared";
+  return{tipo:ir?"Satélite":"Radar",
+   fonte:sat?"NOAA GOES-19, banda 13":"REDEMET/DECEA"+(ir?", satélite infravermelho":""),
+   ultimo:ms(frames[frames.length-1]),atual:ms(frames[currentFrame])};
+ }
+
+ let anterior="";
+ function atualizar(){
+  posicionar();
+  let e=null;try{e=lerEstado();}catch(_){}
+  let html="",velho=false;
+  if(e){
+   const temHora=Number.isFinite(e.ultimo),idade=Math.round((Date.now()-e.ultimo)/60000);
+   velho=temHora&&idade>20;
+   html="<strong>"+(temHora?e.tipo+" atualizado "+quando(e.ultimo):"Horário não informado pela fonte")+"</strong>";
+   if(velho)html+='<div class="aviso">Dado de '+(idade<120?idade+" min":idade<2880?Math.floor(idade/60)+" h":Math.floor(idade/1440)+" dias")+" atrás</div>";
+   if(Number.isFinite(e.atual)&&e.atual!==e.ultimo)html+="<div>Imagem na tela: "+quando(e.atual)+"</div>";
+   html+="<div>Fonte: "+e.fonte+"</div>";
+  }
+  if(html===anterior)return;
+  anterior=html;box.innerHTML=html;box.hidden=!html;box.classList.toggle("velho",velho);
+ }
+ setInterval(atualizar,500);
+})();
+</script>
+<!-- Botões flutuantes organizados numa barra abaixo do mapa -->
+<style>
+#cgDock{display:flex;flex-wrap:wrap;gap:8px;margin:10px}
+#cgDock:empty{display:none}
+#cgDock>#cgLiveLauncher,#cgDock>#cgPublicChatLauncher,#cgDock>#f2Btns{position:static;flex:1 1 140px;margin:0;box-shadow:none}
+#cgDock>#f2Btns button{width:100%;border-radius:10px}
+</style>
+<script>
+(function(){
+ const mapa=document.getElementById("map");if(!mapa)return;
+ const dock=document.createElement("div");dock.id="cgDock";mapa.after(dock);
+ const itens=["cgLiveLauncher","cgPublicChatLauncher","f2Btns"].map(id=>document.getElementById(id)).filter(Boolean)
+  .map(el=>{const marca=document.createComment(el.id);el.before(marca);return{el,marca};});
+ /* no modo economia (tela cheia) cada botão volta ao lugar original */
+ function arrumar(){
+  const eco=document.body.classList.contains("economy");
+  itens.forEach(({el,marca})=>{if(eco)marca.after(el);else dock.appendChild(el);});
+ }
+ let eco=document.body.classList.contains("economy");
+ new MutationObserver(()=>{const n=document.body.classList.contains("economy");if(n!==eco){eco=n;arrumar();}})
+  .observe(document.body,{attributes:true,attributeFilter:["class"]});
+ arrumar();
+ /* o painel de usuários abre no topo do mapa: rola até ele */
+ const bt=document.getElementById("cgLiveLauncher"),painel=document.getElementById("cgLivePanel");
+ if(bt&&painel)bt.addEventListener("click",()=>setTimeout(()=>{if(painel.offsetParent)painel.scrollIntoView({block:"nearest",behavior:"smooth"});},50));
+})();
+</script>
 </body>
 </html>
