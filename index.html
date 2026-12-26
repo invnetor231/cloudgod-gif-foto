@@ -1427,6 +1427,7 @@ window.cgCapesTabela=async tbody=>{
 };
 })();
 </script>
+<style>body.render-ultra #map .leaflet-radar-raster,body.render-realgod #map .leaflet-radar-raster{image-rendering:pixelated!important}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true" focusable="false"><defs>
@@ -1454,7 +1455,7 @@ window.cgCapesTabela=async tbody=>{
     <div class="startup-section-head"><strong>01 / MOTOR DE IMAGEM</strong><span>PERFIL DE RENDERIZAÇÃO</span></div>
     <div class="render-presets startup-presets-v2" id="startupPresets">
       <button class="render-preset" data-quality="smooth" onclick="setRenderQuality('smooth')"><span class="preset-icon">◌</span><strong>SUAVE</strong><small>Visual leve e processamento mínimo.</small><em>BAIXO CONSUMO</em></button>
-      <button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><span class="preset-icon">✧</span><strong>ULTRA CLOUD</strong><small>Suavização visual intermediária.</small><em>EQUILIBRADO</em></button>
+      <button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><span class="preset-icon">✧</span><strong>ULTRAGOD</strong><small>Pixels em blocos, escala clássica de radar.</small><em>EQUILIBRADO</em></button>
       <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><span class="preset-icon">✦</span><strong>REALGOD</strong><small>Ampliação suave, sem quadradinhos, com nitidez.</small><em style="margin-right:10px">RES: 290M</em><em>NITIDEZ: ATIVA</em></button>
       <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>RES-GOD</strong><small>Resolução de radar bruto, igual à imagem de referência.</small><em style="margin-right:10px">RES: 340M</em><em>QUALIDADE: 3K</em></button>
     </div>
@@ -2023,14 +2024,19 @@ window.cgCapesTabela=async tbody=>{
 <div class="info" style="margin:10px 0 12px">Exibindo imagens de todos os radares disponíveis. O ícone 📡 indica a localização de cada estação de radar.</div>
 <label>OPACIDADE DA IMAGEM</label>
 <input id="opacity" max="100" min="10" type="range" value="90"/>
-<label class="cg-dbz-weak-row">INTENSIDADE DAS CORES DBZ <span id="cgDbzWeakValue">55%</span></label>
-<input id="cgDbzWeak" max="100" min="15" step="1" type="range" value="55"/>
+<label class="cg-dbz-weak-row">INTENSIDADE DAS CORES DBZ <span id="cgDbzWeakValue">100%</span></label>
+<input id="cgDbzWeak" max="100" min="15" step="1" type="range" value="100"/>
 <label for="cgPalSel">PALETA DE REFLETIVIDADE · REDEMET</label>
 <select id="cgPalSel" onchange="setRadarPalette(this.value)" style="width:100%;margin:5px 0 6px">
-<option value="orig" selected>ORIGINAL REDEMET</option>
+<option value="orig" selected>PALETA DO MOTOR</option><option value="custom">MINHA PALETA</option>
 <option value="apocs">APOCS BR</option>
 <option value="garebear">GAREBEAR REF</option>
 </select>
+<details style="margin:4px 0 8px"><summary>Minha paleta (.pal)</summary>
+<textarea id="cgCustomPalTxt" rows="5" style="width:100%;margin:6px 0" placeholder="Color: 10 0 160 246&#10;Color: 35 255 255 0&#10;Color: 55 255 0 0"></textarea>
+<input type="file" accept=".pal,.txt" onchange="const f=this.files[0];if(f)f.text().then(t=>{document.getElementById('cgCustomPalTxt').value=t;cgCustomPalApply(t);})">
+<button type="button" onclick="cgCustomPalApply(document.getElementById('cgCustomPalTxt').value)">Aplicar paleta</button>
+<div id="cgCustomPalMsg"></div></details>
 <label for="cgPalOff">AJUSTE DE INTENSIDADE DA PALETA <span id="cgPalOffVal">0 dBZ</span></label>
 <input id="cgPalOff" max="15" min="-15" oninput="setRadarPaletteOffset(this.value,false)" onchange="setRadarPaletteOffset(this.value,true)" step="1" type="range" value="0"/>
 <div id="cgPalLegend" style="display:none;margin-bottom:8px"><div class="dbz-bar" id="cgPalBar"></div><div class="dbz-labels" id="cgPalLabels"></div></div>
@@ -2046,9 +2052,9 @@ window.cgCapesTabela=async tbody=>{
 <label style="margin-top:0">TRATAMENTO VISUAL DA REFLECTIVIDADE · MOTOR TURBO AUTOMÁTICO</label>
 <div class="render-presets">
 <button class="render-preset" data-quality="smooth" onclick="setRenderQuality('smooth')"><strong>SUAVE</strong><small>Reflectividade normal, sem suavização adicional.</small></button>
-<button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><strong>ULTRA CLOUD</strong><small>Suavização leve do serrilhado, mantendo as cores.</small></button>
-<button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><strong>REALGOD</strong><small>RES 290 m · amplia 3× sem quadradinhos · nitidez ativa.</small></button>
-<button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><strong>RES-GOD</strong><small>RES 340 m · qualidade 3K · gates radiais, estilo radar bruto.</small></button>
+<button class="render-preset" data-quality="ultra" onclick="setRenderQuality('ultra')"><strong>ULTRAGOD</strong><small>Pixels em blocos, escala clássica de radar.</small></button>
+<button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><strong>REALGOD</strong><small>Gates radiais finos, estilo hook echo.</small></button>
+<button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><strong>RES-GOD</strong><small>Contornos preenchidos, estilo modelo WRF.</small></button>
 
 </div>
 <div class="storm-panel">
@@ -9974,7 +9980,7 @@ const RENDER_PROFILES={
  superres:{className:"render-superres",speed:800,description:"RES-GOD — RES 340 m, qualidade 3K"},
  };
 function cgRasterInfoTxt(){const i=window.cgRasterInfo;return i?" · "+i.bw+"×"+i.bh+" → "+i.w+"×"+i.h+" px · "+i.kb+" KB"+(i.blk?" · blocos "+i.blk:""):"";}
-function cgQName(q){q=String(q||"").toUpperCase();return q==="SUPERRES"?"RES-GOD":q;}
+function cgQName(q){q=String(q||"").toUpperCase();return q==="SUPERRES"?"RES-GOD":q==="ULTRA"?"ULTRAGOD":q;}
 const TURBO_ENGINE=true; // Motor de desempenho sempre ativo; não é uma opção visual.
 let currentRenderQuality="realgod";
 // Ajusta o desfoque dos filtros SVG ao tamanho (em px de tela) de cada pixel do raster original.
@@ -9982,7 +9988,7 @@ let cgBadgeTimer=null,cgBadgeKey="";
 function cgFxBadge(text,ok){
  let b=document.getElementById("cgFxBadge");
  if(!b){b=document.createElement("div");b.id="cgFxBadge";b.style.cssText="position:fixed;top:78px;left:12px;z-index:13000;padding:7px 11px;border-radius:10px;font:700 12px system-ui,sans-serif;color:#fff;box-shadow:0 4px 14px #0007;pointer-events:none;transition:opacity .4s;max-width:80vw";document.body.appendChild(b);}
- b.textContent=text+" · v2-suave";b.style.background=ok?"#0a7d3c":"#b3261e";b.style.opacity="1";
+ b.textContent=text+" · v3-motores";b.style.background=ok?"#0a7d3c":"#b3261e";b.style.opacity="1";
  clearTimeout(cgBadgeTimer);cgBadgeTimer=setTimeout(()=>{b.style.opacity="0";},ok?7000:20000);
 }
 let cgFxLast={};
@@ -12137,7 +12143,8 @@ Color: 70 252 252 252
 SolidColor: 100 0 0 0`
 };
 const CG_PALS={
- orig:{name:"ORIGINAL REDEMET"},
+ orig:{name:"PALETA DO MOTOR"},
+ custom:{name:"MINHA PALETA",txt:(function(){try{return localStorage.getItem("cgCustomPal")||"";}catch(_){return "";}})()},
  apocs:{name:"APOCS BR",txt:CG_PAL_TXT.apocs},
  garebear:{name:"GAREBEAR REF",txt:CG_PAL_TXT.garebear}
 };
@@ -12216,7 +12223,7 @@ function cgRecolorData(data,lut,off){
 }
 function cgPalEff(){
  if(cgPalKey==="orig"||!CG_PALS[cgPalKey])return "orig";
- return (typeof currentProduct!=="undefined"&&/^(maxcappi|03km|07km|05km|10km)$/.test(currentProduct))?cgPalKey:"orig";
+ return cgIsRefl()?cgPalKey:"orig";
 }
 function cgLoadBlobImage(blob){
  return new Promise((resolve,reject)=>{
@@ -12288,6 +12295,7 @@ function setRadarPalette(key){
   radarRasterCache.clear();
  }
  cgReadyKeys.clear();cgFailKeys.clear();cgWarmReset();
+ if(typeof setRenderQuality==="function"){setRenderQuality(currentRenderQuality);try{window.dispatchEvent(new Event("cgqualitychange"));}catch(_){}return;}
  const msg=document.getElementById("message");
  if(msg)msg.textContent="Paleta "+CG_PALS[cgPalKey].name+" selecionada. Reprocessando o quadro atual…";
  try{
@@ -12664,6 +12672,116 @@ function processRadarPixels(canvas,profile,upscale,palette){
  ctx.putImageData(image,0,0);
 }
 // Carrega a imagem com CORS e devolve o raster processado (data URL). Lanca erro se nao der para ler os pixels.
+// ===== MOTORES DE IMAGEM v3: ULTRAGOD (blocos), REALGOD (gates radiais), RES-GOD (contornos de modelo) =====
+function cgIsRefl(){return !(typeof currentProduct!=="undefined"&&/vel|_sw|^sw|infrared|brightness|cbers|echo|temp|vil|rain|chuva|accum/i.test(String(currentProduct)));}
+function cgEngineFor(q){const b=String(q||"").replace(/_[tl]$/,"");return (b==="ultra"||b==="realgod"||b==="superres")&&cgIsRefl()?b:null;}
+function cgPalText(solid,list){return list.map(c=>(solid?"SolidColor: ":"Color: ")+c.join(" ")).join("\n");}
+const CG_ENGINE_PAL={
+ ultra:cgPalText(true,[[5,0,236,236],[10,1,160,246],[15,0,0,246],[20,0,255,0],[25,0,200,0],[30,0,144,0],[35,255,255,0],[40,231,192,0],[45,255,144,0],[50,255,0,0],[55,214,0,0],[60,192,0,0],[65,255,0,255],[70,153,85,201],[75,255,255,255]]),
+ realgod:cgPalText(false,[[5,70,110,170],[12,110,185,240],[19,70,230,100],[27,15,150,35],[33,10,110,20],[35,250,245,45],[41,255,175,0],[46,250,110,0],[50,220,20,0],[56,135,0,0],[61,95,0,0],[62,255,150,255],[70,255,255,255]]),
+ superres:cgPalText(true,[[10,170,215,245],[15,95,165,240],[20,40,90,220],[25,60,200,90],[30,20,140,50],[35,250,235,50],[40,250,175,20],[45,245,100,20],[50,220,30,30],[55,160,0,20],[60,170,50,200],[65,230,150,240]])
+};
+const cgEngLut={},cgPolarCache=new Map();
+function cgEngineLut(eng){
+ if(cgPalKey!=="orig"&&CG_PALS[cgPalKey])return cgPalLut(cgPalKey);
+ if(!cgEngLut[eng]){CG_PALS["_"+eng]={name:eng,txt:CG_ENGINE_PAL[eng]};cgEngLut[eng]=cgPalLut("_"+eng);delete CG_PALS["_"+eng];}
+ return cgEngLut[eng];
+}
+function cgPolar(W,H){
+ const key=W+"x"+H;let m=cgPolarCache.get(key);if(m)return m;
+ m={x:new Float32Array(W*H),y:new Float32Array(W*H),j:new Float32Array(W*H)};
+ const cx=W/2,cy=H/2,dr=Math.max(2.2,Math.max(W,H)/640),da=Math.PI/360;
+ for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
+  const dx=x+.5-cx,dy=y+.5-cy,g=Math.floor(Math.sqrt(dx*dx+dy*dy)/dr),a=Math.floor(Math.atan2(dy,dx)/da),r=(g+.5)*dr,t=(a+.5)*da;
+  m.x[i]=(cx+r*Math.cos(t))/W;m.y[i]=(cy+r*Math.sin(t))/H;
+  const h=Math.sin(g*12.9898+a*78.233)*43758.5453;m.j[i]=.9+.18*(h-Math.floor(h));
+ }
+ if(cgPolarCache.size>1)cgPolarCache.clear();
+ cgPolarCache.set(key,m);return m;
+}
+function cgEngine(src,w,h,eng,isTile,lut,off){
+ // 1) volta à grade real e converte cor -> dBZ estimado (o PNG não traz dBZ)
+ const db=cgDeblockNN(src,w,h),s=db?db.small:src,n=db?db.n:w,m=db?db.m:h;
+ const F=new Float32Array(n*m).fill(-99),memo=new Map();
+ for(let i=0;i<n*m;i++){
+  const o=i*4;if(s[o+3]<40)continue;
+  const k=s[o]<<16|s[o+1]<<8|s[o+2];let v=memo.get(k);
+  if(v===undefined){const d=cgEstDbz(s[o],s[o+1],s[o+2]);v=d==null?-99:d+off;memo.set(k,v);}
+  F[i]=v;
+ }
+ // mapeamento saída -> grade desblocada (mantém a georreferência)
+ const gw=db?db.n*db.kx:w,gh=db?db.m*db.ky:h,ox=db?db.sx:0,oy=db?db.sy:0;
+ const cap=eng==="ultra"?1500000:eng==="realgod"?1800000:1600000;
+ const up=isTile?1:Math.max(1,Math.min(eng==="superres"?4:6,Math.sqrt(cap/(w*h))));
+ const W=Math.round(w*up),H=Math.round(h*up),out=new Uint8ClampedArray(W*H*4);
+ const kx=n/gw,ky=m/gh;
+ let G=F;
+ if(eng==="superres"){ // suaviza o campo (só onde há eco) para formar contornos contínuos
+  for(let pass=0;pass<2;pass++){const T=new Float32Array(n*m).fill(-99);
+   for(let y=0;y<m;y++)for(let x=0;x<n;x++){let sum=0,c=0,t=0;
+    for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){const X=x+a,Y=y+b;if(X<0||Y<0||X>=n||Y>=m)continue;t++;const v=G[Y*n+X];if(v>-90){sum+=v;c++;}}
+    if(c*2>=t)T[y*n+x]=sum/c;}
+   G=T;}
+ }
+ const block=eng==="ultra"?Math.max(1,Math.round(Math.max(n,m)/320)):1;
+ const P=eng==="realgod"&&!isTile?cgPolar(W,H):null;
+ for(let y=0,i=0;y<H;y++)for(let x=0;x<W;x++,i++){
+  const px=P?P.x[i]*w:(x+.5)/up,py=P?P.y[i]*h:(y+.5)/up;
+  const gx=(px-ox)*kx-.5,gy=(py-oy)*ky-.5;
+  let v=-99;
+  if(eng==="ultra"){ // bloco inteiro com o maior valor, sem interpolar
+   const bx=Math.floor((gx+.5)/block)*block,by=Math.floor((gy+.5)/block)*block;
+   for(let b=0;b<block;b++)for(let a=0;a<block;a++){const X=bx+a,Y=by+b;if(X>=0&&Y>=0&&X<n&&Y<m&&G[Y*n+X]>v)v=G[Y*n+X];}
+  }else{
+   const x0=Math.floor(gx),y0=Math.floor(gy),fx=gx-x0,fy=gy-y0;let sum=0,wt=0;
+   for(let b=0;b<2;b++)for(let a=0;a<2;a++){const X=x0+a,Y=y0+b;if(X<0||Y<0||X>=n||Y>=m)continue;const q=G[Y*n+X];if(q<=-90)continue;const k=(a?fx:1-fx)*(b?fy:1-fy);sum+=q*k;wt+=k;}
+   if(wt>=.5)v=sum/wt;
+  }
+  if(v<=-90)continue;
+  const c=lut[Math.max(0,Math.min(lut.length-1,Math.round((v-CG_PAL_MIN)*CG_PAL_RES)))];
+  if(!c)continue;
+  const j=P?P.j[i]:1,o=i*4; // textura de gate: só o brilho varia, a faixa de dBZ não muda
+  out[o]=c[0]*j;out[o+1]=c[1]*j;out[o+2]=c[2]*j;out[o+3]=c[3];
+ }
+ return {data:out,w:W,h:H,n:n,m:m};
+}
+// os motores rodam em segundo plano (worker próprio) para o loop não travar
+const cgEngJobs=new Map(),cgEngPool=[];let cgEngSeq=0,cgEngBroken=!(window.Worker&&window.OffscreenCanvas&&window.createImageBitmap);
+function cgEngWorker(){
+ const code="const CG_PAL_SRC="+JSON.stringify(CG_PAL_SRC)+",CG_PAL_MIN="+CG_PAL_MIN+",CG_PAL_RES="+CG_PAL_RES+",cgPolarCache=new Map();\n"+
+  [cgHueToDbz,cgEstDbz,cgDeblockNN,cgPolar,cgEngine].map(String).join("\n")+
+  `\nself.onmessage=async e=>{const m=e.data;try{
+ const r0=await fetch(m.url,{mode:"cors",credentials:"omit"});if(!r0.ok)throw new Error("HTTP "+r0.status);
+ const bm=await createImageBitmap(await r0.blob()),w=bm.width,h=bm.height,c=new OffscreenCanvas(w,h),x=c.getContext("2d",{willReadFrequently:true});x.drawImage(bm,0,0);
+ const r=cgEngine(x.getImageData(0,0,w,h).data,w,h,m.eng,m.tile,m.lut,m.off),d=r.data;
+ for(let i=0;i<d.length;i+=4){if(!d[i+3])continue;const l=.299*d[i]+.587*d[i+1]+.114*d[i+2];for(let k=0;k<3;k++)d[i+k]=l+(d[i+k]-l)*m.s;d[i+3]*=m.a;}
+ const o=new OffscreenCanvas(r.w,r.h);o.getContext("2d").putImageData(new ImageData(d,r.w,r.h),0,0);
+ self.postMessage({id:m.id,blob:await o.convertToBlob({type:"image/png"}),w:r.w,h:r.h,bw:w,bh:h});
+}catch(err){self.postMessage({id:m.id,error:String(err&&err.message||err)});}};`;
+ const wk=new Worker(URL.createObjectURL(new Blob([code],{type:"text/javascript"})));
+ wk.onmessage=ev=>{const d=ev.data,j=cgEngJobs.get(d.id);if(!j)return;cgEngJobs.delete(d.id);clearTimeout(j.t);
+  if(d.error)return j.no(new Error(d.error));
+  window.cgRasterInfo={q:j.q,w:d.w,h:d.h,bw:d.bw,bh:d.bh,kb:Math.round(d.blob.size/1024),blk:""};j.ok(URL.createObjectURL(d.blob));};
+ wk.onerror=()=>{cgEngBroken=true;cgEngJobs.forEach(j=>{clearTimeout(j.t);const e=new Error("worker");e.cgWorkerBroken=true;j.no(e);});cgEngJobs.clear();};
+ return wk;
+}
+function cgEngineRun(url,quality){
+ return new Promise((ok,no)=>{
+  const eng=cgEngineFor(quality),id=++cgEngSeq;
+  if(cgEngPool.length<2)cgEngPool.push(cgEngWorker());
+  const t=setTimeout(()=>{cgEngJobs.delete(id);no(new Error("tempo esgotado"));},60000);
+  cgEngJobs.set(id,{ok:ok,no:no,t:t,q:quality});
+  cgEngPool[id%cgEngPool.length].postMessage({id:id,url:new URL(url,location.href).href,eng:eng,tile:/_t$/.test(quality),lut:cgEngineLut(eng),off:cgPalOff,s:typeof window.cgDbzSat==="number"?window.cgDbzSat:1,a:typeof window.cgDbzAlpha==="number"?window.cgDbzAlpha:1});
+ });
+}
+function cgCustomPalApply(txt){
+ const st=document.getElementById("cgCustomPalMsg");
+ if(cgParsePal(txt).length<2){if(st)st.textContent="Paleta inválida: use pelo menos 2 linhas no formato Color: dBZ R G B";return;}
+ CG_PALS.custom.txt=txt;delete cgPalLutCache.custom;
+ try{localStorage.setItem("cgCustomPal",txt);}catch(_){}
+ if(st)st.textContent="Paleta aplicada.";
+ setRadarPalette("custom");
+}
 function cgProcessRasterFromImg(url,quality){
  return new Promise((resolve,reject)=>{
   const img=new Image();
@@ -12673,6 +12791,18 @@ function cgProcessRasterFromImg(url,quality){
    try{
     const profile=RASTER_QUALITY[quality]||RASTER_QUALITY.smooth;
     const baseW=Math.max(1,img.naturalWidth),baseH=Math.max(1,img.naturalHeight);
+    const eng=cgEngineFor(quality);
+    if(eng){
+     const base=document.createElement("canvas");base.width=baseW;base.height=baseH;
+     const bctx=base.getContext("2d",{willReadFrequently:true});bctx.drawImage(img,0,0);
+     const r=cgEngine(bctx.getImageData(0,0,baseW,baseH).data,baseW,baseH,eng,/_t$/.test(quality),cgEngineLut(eng),cgPalOff);
+     cgBakeWeak(r.data);
+     const cv=document.createElement("canvas");cv.width=r.w;cv.height=r.h;
+     cv.getContext("2d").putImageData(new ImageData(r.data,r.w,r.h),0,0);
+     const durl=cv.toDataURL("image/png");
+     window.cgRasterInfo={q:quality,w:r.w,h:r.h,bw:baseW,bh:baseH,kb:Math.round(durl.length*0.75/1024),blk:""};
+     resolve(durl);return;
+    }
     if(profile.mode==="sharp"){
      // Limita o total de pixels para nao travar o celular no loop longo.
      const upscale=Math.max(1,Math.min(profile.scale||2,Math.sqrt((profile.mainMaxPixels||profile.maxPixels||2000000)/(baseW*baseH))));
@@ -12742,7 +12872,7 @@ function prepareRadarRaster(sourceUrl,prio,noPalette){
   try{input=await cgFetchDataUrl(sourceUrl,front);}catch(e){input=sourceUrl;}
   // Paleta personalizada (APOCS BR / GAREBEAR REF): recolore o raster antes de qualquer outro processamento.
   let work=input,tmpBlob=null;
-  if(pal!=="orig"){
+  if(pal!=="orig"&&!cgEngineFor(quality)){
    try{work=await cgRecolorRaster(input,pal);tmpBlob=work;window.cgPalFail=null;}
    catch(e){work=input;window.cgPalFail=String((e&&e.message)||e);console.warn("Paleta não aplicada (CORS/proxy):",e);
     const st=document.getElementById("cgPalStatus");if(st){st.style.display="block";st.textContent="Não consegui ler os pixels da REDEMET para aplicar a paleta ("+window.cgPalFail+"). Mostrando as cores originais.";}}
@@ -20536,7 +20666,7 @@ window.ozoneGlobeUpdate=function(g,info){
  /* ---- cores DBZ fracas: variáveis CSS ligadas ao controle ---- */
  const KEY="cgDbzWeakLevel";
  function applyWeak(p){
-  p=Math.max(15,Math.min(100,Number(p)||55));
+  p=Math.max(15,Math.min(100,Number(p)||100));
   const L=p/100,sat=+(0.35+0.65*L).toFixed(3),alpha=+(0.45+0.55*L).toFixed(3);
   const root=document.documentElement.style;
   root.setProperty("--cg-dbz-sat",String(sat));root.setProperty("--cg-dbz-alpha",String(alpha));
@@ -20638,7 +20768,7 @@ window.ozoneGlobeUpdate=function(g,info){
    tile.onload=()=>done(null,tile);
    tile.onerror=()=>done(new Error("tile"),tile);
    const raw=this.getTileUrl(coords),q=currentRenderQuality;
-   if(q==="smooth"||q==="superres"){tile.src=raw;return tile;}
+   if(q==="smooth"){tile.src=raw;return tile;}
    const key=(q==="realgod"||q==="superres")?q+"_t":q;
    window.cgPrepareAny(raw,key,true,(this.options.opacity>0)?0:1).then(u=>{tile.src=u;}).catch(()=>{tile.src=raw;});
    return tile;
@@ -20877,6 +21007,10 @@ self.onmessage=async function(e){
  window.cgProcessRasterFrom=async function(url,quality,prio){
   const prof=RASTER_QUALITY[quality];
   if(prof&&prof.mode==="original")return mainFn(url,quality);
+  if(cgEngineFor(quality)){
+   if(!cgEngBroken){try{return await cgEngineRun(url,quality);}catch(e){if(!(e&&e.cgWorkerBroken))throw e;}}
+   return mainFn(url,quality);
+  }
   if(!broken){
    try{return await runInWorker(url,quality,prio);}
    catch(e){if(!(e&&e.cgWorkerBroken))throw e;}
