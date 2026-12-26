@@ -2273,21 +2273,34 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 @media(max-width:420px){#sctPanel .sct-timers{grid-template-columns:1fr}}
 </style>
 <h3>STP · CHANCE SIGNIFICATIVO DE TORNADO</h3>
-<div class="info">STP é um produto próprio do Subaru ZX, para a América do Sul inteira. O sistema gera o mapa sozinho (verifica, roda, confirma e cria) a partir de umidade, umidade relativa, CAPE/CINH, SRH e cisalhamento do vento do modelo GFS. Produto experimental só para avisar: não é alerta oficial nem confirmação de tornado.</div>
-<div class="sct-mapwrap"><canvas id="sctCanvas" width="576" height="828" aria-label="Mapa do STP Subaru ZX"></canvas></div>
+<div class="info">STP é um produto próprio do Subaru ZX, para a América do Sul inteira. O sistema gera o mapa sozinho (verifica, roda, confirma e cria) a partir do CAPE/CINH, altura da base da nuvem, SRH 0–1 km e cisalhamento 0–6 km do modelo GFS, com a fórmula de Thompson. O mapa usa as fronteiras do Natural Earth. Produto experimental só para avisar: não é alerta oficial nem confirmação de tornado.</div>
+<div class="sct-mapwrap"><canvas id="sctCanvas" width="576" height="874" aria-label="Mapa do STP Subaru ZX"></canvas></div>
 <div class="sct-cellinfo" id="sctCellInfo">Toque no mapa para ver os valores do ponto.</div>
-<div class="sct-legend">
+<div class="sct-legend" id="sctLegendStp">
+<span><i style="display:inline-block;width:16px;height:12px;border-radius:3px;background:#4fa3a5"></i>STP 0,1 – 0,5</span>
+<span><i style="display:inline-block;width:16px;height:12px;border-radius:3px;background:#f2d531"></i>STP 0,5 – 1</span>
+<span><i style="display:inline-block;width:16px;height:12px;border-radius:3px;background:#f28b24"></i>STP 1 – 2 · ambiente de tornado significativo</span>
+<span><i style="display:inline-block;width:16px;height:12px;border-radius:3px;background:#e02f2f"></i>STP 2 – 4</span>
+<span><i style="display:inline-block;width:16px;height:12px;border-radius:3px;background:#c2257f"></i>STP 4 – 6</span>
+<span><i style="display:inline-block;width:16px;height:12px;border-radius:3px;background:#8e44c9"></i>STP 6 ou mais</span>
+</div>
+<div class="sct-legend" id="sctLegendCat" style="display:none">
 <span><em>🟩</em>Chuva fraca/moderada</span>
 <span><em>🟨</em>Tempestade fraca/moderada</span>
 <span><em>🟧</em>Tempestade forte/severa</span>
 <span><em>🟥</em>Supercélula e nuvens severas</span>
-<span><em>🟪</em>Tornado</span>
+<span><em>🟪</em>Tornado (STP ≥ 1)</span>
 </div>
 <div class="sct-timers">
 <div><small>VALIDADE DO STP DO SUBARU</small><b id="sctValidity">—</b></div>
 <div><small>GERAR NOVA PREVISÃO DE STP</small><b id="sctNext">—</b></div>
 </div>
 <div class="sct-auto">RENOVAR PREVISÃO AUTOMÁTICA · ATIVA</div>
+<label class="sct-lb" for="sctMode">MODO DO MAPA</label>
+<select id="sctMode">
+<option value="stp" selected>Valor do STP (Thompson)</option>
+<option value="cat">Categorias de tempo severo</option>
+</select>
 <label class="sct-lb" for="sctRes">RESOLUÇÃO ESPACIAL</label>
 <select id="sctRes">
 <option value="4">Baixa · grade de 4° (~440 km) · rápida</option>
@@ -2302,7 +2315,8 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </select>
 <button class="primary" id="sctGenerate" type="button" style="width:100%;margin-top:12px">GERAR NOVA PREVISÃO DE STP</button>
 <div class="stsc-status" id="sctStatus">Aguardando a primeira previsão.</div>
-<div class="info" style="margin-top:9px">Critérios do mapa (heurísticos, não validados operacionalmente): 🟩 precipitação ≥ 0,3 mm/h · 🟨 CAPE ≥ 500 J/kg, CINH ≤ 150 e ponto de orvalho ≥ 13 °C · 🟧 CAPE ≥ 1500 e cisalhamento 0–6 km ≥ 15 m/s · 🟥 CAPE ≥ 2000, cisalhamento ≥ 18 m/s e SRH 0–3 km ≥ 150 m²/s² · 🟪 CAPE ≥ 1500, CINH ≤ 75, cisalhamento ≥ 18 m/s, SRH 0–3 km ≥ 250 m²/s², cisalhamento 0–1 km ≥ 10 m/s e base da nuvem ≤ 1200 m. A SRH é estimada pelos ventos de 10 m, 925, 850 e 700 hPa (movimento de tempestade de Bunkers, hemisfério sul). O campo é um fluido interpolado entre pontos do GFS espaçados pela resolução espacial escolhida: a suavização é gráfica e não mostra detalhes menores que o espaçamento da grade.</div>
+<div class="info" style="margin-top:9px"><b>STP de Thompson (camada fixa)</b> = (CAPE ÷ 1500) × ((2000 − LCL) ÷ 1000) × (SRH 0–1 km ÷ 150) × (cisalhamento 0–6 km ÷ 20) × ((200 + CINH) ÷ 150), com CINH negativo. Termo do LCL: 1 abaixo de 1000 m e 0 acima de 2000 m. Cisalhamento: 0 abaixo de 12,5 m/s e no máximo 1,5. CINH: 1 acima de −50 J/kg e 0 abaixo de −200 J/kg. Referência: Thompson et al. (2012), forma de camada fixa do SPC/NOAA.</div>
+<div class="info" style="margin-top:9px">Cálculo hora a hora; o mapa mostra o maior valor do período. O LCL é estimado por 125 × (T − Td), o movimento da tempestade por Bunkers (hemisfério sul) e as alturas dos ventos são medidas a partir do terreno. Categorias (heurísticas, não validadas): 🟩 precipitação ≥ 0,3 mm/h · 🟨 CAPE ≥ 500 J/kg, CINH ≤ 150 e ponto de orvalho ≥ 13 °C · 🟧 CAPE ≥ 1500 e cisalhamento 0–6 km ≥ 15 m/s · 🟥 CAPE ≥ 2000, cisalhamento ≥ 18 m/s e SRH 0–3 km ≥ 150 m²/s² · 🟪 STP ≥ 1. O campo é interpolado entre pontos do GFS espaçados pela resolução escolhida e não mostra detalhes menores que a grade. STP alto indica ambiente favorável, não garante tempestade nem tornado.</div>
 </section>
 <section class="panel cg-search-item" data-search-item="1" id="stormForecastPanel">
 <h3>PREVISÃO DE TEMPESTADES</h3>
@@ -17661,20 +17675,26 @@ const $=id=>document.getElementById(id);
 const VALID_S=5*86400+6*3600+34*60+46;      // validade: 5D 6H 34M 46S
 const REFRESH_S=1*86400+3*60+10;            // nova previsão: 1D 3M 10S
 const WINDOW_H=126;                          // 5D 6H de previsão
-const STORE='subaruZX_sct_v1';
+const STORE='subaruZX_sct_v2';
 const API='https://api.open-meteo.com/v1/gfs';
-const HOURLY=['cape','convective_inhibition','temperature_2m','dew_point_2m','relative_humidity_2m','precipitation',
- 'wind_speed_10m','wind_direction_10m','wind_speed_925hPa','wind_direction_925hPa','wind_speed_850hPa','wind_direction_850hPa',
- 'wind_speed_700hPa','wind_direction_700hPa','wind_speed_500hPa','wind_direction_500hPa'].join(',');
+const NE='https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_';
+const LEVELS=[1000,925,850,700,500,400,300];
+const VARS=['cape','convective_inhibition','temperature_2m','dew_point_2m','precipitation','wind_speed_10m','wind_direction_10m']
+ .concat(...LEVELS.map(p=>['wind_speed_'+p+'hPa','wind_direction_'+p+'hPa','geopotential_height_'+p+'hPa']));
+const HOURLY=VARS.join(',');
 const CATS=[
  {n:'Sem sinal',c:null},
  {n:'🟩 Chuva fraca/moderada',c:'#2fbf5b'},
  {n:'🟨 Tempestade fraca/moderada',c:'#f2d531'},
  {n:'🟧 Tempestade forte/severa',c:'#f28b24'},
  {n:'🟥 Supercélula e nuvens severas',c:'#e02f2f'},
- {n:'🟪 Tornado',c:'#8e44c9'}
+ {n:'🟪 Tornado (STP ≥ 1)',c:'#8e44c9'}
 ];
-const LAT_N=13,LAT_S=-56,LON_W=-82,LON_E=-34,PX=12,BATCH=40;
+const STP_LV=[0.1,0.5,1,2,4,6];
+const STP_RGB=[null,[79,163,165],[242,213,49],[242,139,36],[224,47,47],[194,37,127],[142,68,201]];
+const LAT_N=13,LAT_S=-56,LON_W=-82,LON_E=-34,PX=12,BATCH=40,SC=2;
+const CW=(LON_E-LON_W)*PX,CH=(LAT_N-LAT_S)*PX,HD=46;   // HD: faixa do título, acima do mapa
+// Contorno simplificado: usado só se o Natural Earth não carregar.
 const POLY=[[-77.3,8.6],[-77.9,7.2],[-77.4,4.0],[-78.7,1.7],[-80.1,-0.5],[-80.9,-2.2],[-80.2,-3.0],[-81.3,-4.7],[-79.9,-6.5],[-78.6,-8.3],
 [-77.2,-11.0],[-76.2,-13.5],[-74.5,-15.3],[-72.0,-17.2],[-70.4,-18.4],[-70.2,-20.5],[-70.3,-23.5],[-71.5,-27.0],[-71.6,-30.5],[-71.7,-33.0],
 [-72.5,-36.0],[-73.3,-37.5],[-73.6,-40.0],[-73.9,-43.0],[-74.5,-46.5],[-75.5,-49.5],[-75.2,-52.5],[-72.0,-53.8],[-70.5,-55.0],[-68.5,-55.5],
@@ -17685,13 +17705,55 @@ const POLY=[[-77.3,8.6],[-77.9,7.2],[-77.4,4.0],[-78.7,1.7],[-80.1,-0.5],[-80.9,
 [-70.0,11.7],[-71.3,12.4],[-72.0,12.0],[-74.2,11.3],[-74.9,11.0],[-75.6,10.4],[-76.7,8.7]];
 const state={gen:null,step:3,cells:[],busy:false,nextTry:0,auto:true};
 
-function inPoly(lo,la){
+// ---------- fronteiras (Natural Earth 1:50m) ----------
+let geo=null,geoLoading=null;
+function bbox(ring){
+ let a=180,b=90,c=-180,d=-90;
+ ring.forEach(p=>{a=Math.min(a,p[0]);b=Math.min(b,p[1]);c=Math.max(c,p[0]);d=Math.max(d,p[1]);});
+ return [a,b,c,d];
+}
+function polysOf(g){return !g?[]:g.type==='Polygon'?[g.coordinates]:g.type==='MultiPolygon'?g.coordinates:[];}
+function linesOf(g){return !g?[]:g.type==='LineString'?[g.coordinates]:g.type==='MultiLineString'?g.coordinates:[];}
+const inView=b=>b[2]>=LON_W&&b[0]<=LON_E&&b[3]>=LAT_S&&b[1]<=LAT_N;
+function parseGeo(countries,states){
+ const land=[],borders=[];
+ countries.features.forEach(f=>{
+  const sa=(f.properties||{}).CONTINENT==='South America';
+  polysOf(f.geometry).forEach(rings=>{
+   const b=bbox(rings[0]);
+   if(!inView(b))return;
+   rings.forEach(r=>borders.push(r));
+   const guiana=b[0]>=-55&&b[2]<=-51&&b[1]>=2&&b[3]<=6.5;   // Guiana Francesa vem dentro da França
+   if(sa||guiana)land.push({rings,b});
+  });
+ });
+ const lines=[];
+ (states?states.features:[]).forEach(f=>linesOf(f.geometry).forEach(l=>{if(inView(bbox(l)))lines.push(l);}));
+ if(!land.length)throw new Error('sem polígonos');
+ return {ne:true,land,borders,states:lines};
+}
+function fallbackGeo(){return {ne:false,land:[{rings:[POLY],b:bbox(POLY)}],borders:[POLY],states:[]};}
+function loadGeo(){
+ if(geo&&geo.ne)return Promise.resolve(geo);
+ if(geoLoading)return geoLoading;
+ const get=f=>fetch(NE+f+'.geojson').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.json();});
+ geoLoading=Promise.all([get('admin_0_countries'),get('admin_1_states_provinces_lines').catch(()=>null)])
+  .then(a=>{geo=parseGeo(a[0],a[1]);})
+  .catch(()=>{geo=fallbackGeo();})
+  .then(()=>{geoLoading=null;draw();return geo;});
+ return geoLoading;
+}
+function inRing(r,lo,la){
  let ins=false;
- for(let i=0,j=POLY.length-1;i<POLY.length;j=i++){
-  const xi=POLY[i][0],yi=POLY[i][1],xj=POLY[j][0],yj=POLY[j][1];
+ for(let i=0,j=r.length-1;i<r.length;j=i++){
+  const xi=r[i][0],yi=r[i][1],xj=r[j][0],yj=r[j][1];
   if(((yi>la)!==(yj>la))&&(lo<(xj-xi)*(la-yi)/(yj-yi)+xi))ins=!ins;
  }
  return ins;
+}
+function inLand(lo,la){
+ const land=(geo||fallbackGeo()).land;
+ return land.some(p=>lo>=p.b[0]&&lo<=p.b[2]&&la>=p.b[1]&&la<=p.b[3]&&p.rings.reduce((ins,r)=>inRing(r,lo,la)?!ins:ins,false));
 }
 function buildGrid(step){
  const pts=[],nI=Math.ceil((LAT_N-LAT_S)/step),nJ=Math.ceil((LON_E-LON_W)/step),h=step/2;
@@ -17699,75 +17761,124 @@ function buildGrid(step){
   const la=LAT_S+step*(i+.5);
   for(let j=0;j<nJ;j++){
    const lo=LON_W+step*(j+.5);
-   if(inPoly(lo,la)||inPoly(lo-h,la-h)||inPoly(lo+h,la-h)||inPoly(lo-h,la+h)||inPoly(lo+h,la+h))
+   if(inLand(lo,la)||inLand(lo-h,la-h)||inLand(lo+h,la-h)||inLand(lo-h,la+h)||inLand(lo+h,la+h))
     pts.push({la:+la.toFixed(2),lo:+lo.toFixed(2)});
   }
  }
  return pts;
 }
+
+// ---------- física ----------
 function vec(spKmh,dirDeg){
  const s=spKmh/3.6,d=dirDeg*Math.PI/180;
  return {u:-s*Math.sin(d),v:-s*Math.cos(d)};
 }
-// SRH 0–3 km (m²/s²) estimada. pts ascendentes em altura (km): 10 m, 925, 850, 700 hPa e 500 hPa (só para o vento médio/cisalhamento).
-// Hemisfério sul: movimento de tempestade do lado esquerdo do cisalhamento (Bunkers); o sinal é invertido para SRH ciclônica ser positiva.
-function srhSH(pts){
- let su=0,sv=0,sz=0;
- for(let i=0;i<pts.length-1;i++){
-  const dz=pts[i+1].z-pts[i].z;
-  su+=dz*(pts[i].u+pts[i+1].u)/2;sv+=dz*(pts[i].v+pts[i+1].v)/2;sz+=dz;
+// Vento na altura z (m acima do solo), interpolado linearmente no perfil ordenado.
+function windAt(pr,z){
+ if(z<=pr[0].z)return pr[0];
+ for(let i=1;i<pr.length;i++){
+  if(z<=pr[i].z){
+   const a=pr[i-1],b=pr[i],t=(z-a.z)/(b.z-a.z);
+   return {z,u:a.u+(b.u-a.u)*t,v:a.v+(b.v-a.v)*t};
+  }
  }
- const mu=su/sz,mv=sv/sz,last=pts[pts.length-1],first=pts[0];
- const shu=last.u-first.u,shv=last.v-first.v,m=Math.hypot(shu,shv)||1;
- const cx=mu+7.5*(-shv/m),cy=mv+7.5*(shu/m);
+ return pr[pr.length-1];
+}
+function meanWind(pr,z0,z1){
+ let u=0,v=0;const n=Math.round((z1-z0)/250);
+ for(let i=0;i<=n;i++){const w=windAt(pr,z0+(z1-z0)*i/n),k=(i===0||i===n)?.5:1;u+=w.u*k;v+=w.v*k;}
+ return {u:u/n,v:v/n};
+}
+// Movimento de tempestade de Bunkers. Hemisfério sul: desvio de 7,5 m/s para a esquerda do cisalhamento.
+function stormMotion(pr){
+ const mean=meanWind(pr,0,6000),lo=meanWind(pr,0,500),hi=meanWind(pr,5500,6000);
+ const shu=hi.u-lo.u,shv=hi.v-lo.v,m=Math.hypot(shu,shv)||1;
+ return {u:mean.u+7.5*(-shv/m),v:mean.v+7.5*(shu/m)};
+}
+// SRH 0–top (m²/s²). O sinal é invertido para a rotação ciclônica do hemisfério sul ficar positiva.
+function srhSH(pr,top,c){
+ const pts=[windAt(pr,0)].concat(pr.filter(p=>p.z>pr[0].z&&p.z<top),[windAt(pr,top)]);
  let sum=0;
- for(let i=0;i<pts.length-1&&pts[i+1].z<=3.0001;i++){
+ for(let i=0;i<pts.length-1;i++){
   const a=pts[i],b=pts[i+1];
-  sum+=(b.u-cx)*(a.v-cy)-(a.u-cx)*(b.v-cy);
+  sum+=(b.u-c.u)*(a.v-c.v)-(a.u-c.u)*(b.v-c.v);
  }
  return Math.max(0,-sum);
 }
+// STP de Thompson, camada fixa (Thompson et al. 2012, forma usada pelo SPC/NOAA):
+// (sbCAPE/1500) · ((2000−LCL)/1000) · (SRH0–1/150) · (BWD0–6/20) · ((200+CIN)/150)
+function stpThompson(cape,lcl,srh1,bwd6,cin){
+ const n=-Math.abs(cin);
+ const tCape=Math.max(0,cape)/1500;
+ const tLcl=lcl<1000?1:lcl>2000?0:(2000-lcl)/1000;
+ const tSrh=Math.max(0,srh1)/150;
+ const tBwd=bwd6<12.5?0:Math.min(bwd6,30)/20;
+ const tCin=n>-50?1:n<-200?0:(200+n)/150;
+ return tCape*tLcl*tSrh*tBwd*tCin;
+}
 function evalCell(d){
  const h=d&&d.hourly;if(!h||!Array.isArray(h.time))return null;
+ const elev=Number(d.elevation)||0;
  const t0=Math.floor(Date.now()/3600000)*3600000;
  const s=h.time.findIndex(t=>Date.parse(t+'Z')>=t0);if(s<0)return null;
  const g=(k,i)=>{const a=h[k];if(!a)return NaN;const v=a[i];return(v===null||v===undefined)?NaN:Number(v);};
- const days=[0,0,0,0,0,0];let mx=0,capeMx=0,shMx=0,srhMx=0,used=0;
+ const days=[0,0,0,0,0,0],stp=[0,0,0,0,0,0],ing=[null,null,null,null,null,null];
+ let used=0,usedStp=0;
  const end=Math.min(h.time.length,s+WINDOW_H);
  for(let i=s;i<end;i++){
-  const k=i-s,b=Math.min(5,Math.floor(k/24));
-  const cape=g('cape',i),cin=Math.abs(g('convective_inhibition',i)),T=g('temperature_2m',i),Td=g('dew_point_2m',i),pr=g('precipitation',i);
-  const w=[['wind_speed_10m','wind_direction_10m',0.01],['wind_speed_925hPa','wind_direction_925hPa',0.8],['wind_speed_850hPa','wind_direction_850hPa',1.5],
-   ['wind_speed_700hPa','wind_direction_700hPa',3.0],['wind_speed_500hPa','wind_direction_500hPa',5.6]].map(x=>{
-    const sp=g(x[0],i),dr=g(x[1],i);
-    return(Number.isFinite(sp)&&Number.isFinite(dr))?Object.assign(vec(sp,dr),{z:x[2]}):null;
+  const b=Math.min(5,Math.floor((i-s)/24));
+  const cape=g('cape',i),cin=Math.abs(g('convective_inhibition',i)),T=g('temperature_2m',i),Td=g('dew_point_2m',i),rain=g('precipitation',i);
+  const sp10=g('wind_speed_10m',i),dr10=g('wind_direction_10m',i);
+  let pr=null;
+  if(Number.isFinite(sp10)&&Number.isFinite(dr10)){
+   pr=[Object.assign(vec(sp10,dr10),{z:10})];
+   LEVELS.forEach(p=>{
+    const sp=g('wind_speed_'+p+'hPa',i),dr=g('wind_direction_'+p+'hPa',i),z=g('geopotential_height_'+p+'hPa',i)-elev;
+    if(Number.isFinite(sp)&&Number.isFinite(dr)&&z>30)pr.push(Object.assign(vec(sp,dr),{z}));   // ignora níveis abaixo do solo
    });
-  const windOk=w.every(Boolean);
-  const sh06=windOk?Math.hypot(w[4].u-w[0].u,w[4].v-w[0].v):NaN;
-  const sh01=windOk?Math.hypot(w[1].u-w[0].u,w[1].v-w[0].v):NaN;
-  const srh=windOk?srhSH(w):NaN;
-  const lcl=(Number.isFinite(T)&&Number.isFinite(Td))?Math.max(0,125*(T-Td)):NaN;
-  let c=0;
-  if(Number.isFinite(pr)&&pr>=0.3)c=1;
-  if(Number.isFinite(cape)&&Number.isFinite(cin)&&Number.isFinite(Td)&&cape>=500&&cin<=150&&Td>=13){
-   c=2;
-   if(Number.isFinite(sh06)&&cape>=1500&&sh06>=15)c=3;
-   if(c===3&&Number.isFinite(srh)&&cape>=2000&&sh06>=18&&srh>=150)c=4;
-   if(c===4&&cape>=1500&&cin<=75&&srh>=250&&sh01>=10&&Number.isFinite(lcl)&&lcl<=1200)c=5;
+   pr.sort((a,c)=>a.z-c.z);
+   if(pr[pr.length-1].z<4500)pr=null;
   }
-  if(Number.isFinite(cape)||Number.isFinite(pr))used++;
-  if(Number.isFinite(cape))capeMx=Math.max(capeMx,cape);
-  if(Number.isFinite(sh06))shMx=Math.max(shMx,sh06);
-  if(Number.isFinite(srh))srhMx=Math.max(srhMx,srh);
-  if(c>days[b])days[b]=c;
-  if(c>mx)mx=c;
+  let sh06=NaN,sh01=NaN,srh1=NaN,srh3=NaN;
+  if(pr){
+   const w0=windAt(pr,10),w1=windAt(pr,1000),w6=windAt(pr,6000),c=stormMotion(pr);
+   sh06=Math.hypot(w6.u-w0.u,w6.v-w0.v);sh01=Math.hypot(w1.u-w0.u,w1.v-w0.v);
+   srh1=srhSH(pr,1000,c);srh3=srhSH(pr,3000,c);
+  }
+  const lcl=(Number.isFinite(T)&&Number.isFinite(Td))?Math.max(0,125*(T-Td)):NaN;
+  let v=NaN;
+  if([cape,cin,lcl,srh1,sh06].every(Number.isFinite)){v=stpThompson(cape,lcl,srh1,sh06,cin);usedStp++;}
+  let cat=0;
+  if(Number.isFinite(rain)&&rain>=0.3)cat=1;
+  if(Number.isFinite(cape)&&Number.isFinite(cin)&&Number.isFinite(Td)&&cape>=500&&cin<=150&&Td>=13){
+   cat=2;
+   if(cape>=1500&&sh06>=15)cat=3;
+   if(cat===3&&cape>=2000&&sh06>=18&&srh3>=150)cat=4;
+  }
+  if(v>=1)cat=5;
+  if(Number.isFinite(cape)||Number.isFinite(rain))used++;
+  if(cat>days[b])days[b]=cat;
+  if(v>stp[b]){stp[b]=v;ing[b]=[Date.parse(h.time[i]+'Z'),Math.round(cape),Math.round(lcl),Math.round(srh1),+sh06.toFixed(1),Math.round(cin),Math.round(srh3),+sh01.toFixed(1)];}
  }
- if(used<24)return null;
- return {c:mx,d:days,cape:Math.round(capeMx),sh:+shMx.toFixed(1),srh:Math.round(srhMx)};
+ if(used<24||usedStp<24)return null;
+ return {c:Math.max(...days),d:days,s:stp.map(v=>+v.toFixed(2)),m:ing};
 }
 
 // ---------- rede ----------
 function sleep(ms){return new Promise(r=>setTimeout(r,ms));}
+// O Open-Meteo conta cada ponto como (nº de variáveis / 10) chamadas; limite gratuito de 600 por minuto.
+const spent=[];
+async function pace(points,label){
+ const w=points*VARS.length/10;
+ for(;;){
+  const now=Date.now();
+  while(spent.length&&now-spent[0][0]>61000)spent.shift();
+  if(!spent.length||spent.reduce((a,x)=>a+x[1],0)+w<=560)break;
+  setStatus(label+' · aguardando o limite da fonte…');
+  await sleep(2000);
+ }
+ spent.push([Date.now(),w]);
+}
 async function getJson(url,tries){
  let lastErr;
  for(let n=0;n<(tries||3);n++){
@@ -17779,7 +17890,7 @@ async function getJson(url,tries){
   }catch(e){
    lastErr=e.name==='AbortError'?new Error('tempo esgotado'):e;
    if(lastErr.status&&lastErr.status!==429&&lastErr.status<500)break;
-   await sleep(2500*(n+1));
+   await sleep(lastErr.status===429?20000*(n+1):2500*(n+1));
   }finally{clearTimeout(t);}
  }
  throw lastErr;
@@ -17788,22 +17899,25 @@ function urlFor(pts,days){
  return API+'?latitude='+pts.map(p=>p.la).join(',')+'&longitude='+pts.map(p=>p.lo).join(',')+'&hourly='+HOURLY+'&forecast_days='+days+'&timezone=GMT&wind_speed_unit=kmh';
 }
 
-// ---------- desenho do mosaico ----------
-function pathPoly(ctx){
+// ---------- desenho ----------
+const px=lo=>(lo-LON_W)*PX,py=la=>(LAT_N-la)*PX;
+function trace(ctx,line){line.forEach((p,i)=>i?ctx.lineTo(px(p[0]),py(p[1])):ctx.moveTo(px(p[0]),py(p[1])));}
+function pathLand(ctx){
  ctx.beginPath();
- POLY.forEach((p,i)=>{const x=(p[0]-LON_W)*PX,y=(LAT_N-p[1])*PX;i?ctx.lineTo(x,y):ctx.moveTo(x,y);});
- ctx.closePath();
+ geo.land.forEach(p=>p.rings.forEach(r=>{trace(ctx,r);ctx.closePath();}));
 }
 function fmtUtc(ms){
  const d=new Date(ms),p=n=>String(n).padStart(2,'0');
  return p(d.getUTCDate())+'/'+p(d.getUTCMonth()+1)+' '+p(d.getUTCHours())+':'+p(d.getUTCMinutes())+'Z';
 }
 function selDay(){const v=$('sctDay').value;return v==='all'?'all':parseInt(v,10);}
+function selMode(){return $('sctMode').value==='cat'?'cat':'stp';}
 function catOf(cell,day){return day==='all'?cell.c:cell.d[day];}
-// Contornos no estilo SPC: cada nível (>= k) vira uma região contínua e aninhada, com preenchimento sólido e borda definida (sem bolinhas).
+function stpOf(cell,day){return day==='all'?Math.max(...cell.s):cell.s[day];}
+function ingOf(cell,day){return cell.m[day==='all'?cell.s.indexOf(Math.max(...cell.s)):day];}
+// Categorias: cada nível (>= k) vira uma região contínua e aninhada, com borda definida.
 const FL_RES=4;      // pixels por grau no campo interno
 const LV_THR=0.30;   // fração mínima de vizinhança no nível para entrar na região
-const EDGE_RGB=[null,[24,104,52],[150,128,8],[150,78,10],[120,16,16],[74,26,110]];
 function levelFields(cells,step,day){
  const W=Math.round((LON_E-LON_W)*FL_RES),H=Math.round((LAT_N-LAT_S)*FL_RES);
  const den=new Float32Array(W*H),num=[null];
@@ -17835,8 +17949,7 @@ function bil(f,W,H,x,y){
  const xa=Math.max(0,Math.min(W-1,x0)),xb=Math.max(0,Math.min(W-1,x0+1)),ya=Math.max(0,Math.min(H-1,y0)),yb=Math.max(0,Math.min(H-1,y0+1));
  return (f[ya*W+xa]*(1-tx)+f[ya*W+xb]*tx)*(1-ty)+(f[yb*W+xa]*(1-tx)+f[yb*W+xb]*tx)*ty;
 }
-// Mapa de categorias na resolução do canvas (limiar aplicado depois da interpolação = contornos lisos)
-function catMap(cells,step,day,CW,CH){
+function catMap(cells,step,day){
  const fl=levelFields(cells,step,day),cat=new Uint8Array(CW*CH),sx=fl.W/CW,sy=fl.H/CH;
  for(let y=0;y<CH;y++){
   const fy=(y+.5)*sy;
@@ -17847,15 +17960,38 @@ function catMap(cells,step,day,CW,CH){
  }
  return cat;
 }
-function paintCats(cat,CW,CH){
+// STP: interpolação bilinear entre os pontos da grade (passa exatamente pelo valor calculado em cada ponto).
+function stpMap(cells,step,day){
+ const nI=Math.ceil((LAT_N-LAT_S)/step),nJ=Math.ceil((LON_E-LON_W)/step),val=new Float32Array(nI*nJ).fill(NaN);
+ cells.forEach(c=>{
+  const i=Math.round((c.la-LAT_S)/step-.5),j=Math.round((c.lo-LON_W)/step-.5);
+  if(i>=0&&i<nI&&j>=0&&j<nJ)val[i*nJ+j]=stpOf(c,day);
+ });
+ const out=new Uint8Array(CW*CH);
+ for(let y=0;y<CH;y++){
+  const fi=(LAT_N-(y+.5)/PX-LAT_S)/step-.5,i0=Math.floor(fi),ti=fi-i0;
+  for(let x=0;x<CW;x++){
+   const fj=((x+.5)/PX)/step-.5,j0=Math.floor(fj),tj=fj-j0;
+   let sum=0,ws=0;
+   for(let a=0;a<2;a++)for(let b=0;b<2;b++){
+    const i=i0+a,j=j0+b;if(i<0||i>=nI||j<0||j>=nJ)continue;
+    const v=val[i*nJ+j];if(!(v>=0))continue;
+    const w=(a?ti:1-ti)*(b?tj:1-tj);sum+=v*w;ws+=w;
+   }
+   if(ws<=0)continue;
+   const v=sum/ws;let L=0;while(L<STP_LV.length&&v>=STP_LV[L])L++;
+   out[y*CW+x]=L;
+  }
+ }
+ return out;
+}
+function paint(map,rgb){
  const off=document.createElement('canvas');off.width=CW;off.height=CH;
  const octx=off.getContext('2d'),img=octx.createImageData(CW,CH),d=img.data;
- const FILL=[null,[47,191,91],[242,213,49],[242,139,36],[224,47,47],[142,68,201]];
  for(let y=0;y<CH;y++)for(let x=0;x<CW;x++){
-  const i=y*CW+x,c=cat[i];if(!c)continue;
-  const l=x>0?cat[i-1]:0,r=x<CW-1?cat[i+1]:0,u=y>0?cat[i-CW]:0,dn=y<CH-1?cat[i+CW]:0;
-  const edge=c>l||c>r||c>u||c>dn;
-  const col=edge?EDGE_RGB[c]:FILL[c],k=i*4;
+  const i=y*CW+x,c=map[i];if(!c)continue;
+  const edge=c>(x>0?map[i-1]:0)||c>(x<CW-1?map[i+1]:0)||c>(y>0?map[i-CW]:0)||c>(y<CH-1?map[i+CW]:0);
+  const col=edge?rgb[c].map(v=>Math.round(v*.55)):rgb[c],k=i*4;
   d[k]=col[0];d[k+1]=col[1];d[k+2]=col[2];d[k+3]=edge?235:215;
  }
  octx.putImageData(img,0,0);
@@ -17863,38 +17999,50 @@ function paintCats(cat,CW,CH){
 }
 function draw(){
  const cv=$('sctCanvas');if(!cv)return;
- const ctx=cv.getContext('2d'),W=cv.width,H=cv.height,day=selDay();
- ctx.clearRect(0,0,W,H);
- ctx.fillStyle='#06111e';ctx.fillRect(0,0,W,H);
+ if(cv.width!==CW*SC||cv.height!==(CH+HD)*SC){cv.width=CW*SC;cv.height=(CH+HD)*SC;}
+ const ctx=cv.getContext('2d'),day=selDay(),mode=selMode();
+ ctx.setTransform(SC,0,0,SC,0,0);ctx.lineJoin='round';
+ ctx.fillStyle='#06111e';ctx.fillRect(0,0,CW,CH+HD);
+ ctx.save();ctx.translate(0,HD);
  ctx.strokeStyle='rgba(255,255,255,.08)';ctx.fillStyle='rgba(200,220,240,.55)';ctx.font='10px Arial';ctx.lineWidth=1;
- for(let lo=-80;lo<=-40;lo+=10){const x=(lo-LON_W)*PX;ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();ctx.fillText(Math.abs(lo)+'°W',x+3,H-4);}
- for(let la=10;la>=-50;la-=10){const y=(LAT_N-la)*PX;ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();ctx.fillText(Math.abs(la)+'°'+(la<0?'S':'N'),4,y-3);}
- pathPoly(ctx);ctx.fillStyle='#0e2740';ctx.fill();
- if(state.cells.length){
-  const off=paintCats(catMap(state.cells,state.step,day,W,H),W,H);
-  ctx.save();pathPoly(ctx);ctx.clip();
-  ctx.imageSmoothingEnabled=false;
-  ctx.drawImage(off,0,0);
-  ctx.restore();
+ for(let lo=-80;lo<=-40;lo+=10){const x=px(lo);ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,CH);ctx.stroke();ctx.fillText(Math.abs(lo)+'°W',x+3,CH-4);}
+ for(let la=10;la>=-50;la-=10){const y=py(la);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(CW,y);ctx.stroke();ctx.fillText(Math.abs(la)+'°'+(la<0?'S':'N'),4,y-3);}
+ if(geo){
+  pathLand(ctx);ctx.fillStyle='#0e2740';ctx.fill();
+  if(state.cells.length){
+   const off=mode==='cat'?paint(catMap(state.cells,state.step,day),CATS.map(c=>c.c&&[1,3,5].map(i=>parseInt(c.c.substr(i,2),16)))):paint(stpMap(state.cells,state.step,day),STP_RGB);
+   ctx.save();pathLand(ctx);ctx.clip();
+   ctx.drawImage(off,0,0,CW,CH);
+   ctx.restore();
+  }
+  ctx.beginPath();geo.states.forEach(l=>trace(ctx,l));ctx.strokeStyle='rgba(225,240,255,.38)';ctx.lineWidth=.55;ctx.stroke();
+  ctx.beginPath();geo.borders.forEach(r=>trace(ctx,r));ctx.strokeStyle='#cfe6ff';ctx.lineWidth=1;ctx.stroke();
+  ctx.textAlign='right';ctx.fillStyle='#b9d3ea';ctx.font='10px Arial';
+  ctx.fillText(geo.ne?'Fronteiras: Natural Earth':'Natural Earth indisponível · contorno simplificado',CW-6,CH-18);
+  ctx.textAlign='left';
+ }else{
+  ctx.fillStyle='#b9d3ea';ctx.font='13px Arial';ctx.fillText('Carregando fronteiras do Natural Earth…',150,CH/2);
  }
- pathPoly(ctx);ctx.strokeStyle='#5f9bc9';ctx.lineWidth=1.4;ctx.stroke();
- ctx.fillStyle='rgba(6,17,30,.78)';ctx.fillRect(0,0,W,46);
+ ctx.restore();
  ctx.fillStyle='#fff';ctx.font='bold 15px Arial';ctx.fillText('STP · SUBARU ZX',10,19);
+ if(state.cells.length){
+  ctx.textAlign='right';ctx.fillText('máx. STP '+Math.max(...state.cells.map(c=>stpOf(c,day))).toFixed(1),CW-10,19);ctx.textAlign='left';
+ }
  ctx.font='10px Arial';ctx.fillStyle='#b9d3ea';
- ctx.fillText(state.gen?('Chance significativo de tornado · gerado '+fmtUtc(state.gen)+' · '+(day==='all'?'toda a validade':(day*24)+'–'+Math.min(WINDOW_H,(day+1)*24)+' h')+' · grade de '+state.step+'°'):'Chance significativo de tornado · aguardando previsão',10,36);
+ ctx.fillText(state.gen?((mode==='cat'?'Categorias':'STP de Thompson')+' · gerado '+fmtUtc(state.gen)+' · '+(day==='all'?'toda a validade':(day*24)+'–'+Math.min(WINDOW_H,(day+1)*24)+' h')+' · grade de '+state.step+'°'):'STP de Thompson · aguardando previsão',10,36);
 }
 function cellAt(ev){
- const cv=$('sctCanvas'),r=cv.getBoundingClientRect();
- const x=(ev.clientX-r.left)*cv.width/r.width,y=(ev.clientY-r.top)*cv.height/r.height;
- const lo=LON_W+x/PX,la=LAT_N-y/PX,h=state.step/2;
+ const r=$('sctCanvas').getBoundingClientRect();
+ const lo=LON_W+(ev.clientX-r.left)*CW/r.width/PX,la=LAT_N-((ev.clientY-r.top)*(CH+HD)/r.height-HD)/PX,h=state.step/2;
  return state.cells.find(c=>Math.abs(c.lo-lo)<=h&&Math.abs(c.la-la)<=h)||null;
 }
 function showCell(ev){
  const el=$('sctCellInfo'),c=cellAt(ev);
  if(!c){el.textContent=state.cells.length?'Fora da área com dados.':'Toque no mapa para ver os valores do ponto.';return;}
- const day=selDay(),k=catOf(c,day);
- el.textContent=Math.abs(c.la).toFixed(1)+'°'+(c.la<0?'S':'N')+' '+Math.abs(c.lo).toFixed(1)+'°W · '+CATS[k].n+(day==='all'?'':' neste período')+
-  ' · máximos na validade: CAPE '+c.cape+' J/kg · cisalhamento 0–6 km '+c.sh+' m/s · SRH 0–3 km ~'+c.srh+' m²/s²';
+ const day=selDay(),m=ingOf(c,day);
+ el.textContent=Math.abs(c.la).toFixed(1)+'°'+(c.la<0?'S':'N')+' '+Math.abs(c.lo).toFixed(1)+'°W · STP máx. '+stpOf(c,day).toFixed(2)+' · '+CATS[catOf(c,day)].n+
+  (m?' · no pico ('+fmtUtc(m[0])+'): CAPE '+m[1]+' J/kg · LCL '+m[2]+' m · SRH 0–1 km '+m[3]+' m²/s² · cisalhamento 0–6 km '+m[4]+' m/s · CINH '+m[5]+' J/kg'
+    :' · algum termo da fórmula ficou zerado em todas as horas');
 }
 
 // ---------- contagens ----------
@@ -17915,19 +18063,19 @@ function tick(){
  const due=!state.gen||(Date.now()-state.gen)/1000>=REFRESH_S;
  if(state.auto&&due&&!state.busy&&Date.now()>=state.nextTry)generate();
 }
+function legend(){
+ $('sctLegendStp').style.display=selMode()==='stp'?'flex':'none';
+ $('sctLegendCat').style.display=selMode()==='cat'?'flex':'none';
+}
 
 // ---------- persistência ----------
 function save(){
- try{localStorage.setItem(STORE,JSON.stringify({gen:state.gen,step:state.step,auto:state.auto,
-  cells:state.cells.map(c=>[c.la,c.lo,c.c].concat(c.d,[c.cape,c.sh,c.srh]))}));}catch(e){}
+ try{localStorage.setItem(STORE,JSON.stringify({gen:state.gen,step:state.step,cells:state.cells}));}catch(e){}
 }
 function load(){
  try{
   const j=JSON.parse(localStorage.getItem(STORE)||'null');if(!j)return;
-    if(Array.isArray(j.cells)&&j.cells.length&&Number.isFinite(j.gen)){
-   state.gen=j.gen;state.step=j.step||3;
-   state.cells=j.cells.map(a=>({la:a[0],lo:a[1],c:a[2],d:a.slice(3,9),cape:a[9],sh:a[10],srh:a[11]}));
-  }
+  if(Array.isArray(j.cells)&&j.cells.length&&Number.isFinite(j.gen)){state.gen=j.gen;state.step=j.step||3;state.cells=j.cells;}
   if(j.step&&$('sctRes'))$('sctRes').value=String(j.step);
  }catch(e){}
 }
@@ -17938,15 +18086,18 @@ async function generate(){
  state.busy=true;$('sctGenerate').disabled=true;
  const step=parseFloat($('sctRes').value)||3;
  try{
-  setStatus('1/4 · Verificando a fonte GFS…');
+  setStatus('1/4 · Carregando fronteiras e verificando a fonte GFS…');
+  await loadGeo();
+  await pace(1,'1/4');
   const probe=await getJson(urlFor([{la:-15,lo:-50}],1),2);
   const p0=Array.isArray(probe)?probe[0]:probe;
-  if(!p0||!p0.hourly||!Array.isArray(p0.hourly.cape)||!Array.isArray(p0.hourly.wind_speed_850hPa))throw new Error('a fonte não entregou CAPE e ventos em níveis de pressão');
+  if(!p0||!p0.hourly||!Array.isArray(p0.hourly.cape)||!Array.isArray(p0.hourly.geopotential_height_850hPa))throw new Error('a fonte não entregou CAPE e alturas em níveis de pressão');
   const grid=buildGrid(step),out=[];
   let failedBatches=0;
   for(let i=0;i<grid.length;i+=BATCH){
-   const chunk=grid.slice(i,i+BATCH);
-   setStatus('2/4 · Rodando o modelo… '+Math.min(i+BATCH,grid.length)+'/'+grid.length+' pontos');
+   const chunk=grid.slice(i,i+BATCH),label='2/4 · Rodando o modelo… '+Math.min(i+BATCH,grid.length)+'/'+grid.length+' pontos';
+   await pace(chunk.length,label);
+   setStatus(label);
    try{
     const res=await getJson(urlFor(chunk,7),3);
     (Array.isArray(res)?res:[res]).forEach((d,k)=>{
@@ -17954,15 +18105,14 @@ async function generate(){
      if(e&&chunk[k])out.push(Object.assign({la:chunk[k].la,lo:chunk[k].lo},e));
     });
    }catch(e){failedBatches++;if(failedBatches>2)throw e;}
-   await sleep(500);
   }
   setStatus('3/4 · Confirmando os dados…');
   if(out.length<grid.length*0.8)throw new Error('só '+out.length+' de '+grid.length+' pontos vieram completos');
   setStatus('4/4 · Criando o mapa…');
   state.cells=out;state.gen=Date.now();state.step=step;state.nextTry=0;
   save();draw();
-  const top=out.reduce((m,c)=>Math.max(m,c.c),0);
-  setStatus('Previsão gerada em '+fmtUtc(state.gen)+' · '+out.length+' pontos a cada '+step+'° · maior categoria: '+CATS[top].n+'. Fonte: NOAA GFS via Open-Meteo.');
+  const top=out.reduce((m,c)=>Math.max(m,...c.s),0);
+  setStatus('Previsão gerada em '+fmtUtc(state.gen)+' · '+out.length+' pontos a cada '+step+'° · maior STP: '+top.toFixed(2)+'. Fonte: NOAA GFS via Open-Meteo.');
  }catch(e){
   state.nextTry=Date.now()+10*60000;
   setStatus('Falha ao gerar o STP: '+(e&&e.message?e.message:'erro de conexão')+'.'+(state.cells.length?' O mapa anterior foi mantido.':'')+' Nova tentativa automática em 10 min.');
@@ -17974,15 +18124,16 @@ async function generate(){
 function init(){
  if(!$('sctPanel'))return;
  load();
-  $('sctGenerate').addEventListener('click',()=>{state.nextTry=0;generate();});
+ $('sctGenerate').addEventListener('click',()=>{state.nextTry=0;generate();});
  $('sctDay').addEventListener('change',draw);
- $('sctRes').addEventListener('change',()=>{save();setStatus('Resolução '+$('sctRes').value+'° escolhida. Toque em GERAR NOVA PREVISÃO DE STP para aplicar.');});
+ $('sctMode').addEventListener('change',()=>{legend();draw();});
+ $('sctRes').addEventListener('change',()=>setStatus('Resolução '+$('sctRes').value+'° escolhida. Toque em GERAR NOVA PREVISÃO DE STP para aplicar.'));
  $('sctCanvas').addEventListener('click',showCell);
- draw();
+ legend();draw();loadGeo();
  if(state.gen)setStatus('Previsão de '+fmtUtc(state.gen)+' carregada · '+state.cells.length+' pontos a cada '+state.step+'°.');
  tick();setInterval(tick,1000);
 }
-window.__sctTest={srhSH,evalCell,buildGrid,inPoly,fmtDur,levelFields,catMap};
+window.__sctTest={stpThompson,srhSH,stormMotion,windAt,evalCell,buildGrid,inLand,parseGeo,fmtDur,levelFields,catMap,stpMap,VARS};
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init);else init();
 })();
 
