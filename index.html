@@ -6442,7 +6442,8 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 <div><label for="gdfFrame">QUADRO NC <span id="gdfFrameTxt">CG-0000.nc</span></label><input type="range" id="gdfFrame" min="0" max="1000" value="0"></div>
 <div><label for="gdfSpeed">VELOCIDADE DO LOOP NC</label><select id="gdfSpeed"><option value="1">1x</option><option value="5">5x</option><option value="10">10x</option><option value="20" selected>20x</option></select></div>
 <div><label for="gdfTrN">QUADROS DO LOOP 3D (GFS, de 3 em 3 h)</label><select id="gdfTrN"><option value="1">1 · só o horário atual</option><option value="4" selected>4 · 9 h</option><option value="8">8 · 21 h (mais pesado)</option><option value="12">12 · 33 h (bem pesado)</option><option value="153">153 · SUPER PESADO (HORÁRIO OFICIAL 457 h: GFS até 384 h + GEFS até 456 h)</option></select></div>
-<div><label>&nbsp;</label><button type="button" class="primary" id="gdfPlay">▶ LOOP</button> <button type="button" class="secondary" id="gdfOff">PARAR</button> <button type="button" class="secondary" id="gdfRef">ATUALIZAR TR</button> <button type="button" class="secondary" id="gdfRst">RESETAR VISTA</button></div>
+<div><label>&nbsp;</label><button type="button" class="primary" id="gdfPlay">▶ LOOP</button> <button type="button" class="primary" id="gdfDl">⬇ BAIXAR LOOP</button> <select id="gdfFmt" aria-label="Formato do loop baixado"><option value="gif">GIF animado</option><option value="video">Vídeo MP4/WebM</option></select> <button type="button" class="secondary" id="gdfOff">PARAR</button> <button type="button" class="secondary" id="gdfRef">ATUALIZAR TR</button> <button type="button" class="secondary" id="gdfRst">RESETAR VISTA</button></div>
+<div style="grid-column:1/-1"><small id="gdfDlTxt" style="font-size:11px;color:#0b2a6f" aria-live="polite"></small></div>
 </div>
 <div style="display:grid;gap:6px;margin:8px 0">
 <label for="gdfReg">REGIÃO · AMÉRICA INTEIRA (toque no mapa ou escolha um atalho)</label>
@@ -6478,11 +6479,11 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   t2m:[0,(x,y,z)=>fbm(x*.35,y*.35,z*.1,3)*1.5-.1,PT,-9],w10:[0,(x,y,z)=>fbm(x*.8+40,y*.8,z*.6,4)*1.5-.1,PV,-9]};
  const D3=['c3d','v3d','w3d'],is3=()=>D3.includes($('gdfVar').value),isReal=()=>['c3d','v3d','w3d'].includes($('gdfVar').value);
  const RP={},FLc=new Map(),isRC=()=>{const v=$('gdfVar').value;return ['rnat','rsr','rmax'].includes(v)||!!RP[v];},pk=()=>{const v=$('gdfVar').value;return RP[v]?v:'refc';},trN=()=>{const e=$('gdfTrN');return e?(+e.value||1):1;},rcn=()=>trN()>=153?129:25;
- let RGF=[],RGtok=0,RGwarn='',RCtok=0;const RC2={n:0,prod:'',st:'idle',run:null,frames:[],loaded:0,msg:'',t:0},RCc=new Map();
+ let dlBusy=false,RGF=[],RGtok=0,RGwarn='',RCtok=0;const RC2={n:0,prod:'',st:'idle',run:null,frames:[],loaded:0,msg:'',t:0},RCc=new Map();
  const panelOn=()=>{const p=$('gdfWrf');return !!p&&p.offsetParent!==null;};
  // ---- MÉTODO GDF-TR: volume 3D direto do NOAA GFS oficial (GRIB2 via AWS/Google/Azure/NOMADS), sem radar, sem Open-Meteo e sem nuvem simulada ----
  const LV=[1000,925,850,700,600,500,400,300,250,200,150,100],NP=11,ZT=15000;
- function ensureReal(force){const key=$('gdfArea').value+'|'+selKey()+'|'+trN();if(rl&&!force)return;if(!force&&RGkey===key&&Date.now()-RGt<(RG?(trN()>1?36e5:6e5):3e4))return;loadReal(key);}
+ function ensureReal(force){if(dlBusy)return;const key=$('gdfArea').value+'|'+selKey()+'|'+trN();if(rl&&!force)return;if(!force&&RGkey===key&&Date.now()-RGt<(RG?(trN()>1?36e5:6e5):3e4))return;loadReal(key);}
  const fin=x=>Number.isFinite(x)&&Math.abs(x)<1e10?x:0;
  function gSamp(f,la,lo){const o=new Float32Array(la.length);for(let m=0;m<la.length;m++){const x=(((lo[m]%360)+360)%360-f.lon1)/f.di,y=(f.lat1-la[m])/f.dj,i0=Math.floor(x),j0=Math.max(0,Math.min(f.nj-2,Math.floor(y))),fx=x-i0,fy=y-j0,q=(i,j)=>f.values[j*f.ni+(((i%f.ni)+f.ni)%f.ni)];
    o[m]=(q(i0,j0)*(1-fx)+q(i0+1,j0)*fx)*(1-fy)+(q(i0,j0+1)*(1-fx)+q(i0+1,j0+1)*fx)*fy;}return o;}
@@ -6573,7 +6574,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
    else{RC2.frames=RC2.frames.filter(f=>f.data);RC2.st='ready';}
   }catch(e){if(tok!==RCtok)return;RC2.st='error';RC2.msg=String(e&&e.message||e);}
   finally{if(tok===RCtok){RC2.t=Date.now();render();}}}
- function ensureRefc(){if(!panelOn())return;if(RC2.prod!==pk()||RC2.n!==rcn()){refcLoad(true);return;}if(RC2.st==='idle'||(RC2.st==='ready'&&Date.now()-RC2.t>36e5)||(RC2.st==='error'&&Date.now()-RC2.t>6e4))refcLoad();}
+ function ensureRefc(){if(dlBusy||!panelOn())return;if(RC2.prod!==pk()||RC2.n!==rcn()){refcLoad(true);return;}if(RC2.st==='idle'||(RC2.st==='ready'&&Date.now()-RC2.t>36e5)||(RC2.st==='error'&&Date.now()-RC2.t>6e4))refcLoad();}
  setInterval(()=>{if(isRC()&&panelOn()&&RC2.st==='idle')ensureRefc();},2500);
  function syncFrames(){
   const fr=$('gdfFrame'),mx=isReal()?trN()-1:isRC()?(RC2.frames.length?RC2.frames.length-1:rcn()-1):1000;
@@ -6985,6 +6986,174 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
  function pick(lat,lon,name,hw){SEL={lat:cl(lat,-58,72),lon:cl(lon,-170,-30),name};if(hw)$('gdfArea').value=String(hw);seed=Math.round(SEL.lat*100+SEL.lon*10)|0;GK=-1;drawOv();if(isReal())ensureReal(true);else render();}
  ov.addEventListener('click',e=>{const r=ov.getBoundingClientRect();$('gdfReg').value='';pick(72-(e.clientY-r.top)/r.height*130,-170+(e.clientX-r.left)/r.width*140,'ponto escolhido');});
  $('gdfReg').addEventListener('change',e=>{const v=e.target.value;if(!v){SEL=null;drawOv();if(isReal())ensureReal(true);return;}const q=v.split(',').map(Number);pick(q[0],q[1],e.target.selectedOptions[0].text,q[2]);});
+ // ===== BAIXAR LOOP do GDF: GIF animado ou vídeo, com o produto que está na tela =====
+ {
+ let token=0,running=false;
+ const say=t=>{$('gdfDlTxt').textContent=t;};
+ const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+ const loadImg=u=>new Promise((ok,no)=>{const im=new Image();im.onload=()=>ok(im);im.onerror=()=>no(new Error('quadro inválido'));im.src=u;});
+ // Paleta de 256 cores: as mais frequentes (agrupadas em 5 bits por canal), com a média real de cada grupo
+ function quant(list){
+  const N=32768,cnt=new Uint32Array(N),sr=new Float64Array(N),sg=new Float64Array(N),sb=new Float64Array(N);
+  for(const d of list)for(let p=0;p<d.length;p+=16){
+   const r=d[p],g=d[p+1],b=d[p+2],k=(r>>3)<<10|(g>>3)<<5|(b>>3);
+   cnt[k]++;sr[k]+=r;sg[k]+=g;sb[k]+=b;
+  }
+  const ids=[];for(let k=0;k<N;k++)if(cnt[k])ids.push(k);
+  ids.sort((a,b)=>cnt[b]-cnt[a]);
+  const pal=ids.slice(0,256),P=new Uint8Array(768);
+  pal.forEach((k,i)=>{P[i*3]=Math.round(sr[k]/cnt[k]);P[i*3+1]=Math.round(sg[k]/cnt[k]);P[i*3+2]=Math.round(sb[k]/cnt[k]);});
+  const lut=new Uint8Array(N);
+  for(let k=0;k<N;k++){
+   let r,g,b;
+   if(cnt[k]){r=sr[k]/cnt[k];g=sg[k]/cnt[k];b=sb[k]/cnt[k];}
+   else{r=(k>>10<<3)+4;g=((k>>5&31)<<3)+4;b=((k&31)<<3)+4;}
+   let best=0,bd=1e12;
+   for(let i=0;i<pal.length;i++){
+    const dr=r-P[i*3],dg=g-P[i*3+1],db=b-P[i*3+2],e=dr*dr*3+dg*dg*4+db*db*2;
+    if(e<bd){bd=e;best=i;}
+   }
+   lut[k]=best;
+  }
+  return {P,lut};
+ }
+ // Compressão LZW do GIF (tabela por hash em vetor tipado, com "geração" para limpar rápido)
+ const lzwTab=new Int32Array(1<<20);let lzwGen=0;
+ function lzw(px){
+  const clear=256,eoi=257,bytes=[];
+  let size=9,next=258,cur=0,sh=0;lzwGen++;
+  const put=c=>{cur|=c<<sh;sh+=size;while(sh>=8){bytes.push(cur&255);cur>>>=8;sh-=8;}};
+  put(clear);let ib=px[0];
+  for(let i=1;i<px.length;i++){
+   const k=px[i],key=ib<<8|k,v=lzwTab[key];
+   if(v>>>12===lzwGen){ib=v&4095;continue;}
+   put(ib);
+   if(next===4096){put(clear);next=258;size=9;lzwGen++;}
+   else{if(next>=(1<<size))size++;lzwTab[key]=lzwGen<<12|next++;}
+   ib=k;
+  }
+  put(ib);put(eoi);if(sh>0)bytes.push(cur&255);
+  const out=[];
+  for(let i=0;i<bytes.length;i+=255){const n=Math.min(255,bytes.length-i);out.push(n);for(let j=0;j<n;j++)out.push(bytes[i+j]);}
+  out.push(0);
+  return Uint8Array.from(out);
+ }
+ async function makeGif(urls,speed,mine){
+  const first=await loadImg(urls[0]),w=first.naturalWidth,h=first.naturalHeight;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;
+  const g=cv.getContext('2d',{willReadFrequently:true});
+  const grab=async u=>{const im=u===urls[0]?first:await loadImg(u);g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(im,0,0,w,h);return g.getImageData(0,0,w,h).data;};
+  // a paleta sai de alguns quadros espalhados pelo loop (a legenda tem as mesmas cores em todos)
+  const step=Math.max(1,Math.ceil(urls.length/8)),samp=[];
+  for(let i=0;i<urls.length;i+=step)samp.push(await grab(urls[i]));
+  if(mine!==token)return null;
+  const {P,lut}=quant(samp);
+  const cs=Math.max(2,Math.round(speed/10));
+  const parts=[Uint8Array.from([71,73,70,56,57,97,w&255,w>>8,h&255,h>>8,0xF7,0,0]),P,
+   Uint8Array.from([0x21,0xFF,11,78,69,84,83,67,65,80,69,50,46,48,3,1,0,0,0])];
+  const px=new Uint8Array(w*h);
+  for(let n=0;n<urls.length;n++){
+   if(mine!==token)return null;
+   say('Gerando GIF… quadro '+(n+1)+' de '+urls.length);
+   const d=await grab(urls[n]);
+   for(let i=0,p=0;i<px.length;i++,p+=4)px[i]=lut[(d[p]>>3)<<10|(d[p+1]>>3)<<5|(d[p+2]>>3)];
+   const dl=n===urls.length-1?Math.min(cs*2,600):cs;
+   parts.push(Uint8Array.from([0x21,0xF9,4,4,dl&255,dl>>8,0,0,0x2C,0,0,0,0,w&255,w>>8,h&255,h>>8,0,8]),lzw(px));
+   await sleep(0);
+  }
+  parts.push(Uint8Array.from([0x3B]));
+  return new Blob(parts,{type:'image/gif'});
+ }
+ async function makeVideo(urls,speed,mine){
+  const types=['video/mp4;codecs=avc1.42E01E','video/mp4','video/webm;codecs=vp9','video/webm;codecs=vp8','video/webm'];
+  const mime=window.MediaRecorder&&types.find(t=>MediaRecorder.isTypeSupported(t));
+  if(!mime)throw new Error('este navegador não grava vídeo; escolha GIF animado');
+  const imgs=[];for(const u of urls)imgs.push(await loadImg(u));
+  if(mine!==token)return null;
+  const w=imgs[0].naturalWidth&~1,h=imgs[0].naturalHeight&~1;
+  const cv=document.createElement('canvas');cv.width=w;cv.height=h;const g=cv.getContext('2d');
+  const draw=i=>{g.fillStyle='#fff';g.fillRect(0,0,w,h);g.drawImage(imgs[i],0,0,w,h);};
+  draw(0);
+  const rec=new MediaRecorder(cv.captureStream(30),{mimeType:mime,videoBitsPerSecond:5e6}),chunks=[];
+  rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data);};
+  const done=new Promise(ok=>rec.onstop=ok);
+  rec.start();
+  for(let i=0;i<imgs.length;i++){
+   if(mine!==token){rec.stop();return null;}
+   say('Gravando vídeo… quadro '+(i+1)+' de '+imgs.length);
+   draw(i);await sleep(i===imgs.length-1?speed*2:speed);
+  }
+  await sleep(150);rec.stop();await done;
+  const type=mime.split(';')[0];
+  return {blob:new Blob(chunks,{type}),ext:type==='video/mp4'?'mp4':'webm'};
+ }
+ function save(blob,name){
+  const u=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(u),60000);
+ }
+
+ const panel=$('gdfWrf'),btn=$('gdfDl');
+ // durante a geração, toques no mapa/3D não mudam nada
+ ['click','pointerdown','wheel'].forEach(t=>panel.addEventListener(t,e=>{if(running&&e.target.tagName==='CANVAS')e.stopPropagation();},true));
+ async function collect(mine){
+  const fr=$('gdfFrame'),urls=[],speed=+$('gdfSpeed').value||20,out=document.createElement('canvas'),og=out.getContext('2d');
+  const gone=()=>mine!==token;
+  const snap=(src,w)=>{out.width=w;out.height=Math.round(src.height*w/src.width)&~1;og.drawImage(src,0,0,out.width,out.height);urls.push(out.toDataURL('image/png'));};
+  if(isReal()){
+   ensureReal();
+   if(!rl&&!RGF.length)ensureReal(true);
+   while(rl){say('Baixando os dados do GFS… '+RGF.length+' de '+trN()+' quadro(s)');await sleep(500);if(gone())return null;}
+   if(!RGF.length)throw new Error(RGinfo);
+   dlBusy=true;
+   const n=Math.max(48,RGF.length),yaw0=yaw,k0=fr.value;fr.max=String(Math.max(trN(),RGF.length)-1);
+   try{
+    for(let i=0;i<n;i++){
+     say('Desenhando quadro '+(i+1)+' de '+n);
+     fr.value=String(Math.floor(i*RGF.length/n));yaw=yaw0+Math.PI*2*i/n;   // uma volta completa na nuvem
+     render(1);snap(cv,cv.width);
+     await sleep(0);if(gone())return null;
+    }
+   }finally{yaw=yaw0;fr.value=k0;}
+   return{urls,ms:Math.max(80,Math.min(400,1000/speed))};
+  }
+  render();   // mapa 2D: pede os quadros que faltarem
+  while(RC2.st==='loading'||RC2.st==='idle'||(!SAG.c&&!SAG.err)){
+   say('Baixando os dados do GFS… '+RC2.loaded+' de '+(RC2.frames.length||rcn())+' quadros');
+   await sleep(500);if(gone())return null;
+   if(RC2.st==='idle')ensureRefc();
+  }
+  if(RC2.st!=='ready')throw new Error(RC2.msg||'dados do GFS indisponíveis');
+  dlBusy=true;
+  const n=RC2.frames.length,k0=fr.value,w=$('gdfQual').value==='hq'?960:640;fr.max=String(n-1);
+  try{
+   for(let i=0;i<n;i++){
+    say('Desenhando quadro '+(i+1)+' de '+n);
+    fr.value=String(i);drawSA();snap(sa,w);
+    await sleep(0);if(gone())return null;
+   }
+  }finally{fr.value=k0;}
+  return{urls,ms:Math.max(50,1000/speed)};
+ }
+ btn.onclick=async()=>{
+  if(running){token++;say('Download do loop cancelado.');return;}
+  running=true;const mine=++token;stop();
+  const locked=[...panel.querySelectorAll('select,input,button')].filter(e=>e!==btn&&!e.disabled);
+  locked.forEach(e=>{e.disabled=true;});btn.textContent='✕ CANCELAR';
+  try{
+   const got=await collect(mine);
+   if(!got)return;
+   const name='CLOUDGOD_GDF_'+$('gdfVar').value;
+   let res=null;
+   if($('gdfFmt').value==='gif'){const b=await makeGif(got.urls,got.ms,mine);if(b)res={blob:b,ext:'gif'};}
+   else res=await makeVideo(got.urls,got.ms,mine);
+   if(!res)return;
+   save(res.blob,name+'.'+res.ext);
+   say('Loop baixado: '+name+'.'+res.ext+' · '+got.urls.length+' quadros ('+(res.blob.size/1048576).toFixed(1)+' MB)');
+  }catch(e){say('Não foi possível baixar o loop: '+(e&&e.message||e));}
+  finally{dlBusy=false;running=false;locked.forEach(e=>{e.disabled=false;});btn.textContent='⬇ BAIXAR LOOP';render();}
+ };
+ }
  drawOv();
  render();
 })();
