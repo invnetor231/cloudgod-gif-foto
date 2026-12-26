@@ -8,6 +8,13 @@
 (function(){try{var q=new URLSearchParams(location.search),p=q.get("cgpane");if(p){document.documentElement.classList.add("cg-pane");window.__cgPane=p;window.__cgPaneInit=(q.get("product")||"maxcappi")!=="maxcappi";}}catch(e){}})();
 </script>
 <meta charset="utf-8"/>
+<script>
+/* DESEMPENHO */
+window.cgFraco=matchMedia("(pointer:coarse)").matches||(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4;
+(function(){const si=window.setInterval.bind(window);window.setInterval=function(f,ms,...a){
+ if(typeof f!=="function"||ms>=10000)return si(f,ms,...a);
+ return si(function(){if(!document.hidden)f.apply(this,a);},ms);};})();
+</script>
 <meta content="width=device-width,initial-scale=1" name="viewport"/>
 <meta content="#0a1f5c" name="theme-color"/>
 <meta name="google-site-verification" content="mj5cxEjTVa9cTwUd8_AroIlkUPuSS2aL5rN4hmzUunE" />
@@ -8113,7 +8120,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
    <div class="cg-chuvas-eta-panel">
     <span>HORÁRIO ESTIMADO DA CHUVA</span>
     <strong id="cgCptecEta">—</strong>
-    <p id="cgCptecEtaText">Aguardando sequência de imagens para rastrear o deslocamento dos ecos. Não será inventado um horário sem tendência observada.</p>
+    <p id="cgCptecEtaText">Aguardando sequência de imagens para rastrear o deslocamento dos ecos.</p>
    </div>
   </div>
   <div class="cg-chuvas-section-head"><b>LEITURA METEOROLÓGICA</b><span>ESTADOS VISUAIS</span></div>
@@ -8254,6 +8261,10 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 // Inicializa o visualizador regional CPTEC sem interferir na REDEMET.
 document.addEventListener("DOMContentLoaded",()=>{cptecLoadStation();});
 
+</script>
+<script>
+L.Map.mergeOptions({fadeAnimation:false,markerZoomAnimation:false});
+L.GridLayer.mergeOptions({updateWhenZooming:false,updateWhenIdle:true});
 </script>
 <script src="https://unpkg.com/esri-leaflet@3.0.15/dist/esri-leaflet.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
@@ -10165,7 +10176,8 @@ const RENDER_PROFILES={
 function cgRasterInfoTxt(){const i=window.cgRasterInfo;return i?" · "+i.bw+"×"+i.bh+" → "+i.w+"×"+i.h+" px · "+i.kb+" KB"+(i.blk?" · blocos "+i.blk:""):"";}
 function cgQName(q){q=String(q||"").toUpperCase();return q==="SUPERRES"?"RES-GOD":q==="ULTRA"?"ULTRAGOD":q;}
 const TURBO_ENGINE=true; // Motor de desempenho sempre ativo; não é uma opção visual.
-let currentRenderQuality="realgod";
+let currentRenderQuality=window.cgFraco?"smooth":"realgod";
+if(window.cgFraco)document.querySelectorAll(".render-preset").forEach(b=>b.classList.toggle("selected",b.dataset.quality==="smooth"));
 // Ajusta o desfoque dos filtros SVG ao tamanho (em px de tela) de cada pixel do raster original.
 let cgBadgeTimer=null,cgBadgeKey="";
 function cgFxBadge(text,ok){
@@ -18812,7 +18824,7 @@ function draw(src){
  Array.prototype.forEach.call(box.children,function(el){el.classList.toggle("on",v>=el._s&&v<=el._e);});
 }
 function tick(){SOURCES.forEach(function(s){try{draw(s);}catch(_){}});}
-setInterval(tick,400);tick();
+setInterval(tick,1000);tick();
 })();
 </script>
 <!-- LOCAL3D · NUVENS REAIS EM TEMPO REAL (GOES-19) -->
@@ -25164,6 +25176,9 @@ document.querySelector('.cg-tab-btn[data-tab=atmosfera]')?.addEventListener('cli
 })();
 </script>
 <style id="cg-leve">
+button{transition:none!important}
+.leaflet-marker-icon{filter:none!important}
+.panel,.map-card,.loop{box-shadow:none!important}
 *:not([class*="spin"]):not([class*="load"]),*::before,*::after{animation-iteration-count:1!important}
 *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
 html{scroll-behavior:auto}
@@ -25232,7 +25247,7 @@ html{scroll-behavior:auto}
   if(html===anterior)return;
   anterior=html;box.innerHTML=html;box.hidden=!html;box.classList.toggle("velho",velho);
  }
- setInterval(atualizar,500);
+ setInterval(atualizar,1500);
 })();
 </script>
 <!-- Botões flutuantes organizados numa barra abaixo do mapa -->
@@ -25246,7 +25261,7 @@ html{scroll-behavior:auto}
 (function(){
  const mapa=document.getElementById("map");if(!mapa)return;
  const dock=document.createElement("div");dock.id="cgDock";mapa.after(dock);
- const itens=["cgLiveLauncher","cgPublicChatLauncher","f2Btns"].map(id=>document.getElementById(id)).filter(Boolean)
+ const itens=[].map(id=>document.getElementById(id)).filter(Boolean)
   .map(el=>{const marca=document.createComment(el.id);el.before(marca);return{el,marca};});
  /* no modo economia (tela cheia) cada botão volta ao lugar original */
  function arrumar(){
@@ -25260,6 +25275,239 @@ html{scroll-behavior:auto}
  /* o painel de usuários abre no topo do mapa: rola até ele */
  const bt=document.getElementById("cgLiveLauncher"),painel=document.getElementById("cgLivePanel");
  if(bt&&painel)bt.addEventListener("click",()=>setTimeout(()=>{if(painel.offsetParent)painel.scrollIntoView({block:"nearest",behavior:"smooth"});},50));
+})();
+</script>
+<!-- Radar na primeira tela e avisos reunidos em "Sobre os dados" -->
+<style>
+.cg-ajuda{display:inline-block;width:22px;height:22px;min-width:0;padding:0;margin:4px;border-radius:50%;border:1px solid #1d4ed8;background:#fff;color:#1d4ed8;font:700 12px/20px sans-serif;cursor:pointer}
+.cg-movido{display:none!important}
+#cgSobreBtn{display:block;margin:8px auto;background:none;border:0;color:#1d4ed8;text-decoration:underline;cursor:pointer;width:auto}
+#cgSobre{max-width:min(520px,92vw);max-height:80vh;overflow:auto;border:1px solid #bfd3f7;border-radius:14px;padding:18px;background:#fff;color:#0a1a3f;font-size:13px;line-height:1.55}
+#cgSobre::backdrop{background:rgba(10,26,63,.5)}
+</style>
+<script>
+(function(){
+ /* 1) radar como primeiro bloco depois da entrada */
+ function primeiraTela(){
+  const main=document.querySelector("main"),painel=document.querySelector(".dashboard");
+ }
+
+ /* 2) avisos longos viram "?" e ficam reunidos em um só lugar */
+ const dlg=document.createElement("dialog");dlg.id="cgSobre";document.body.appendChild(dlg);
+ function abrir(titulo,textos){
+  dlg.innerHTML='<h3></h3><div></div><form method="dialog"><button class="primary">FECHAR</button></form>';
+  dlg.querySelector("h3").textContent=titulo;
+  textos.forEach(t=>{const p=document.createElement("p");p.textContent=t;dlg.querySelector("div").appendChild(p);});
+  dlg.showModal();
+ }
+ const AVISO=/não há garantia|experimental|não é (uma )?(probabilidade|confirmação|previsão)|não (garante|criam)/i;
+ /* alertas de segurança continuam visíveis */
+ const SEGURANCA=/defesa civil|emergência|inmet|\b19[39]\b/i;
+ function recolherAvisos(){
+  const todos=["Sem tendência de deslocamento, nenhum horário de chegada é estimado."];
+  document.querySelectorAll("main p, main .info, .cg-nowcasting span").forEach(el=>{
+   const t=el.textContent.trim().replace(/\s+/g," ");
+   if(t.length<40||!AVISO.test(t)||SEGURANCA.test(t)||el.closest(".product")||el.querySelector("button,input,select,a"))return;
+   const b=document.createElement("button");b.type="button";b.className="cg-ajuda";b.textContent="?";
+   b.setAttribute("aria-label","Sobre este dado");
+   b.onclick=ev=>{ev.stopPropagation();abrir("Sobre este dado",[el.textContent.trim()]);};
+   el.classList.add("cg-movido");el.after(b);todos.push(t);
+  });
+  const s=document.createElement("button");s.type="button";s.id="cgSobreBtn";s.textContent="Sobre os dados";
+  s.onclick=()=>abrir("Sobre os dados",todos);
+  (document.querySelector(".footer")||document.body).appendChild(s);
+ }
+ addEventListener("load",()=>{primeiraTela();recolherAvisos();});
+})();
+</script>
+<!-- Escolha de layout na tela "Prepare seu ambiente" -->
+<style>
+#cgLayout{margin:12px 0;padding:0;border:0;display:grid;gap:8px;text-align:left}
+#cgLayout legend{font-size:10px;font-weight:900;margin-bottom:6px;color:#0a1a3f}
+#cgLayout label{display:flex;gap:9px;align-items:flex-start;padding:10px;border:1px solid #bfd3f7;border-radius:10px;background:#fff;color:#0a1a3f;font-size:11px;cursor:pointer}
+#cgLayout label:has(input:checked){border:2px solid #1d4ed8;background:#eff5ff}
+#cgLayout input{width:auto;margin:2px 0 0}
+#cgLayout b{display:block;font-size:12px}
+#cgOrdem{display:grid;gap:6px}
+#cgOrdem[hidden]{display:none}
+#cgOrdem div{display:flex;align-items:center;gap:6px;padding:6px 10px;border:1px solid #bfd3f7;border-radius:10px;background:#fff;color:#0a1a3f;font-size:12px}
+#cgOrdem span{flex:1}
+#cgOrdem button{width:38px;min-width:38px;padding:7px 0;border:1px solid #1d4ed8;border-radius:8px;background:#fff;color:#1d4ed8;cursor:pointer}
+#cgPular,.cg-lay-btn{border:1px solid #1d4ed8;background:#fff;color:#1d4ed8;border-radius:12px;padding:12px 18px;font-weight:900;font-size:11px;cursor:pointer}
+.cg-lay-btn{flex:1 1 140px}
+body.economy .cg-lay-btn{display:none}
+#cgMeu{display:flex;flex-direction:column;gap:14px;min-width:0;grid-column:1/-1}
+#cgMeu>*{position:relative!important;top:auto!important;width:100%!important;max-width:100%!important;margin:0!important;box-sizing:border-box}
+</style>
+<script>
+(function(){
+ const tela=document.getElementById("startupScreen"),acoes=tela&&tela.querySelector(".startup-actions"),entrar=tela&&tela.querySelector(".startup-enter");
+ if(!acoes||!entrar)return;
+ const BLOCOS={radar:["Radar (mapa)","section.map-card"],loop:["Loop de animação","section.loop"],menu:["Produtos e ferramentas","aside.side"],
+  geral:["Visão geral","section.cg-overview"]};
+ let salvo="normal",ordem=Object.keys(BLOCOS);
+ try{salvo=localStorage.getItem("cgLayout")==="meu"?"meu":"normal";
+  const o=JSON.parse(localStorage.getItem("cgOrdem"));if(Array.isArray(o)&&o.length===ordem.length&&ordem.every(k=>o.includes(k)))ordem=o;}catch(_){}
+ const grupo=document.createElement("fieldset");grupo.id="cgLayout";
+ grupo.innerHTML="<legend>03 / LAYOUT</legend>"+[["normal","Normal","Não muda nada."],["meu","Do meu jeito","Use as setas para escolher o que vem primeiro."]]
+  .map(o=>'<label><input type="radio" name="cgLayout" value="'+o[0]+'"'+(o[0]===salvo?" checked":"")+'><span><b>'+o[1]+"</b>"+o[2]+"</span></label>").join("")+'<div id="cgOrdem"></div>';
+ acoes.before(grupo);
+ const lista=grupo.querySelector("#cgOrdem");
+ function desenhar(){
+  lista.hidden=grupo.querySelector("input:checked").value!=="meu";
+  lista.innerHTML="";
+  ordem.forEach((k,n)=>{
+   const linha=document.createElement("div");linha.innerHTML="<span>"+(n+1)+". "+BLOCOS[k][0]+"</span>";
+   [["▲",-1,"Subir"],["▼",1,"Descer"]].forEach(([seta,passo,nome])=>{
+    const b=document.createElement("button");b.type="button";b.textContent=seta;b.setAttribute("aria-label",nome+" "+BLOCOS[k][0]);
+    b.disabled=n+passo<0||n+passo>=ordem.length;
+    b.onclick=()=>{[ordem[n],ordem[n+passo]]=[ordem[n+passo],ordem[n]];desenhar();};
+    linha.appendChild(b);
+   });
+   lista.appendChild(linha);
+  });
+ }
+ grupo.addEventListener("change",desenhar);desenhar();
+
+ let movidos=[],caixa=null,atual="normal";
+ function restaurar(){
+  movidos.reverse().forEach(([el,marca])=>marca.replaceWith(el));movidos=[];
+  if(caixa){caixa.remove();caixa=null;}
+ }
+ function aplicar(tipo){
+  restaurar();
+  const main=document.querySelector("main");
+  if(tipo==="meu"&&main&&!document.body.classList.contains("economy")){
+   const itens=ordem.map(k=>document.querySelector(BLOCOS[k][1])).filter(Boolean);
+   caixa=document.createElement("div");caixa.id="cgMeu";main.prepend(caixa);
+   itens.forEach(el=>{const marca=document.createComment("lugar");el.before(marca);movidos.push([el,marca]);caixa.appendChild(el);});
+  }
+  setTimeout(()=>map.invalidateSize(),150);
+ }
+ function escolher(tipo){atual=tipo;try{localStorage.setItem("cgLayout",tipo);localStorage.setItem("cgOrdem",JSON.stringify(ordem));}catch(_){}aplicar(tipo);scrollTo(0,0);}
+ /* o modo economia usa o layout original */
+ let eco=document.body.classList.contains("economy");
+ new MutationObserver(()=>{const n=document.body.classList.contains("economy");if(n!==eco){eco=n;aplicar(atual);}})
+  .observe(document.body,{attributes:true,attributeFilter:["class"]});
+ entrar.addEventListener("click",()=>escolher(grupo.querySelector("input:checked").value));
+ const pular=document.createElement("button");pular.type="button";pular.id="cgPular";pular.textContent="PULAR";
+ pular.onclick=()=>{escolher("normal");grupo.querySelector('[value="normal"]').checked=true;desenhar();enterCloudgod();};
+ acoes.appendChild(pular);
+
+ /* botões para mudar depois, na barra abaixo do mapa */
+ const dock=document.getElementById("cgDock");if(!dock)return;
+ const botao=(id,texto,acao)=>{const b=document.createElement("button");b.type="button";b.id=id;b.className="cg-lay-btn";b.textContent=texto;b.onclick=acao;dock.appendChild(b);};
+ botao("cgLayoutBtn","MUDAR LAYOUT",()=>{tela.hidden=false;});
+})();
+</script>
+<!-- Satélite: só os produtos antigos, sem o pacote 39+1 -->
+<style>#x39,details[data-group="satelite"] .pg-body>.cg-goes,details[data-group="satelite"] .pg-body>h4{display:none!important}</style>
+<script>
+addEventListener("load",()=>{
+ const g=document.querySelector('details[data-group="satelite"]');if(!g)return;
+ const n=g.querySelector(".pg-count");if(n)n.textContent=g.querySelectorAll(".product:not(.cg-goes)").length;
+});
+</script>
+<!-- ALTERAR LAYOUT: arrastar e redimensionar os blocos -->
+<style>
+body:not(.economy) #cgLayoutBtn{background:#1d4ed8;color:#fff}
+.cg-alca{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.cg-alca button[hidden]{display:none!important}
+.cg-alca button{border:2px dashed #0a1a3f;background:#ffd60a;color:#0a1a3f;border-radius:8px;padding:10px;font:900 11px system-ui,sans-serif;width:auto;min-width:0;cursor:pointer}
+.cg-alca .mover{flex:1;touch-action:none;cursor:move}
+#cgEditar{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));z-index:100001;display:flex;gap:6px;flex-wrap:wrap;padding:8px;background:#fff;border:2px solid #0a1a3f;border-radius:12px}
+#cgEditar[hidden]{display:none}
+#cgEditar button{flex:1;padding:11px 6px;border:1px solid #1d4ed8;border-radius:9px;background:#fff;color:#1d4ed8;font:900 11px system-ui,sans-serif;cursor:pointer}
+</style>
+<script>
+(function(){
+ const botao=document.getElementById("cgLayoutBtn"),tela=document.getElementById("startupScreen");
+ if(!botao||!tela)return;
+ const BLOCOS={radar:["Radar","section.map-card"],loop:["Loop","section.loop"],menu:["Ferramentas","aside.side"],geral:["Visão geral","section.cg-overview"]};
+ let pos={};try{pos=JSON.parse(localStorage.getItem("cgPos"))||{};}catch(_){}
+ const el=k=>document.querySelector(BLOCOS[k][1]);
+ const salvar=()=>{try{localStorage.setItem("cgPos",JSON.stringify(pos));}catch(_){}};
+ function pintar(k){
+  const e=el(k),p=pos[k];if(!e)return;
+  ["position","left","top","width","z-index"].forEach(n=>e.style.removeProperty(n));
+  if(!p||document.body.classList.contains("economy")||!tela.querySelector('input[value="meu"]:checked'))return;
+  const set=(n,v)=>e.style.setProperty(n,v,"important");
+  set("position","relative");set("left",p.x+"px");set("top",p.y+"px");set("z-index","2");
+  if(p.w<100)set("width",p.w+"%");
+ }
+ const todos=()=>Object.keys(BLOCOS).forEach(pintar);
+ const redimensionar=()=>setTimeout(()=>map.invalidateSize(),150);
+ const novo=k=>pos[k]||(pos[k]={x:0,y:0,w:100});
+ const grupo=k=>pos[k]&&pos[k].g?Object.keys(BLOCOS).filter(o=>pos[o]&&pos[o].g===pos[k].g):[k];
+ const caixa=k=>{const e=el(k);return e&&e.offsetParent?e.getBoundingClientRect():null;};
+ const deslocar=(lista,dx,dy)=>lista.forEach(k=>{novo(k).x+=dx;pos[k].y+=dy;pintar(k);});
+ /* não deixa o bloco (ou o conjunto grudado) sair da tela */
+ function limitar(k){
+  const g=grupo(k),rs=g.map(caixa).filter(Boolean);if(!rs.length)return;
+  const esq=Math.min(...rs.map(r=>r.left)),dir=Math.max(...rs.map(r=>r.right)),topo=Math.min(...rs.map(r=>r.top))+scrollY;
+  const largura=document.documentElement.clientWidth;
+  deslocar(g,esq<0?-esq:dir>largura?Math.max(largura-dir,-esq):0,topo<0?-topo:0);
+ }
+ /* encaixe: perto da borda de outro bloco, os dois grudam e passam a andar juntos */
+ function encaixar(k){
+  const r=caixa(k),meus=grupo(k),FOLGA=30;if(!r)return;
+  let melhor=null;
+  Object.keys(BLOCOS).filter(o=>!meus.includes(o)).forEach(o=>{
+   const s=caixa(o);if(!s)return;
+   const ladoALado=r.top<s.bottom&&r.bottom>s.top,empilhados=r.left<s.right&&r.right>s.left;
+   const perto=v=>Math.abs(v)<=FOLGA?v:0;
+   const opcoes=[];
+   if(ladoALado)[s.right-r.left,s.left-r.right].forEach(d=>opcoes.push({d,dx:d,dy:perto(s.top-r.top)}));
+   if(empilhados)[s.bottom-r.top,s.top-r.bottom].forEach(d=>opcoes.push({d,dx:perto(s.left-r.left),dy:d}));
+   opcoes.forEach(c=>{if(Math.abs(c.d)<=FOLGA&&(!melhor||Math.abs(c.d)<Math.abs(melhor.d)))melhor={...c,o};});
+  });
+  if(!melhor)return;
+  deslocar(meus,melhor.dx,melhor.dy);
+  novo(melhor.o);
+  const todosJuntos=[...meus,...grupo(melhor.o)],id=String(Date.now());
+  todosJuntos.forEach(m=>{novo(m).g=id;pintar(m);});
+  marcar();
+ }
+ function marcar(){
+  document.querySelectorAll(".cg-alca").forEach(a=>{
+   const k=a.dataset.k,junto=grupo(k).length>1;
+   a.querySelector(".mover").textContent=(junto?"🔗 GRUDADO: ":"✥ ARRASTE: ")+BLOCOS[k][0].toUpperCase();
+   a.querySelector(".soltar").hidden=!junto;
+  });
+ }
+ function alca(k){
+  const d=document.createElement("div");d.className="cg-alca";d.dataset.k=k;
+  d.innerHTML='<button type="button" class="mover"></button><button type="button">↔ LARGURA</button><button type="button" class="soltar">✂ SOLTAR</button>';
+  const [mover,largura,soltar]=d.children;
+  let ini=null;
+  mover.onpointerdown=ev=>{novo(k);ini={x:ev.pageX,y:ev.pageY};mover.setPointerCapture(ev.pointerId);};
+  mover.onpointermove=ev=>{if(!ini)return;deslocar(grupo(k),ev.pageX-ini.x,ev.pageY-ini.y);ini={x:ev.pageX,y:ev.pageY};};
+  mover.onpointerup=mover.onpointercancel=()=>{if(!ini)return;ini=null;encaixar(k);limitar(k);redimensionar();};
+  largura.onclick=()=>{const p=novo(k);p.w=p.w===100?75:p.w===75?50:100;pintar(k);limitar(k);redimensionar();};
+  soltar.onclick=()=>{const g=grupo(k);delete pos[k].g;const resto=g.filter(o=>o!==k);if(resto.length===1)delete pos[resto[0]].g;marcar();};
+  return d;
+ }
+ const barra=document.createElement("div");barra.id="cgEditar";barra.hidden=true;document.body.appendChild(barra);
+ function fechar(){document.querySelectorAll(".cg-alca").forEach(a=>a.remove());barra.hidden=true;redimensionar();}
+ [["SALVAR",()=>{salvar();fechar();}],
+  ["VOLTAR AO NORMAL",()=>{pos={};salvar();fechar();document.getElementById("cgPular").click();}],
+  ["MUDAR ORDEM",()=>{salvar();fechar();tela.hidden=false;}]
+ ].forEach(([t,f])=>{const b=document.createElement("button");b.type="button";b.textContent=t;b.onclick=f;barra.appendChild(b);});
+
+ botao.textContent="ALTERAR LAYOUT";
+ botao.onclick=()=>{
+  fechar();
+  const meu=tela.querySelector('input[value="meu"]');meu.checked=true;meu.dispatchEvent(new Event("change",{bubbles:true}));
+  tela.querySelector(".startup-enter").click();
+  Object.keys(BLOCOS).forEach(k=>{const e=el(k);if(e)e.prepend(alca(k));});
+  marcar();
+  barra.hidden=false;
+ };
+ /* ABRIR aplica o que foi salvo; PULAR mostra o layout normal */
+ tela.querySelector(".startup-enter").addEventListener("click",()=>{todos();redimensionar();});
+ document.getElementById("cgPular").addEventListener("click",()=>{Object.keys(BLOCOS).forEach(k=>{const e=el(k);if(e)["position","left","top","width","z-index"].forEach(n=>e.style.removeProperty(n));});redimensionar();});
+ new MutationObserver(()=>{if(document.body.classList.contains("economy")&&!barra.hidden)fechar();const eco=document.body.classList.contains("economy");if(eco!==botao.eco){botao.eco=eco;todos();}})
+  .observe(document.body,{attributes:true,attributeFilter:["class"]});
 })();
 </script>
 </body>
