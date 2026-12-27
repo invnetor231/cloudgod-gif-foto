@@ -1421,6 +1421,7 @@ async function baixar(la,lo){
  };
  return{str,ms:t=>str(new Date(t+d.utc_offset_seconds*1000).toISOString())};
 }
+window.cgParcelas=parcelas;
 window.cgCapes=(la,lo)=>{
  const k=la.toFixed(2)+','+lo.toFixed(2);
  if(!C[k]||Date.now()-C[k].t>9e5){C[k]={t:Date.now(),v:baixar(la,lo)};C[k].v.catch(()=>delete C[k]);}
@@ -25254,6 +25255,7 @@ html{scroll-behavior:auto}
 <style>
 #cgDock{display:flex;flex-wrap:wrap;gap:8px;margin:10px}
 #cgDock:empty{display:none}
+body.economy #f2Btns{bottom:calc(60px + env(safe-area-inset-bottom,0px))}
 #cgDock>#cgLiveLauncher,#cgDock>#cgPublicChatLauncher,#cgDock>#f2Btns{position:static;flex:1 1 140px;margin:0;box-shadow:none}
 #cgDock>#f2Btns button{width:100%;border-radius:10px}
 </style>
@@ -25261,7 +25263,7 @@ html{scroll-behavior:auto}
 (function(){
  const mapa=document.getElementById("map");if(!mapa)return;
  const dock=document.createElement("div");dock.id="cgDock";mapa.after(dock);
- const itens=[].map(id=>document.getElementById(id)).filter(Boolean)
+ const itens=['cgLiveLauncher','cgPublicChatLauncher','f2Btns'].map(id=>document.getElementById(id)).filter(Boolean)
   .map(el=>{const marca=document.createComment(el.id);el.before(marca);return{el,marca};});
  /* no modo economia (tela cheia) cada botão volta ao lugar original */
  function arrumar(){
@@ -25508,6 +25510,132 @@ body:not(.economy) #cgLayoutBtn{background:#1d4ed8;color:#fff}
  document.getElementById("cgPular").addEventListener("click",()=>{Object.keys(BLOCOS).forEach(k=>{const e=el(k);if(e)["position","left","top","width","z-index"].forEach(n=>e.style.removeProperty(n));});redimensionar();});
  new MutationObserver(()=>{if(document.body.classList.contains("economy")&&!barra.hidden)fechar();const eco=document.body.classList.contains("economy");if(eco!==botao.eco){botao.eco=eco;todos();}})
   .observe(document.body,{attributes:true,attributeFilter:["class"]});
+})();
+</script>
+<script id="cg-calibracao">
+/* CLOUDGOD · calibração estatística (regressão logística, GFS x ERA5) */
+(function(){
+const KEY='cgCalibV5',V='cape,convective_inhibition,pressure_msl,temperature_2m,dew_point_2m,relative_humidity_700hPa,precipitation,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa';
+const LV=[1000,975,950,925,900,850,800,750,700,650,600,550,500,450,400,350,300,250,200];
+const VP=V+',surface_pressure,'+LV.map(l=>'temperature_'+l+'hPa,dew_point_'+l+'hPa').join();
+/* MLCAPE, MUCAPE, SBCAPE e LCL com a mesma conta do restante da página */
+function capes(h,i){
+ const at=(p,t,d)=>({p,t,d}),ok=x=>x.p!=null&&x.t!=null&&x.d!=null,sp=h.surface_pressure?.[i];
+ const s0=at(sp,h.temperature_2m[i],h.dew_point_2m[i]);if(!ok(s0))return null;
+ const F=[s0,...LV.filter(l=>l<sp-2).map(l=>at(l,h['temperature_'+l+'hPa']?.[i],h['dew_point_'+l+'hPa']?.[i])).filter(ok)];
+ return F.length<8?null:window.cgParcelas(F);
+}
+const $=id=>document.getElementById(id),pct=x=>(100*x).toFixed(1).replace('.',',')+'%';
+const place=()=>{const c=window.map.getCenter().wrap();return [c.lat.toFixed(1),c.lng.toFixed(1)];};
+const get=async(host,q)=>{const r=await fetch(host+'?'+q+'&timezone=GMT&wind_speed_unit=ms');if(!r.ok)throw Error('Open-Meteo HTTP '+r.status);return (await r.json()).hourly;};
+/* preditores no instante i; null se faltar algum dado */
+function row(h,i,cin,pc){
+ if(pc===null)return null;
+ const names=V.split(',').filter(n=>cin||n!=='convective_inhibition');
+ if(i<3||i+3>=h.time.length||names.some(n=>h[n]?.[i]==null)||h.pressure_msl[i-3]==null)return null;
+ let rain=0;for(let k=1;k<=3;k++){if(h.precipitation[i+k]==null)return null;rain+=h.precipitation[i+k];}
+ const uv=l=>{const s=h['wind_speed_'+l][i],d=h['wind_direction_'+l][i]*Math.PI/180;return [-s*Math.sin(d),-s*Math.cos(d)];};
+ const a=uv('10m'),b=uv('500hPa'),t=new Date(h.time[i]+'Z'),hr=t.getUTCHours()*Math.PI/12,mo=t.getUTCMonth()*Math.PI/6;
+ return [1,Math.log1p(rain),Math.sqrt(Math.max(0,h.cape[i]))/30,cin?Math.abs(h.convective_inhibition[i])/100:0,
+  (h.pressure_msl[i]-h.pressure_msl[i-3])/3,Math.hypot(b[0]-a[0],b[1]-a[1])/15,
+  (h.temperature_2m[i]-h.dew_point_2m[i])/10,h.relative_humidity_700hPa[i]/100,Math.sin(hr),Math.cos(hr),Math.sin(mo),Math.cos(mo),
+  ...(pc?[Math.sqrt(Math.max(0,pc.ml))/30,Math.sqrt(Math.max(0,pc.mu))/30,Math.sqrt(Math.max(0,pc.sb))/30,pc.lcl/1000]:[])];
+}
+const prob=(w,x)=>1/(1+Math.exp(-x.reduce((s,v,j)=>s+v*w[j],0)));
+/* Newton-Raphson com regularização leve */
+function fit(X,Y){
+ const n=X[0].length,w=Array(n).fill(0);
+ for(let it=0;it<15;it++){
+  const g=w.map(v=>-v*.1),H=w.map((_,j)=>w.map((_,k)=>j===k?.1:0));
+  X.forEach((x,i)=>{const p=prob(w,x),e=Y[i]-p,q=p*(1-p);for(let j=0;j<n;j++){g[j]+=e*x[j];for(let k=0;k<n;k++)H[j][k]+=q*x[j]*x[k];}});
+  for(let c=0;c<n;c++)for(let r=c+1;r<n;r++){const f=H[r][c]/H[c][c];for(let k=c;k<n;k++)H[r][k]-=f*H[c][k];g[r]-=f*g[c];}
+  const d=Array(n).fill(0);
+  for(let r=n-1;r>=0;r--){let s=g[r];for(let k=r+1;k<n;k++)s-=H[r][k]*d[k];d[r]=s/H[r][r];}
+  d.forEach((v,j)=>w[j]+=v);
+  if(Math.max(...d.map(Math.abs))<1e-5)break;
+ }
+ return w;
+}
+/* limites escolhidos no ajuste: cada veredito precisa de 97,8% de acerto */
+function cuts(P,Y){
+ const s=P.map((p,i)=>[p,Y[i]]).sort((a,b)=>a[0]-b[0]);
+ const find=(a,want)=>{let hit=0,cut=null;a.forEach(([p,y],i)=>{hit+=y===want;if(i>=49&&hit/(i+1)>=.978&&p!==a[i+1]?.[0])cut=p;});return cut;};
+ return {lo:find(s,0)??-1,hi:find(s.slice().reverse(),1)??2};
+}
+/* conferência no ano que ficou fora do ajuste */
+function check(w,X,Y,t){
+ const no=[0,0],yes=[0,0],bins=Array.from({length:10},()=>[0,0]);
+ X.forEach((x,i)=>{const p=prob(w,x),k=bins[Math.min(9,Math.floor(p*10))];k[0]+=p;k[1]+=Y[i];if(p<=t.lo){no[0]++;no[1]+=Y[i]===0;}else if(p>=t.hi){yes[0]++;yes[1]+=Y[i]===1;}});
+ const on=k=>k[0]>=30&&k[1]/k[0]>=.97,m={...t,err:bins.reduce((a,k)=>a+Math.abs(k[0]-k[1]),0)/X.length,n:X.length,no,yes,noOn:on(no),yesOn:on(yes)};
+ m.ok=m.noOn||m.yesOn;return m;
+}
+async function calibrate(){
+ const [lat,lon]=place(),day=d=>new Date(Date.now()-d*864e5).toISOString().slice(0,10);
+ const f={},o={time:[],precipitation:[]};
+ for(const [a,b] of [[1102,738],[737,373],[372,7]]){
+  const d=`latitude=${lat}&longitude=${lon}&start_date=${day(a)}&end_date=${day(b)}`;
+  const [x,y]=await Promise.all([get('https://historical-forecast-api.open-meteo.com/v1/forecast',d+'&models=gfs_seamless&hourly='+VP),
+   get('https://archive-api.open-meteo.com/v1/archive',d+'&models=era5&hourly=precipitation')]);
+  for(const k in x)f[k]=(f[k]||[]).concat(x[k]);
+  for(const k in o)o[k]=o[k].concat(y[k]);
+ }
+ const P=[];
+ for(let i=0;i<f.time.length;i+=3){P[i]=capes(f,i);if(i%600===0)await new Promise(r=>setTimeout(r));}
+ for(const [cin,prof] of [[true,true],[false,true],[true,false],[false,false]]){
+ const obs=new Map(o.time.map((t,i)=>[t,o.precipitation[i]])),cut=day(372),A=[[],[]],B=[[],[]];
+ f.time.forEach((t,i)=>{
+  if(i%3)return;
+  const x=row(f,i,cin,prof?P[i]:undefined);if(!x||!x.every(Number.isFinite))return;
+  const r=[1,2,3].map(k=>obs.get(f.time[i+k]));if(r.some(v=>v==null))return;
+  const set=t.slice(0,10)<cut?A:B;set[0].push(x);set[1].push(r[0]+r[1]+r[2]>=.5?1:0);
+ });
+ if(A[0].length<2700||B[0].length<1350)continue;
+ const w=fit(A[0],A[1]);
+ return {lat,lon,w,cin,prof,m:check(w,B[0],B[1],cuts(A[0].map(x=>prob(w,x)),A[1])),at:Date.now()};
+ }
+ throw Error('histórico insuficiente para este ponto');
+}
+const load=()=>{try{const c=JSON.parse(localStorage.getItem(KEY)),[a,b]=place();return c&&c.lat===a&&c.lon===b&&Date.now()-c.at<90*864e5?c:null;}catch(e){return null;}};
+let mem=null,seq=0;
+function init(){
+ const box=document.querySelector('#cgNowcastingModule .cg-raincalc-result');if(!box||!window.map)return;
+ const info=document.createElement('p'),foot=document.querySelector('#cgNowcastingModule .cg-nowcasting-foot span:last-of-type');
+ info.id='cgCalInfo';info.textContent='Calibração automática pendente.';box.after(info);
+ const original=window.calculateCGRainPotential,oldFoot=foot?.textContent;
+ const model=()=>{const [a,b]=place();return mem&&mem.lat===a&&mem.lon===b?mem:load();};
+ async function show(){
+  const c=model(),my=++seq;
+  if(foot)foot.textContent=oldFoot;
+  if(!c)return;
+  const m=c.m,side=(nome,k,on)=>on?`“${nome}”: ${pct(k[1]/k[0])} de acerto em ${k[0]} casos. `:`“${nome}”: não atingiu a meta, fica desligado. `;
+  const stats=`Teste em 1 ano (${m.n} horas). ${side('Não chove',m.no,m.noOn)}${side('Chove',m.yes,m.yesOn)}Com veredito em ${pct(((m.noOn?m.no[0]:0)+(m.yesOn?m.yes[0]:0))/m.n)} das horas. Erro médio da porcentagem: ${pct(m.err)}.`;
+  if(!m.ok){info.textContent='Reprovado na validação; o índice continua experimental. '+stats;return;}
+  try{
+   const h=await get('https://api.open-meteo.com/v1/forecast',`latitude=${c.lat}&longitude=${c.lon}&models=gfs_seamless&hourly=${VP}&past_hours=3&forecast_hours=4`);
+   const x=row(h,3,c.cin,c.prof?capes(h,3):undefined);if(my!==seq)return;if(!x)throw Error('dados atuais incompletos');
+   const q=prob(c.w,x),v=m.noOn&&q<=m.lo?'NÃO CHOVE':m.yesOn&&q>=m.hi?'CHOVE':'INCERTO';
+   $('cgNowcastRain').innerHTML=Math.round(100*q)+'<em>%</em>';$('cgRainCalcMeter').style.width=Math.round(100*q)+'%';
+   $('cgRainCalcLevel').textContent=v+' · chuva ≥ 0,5 mm em 3 h';
+   info.textContent=`Usa ${c.prof?'MLCAPE, MUCAPE, SBCAPE, LCL, ':''}CAPE, ${c.cin?'CINH, ':''}cisalhamento, umidade, pressão e chuva prevista. Ponto ${c.lat}°, ${c.lon}°. Referência: reanálise ERA5 (não é pluviômetro). ${stats}`;
+   if(foot)foot.textContent='Veredito conferido contra a reanálise ERA5. Não substitui alertas oficiais.';
+  }catch(e){info.textContent='Não foi possível atualizar a probabilidade: '+e.message;}
+ }
+ window.calculateCGRainPotential=function(){original();auto();};
+ let busy=false,failed={};
+ async function auto(){
+  if(model())return show();
+  const key=place().join();
+  if(busy||Date.now()-(failed[key]||0)<6e5)return;
+  busy=true;info.textContent='Calibrando automaticamente…';
+  if(foot)foot.textContent=oldFoot;
+  try{mem=await calibrate();try{localStorage.setItem(KEY,JSON.stringify(mem));}catch(e){}}
+  catch(e){failed[key]=Date.now();info.textContent='Calibração não concluída: '+e.message;}
+  busy=false;
+  if(model())await show();else if(place().join()!==key)auto();
+ }
+ setTimeout(auto,4000);
+}
+init();
 })();
 </script>
 </body>
