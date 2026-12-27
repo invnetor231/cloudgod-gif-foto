@@ -8253,6 +8253,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button id="menu-stsc" onclick="toggleSTSC();closeEconomyMenu()">ATIVAR / DESATIVAR TSC</button>
 <button onclick="cgSplitToggle();closeEconomyMenu()">DIVIDIR TELA</button>
 <button onclick="cgOpenPublicChat();closeEconomyMenu()">CHAT PÚBLICO</button>
+<button onclick="cgDesenhar();closeEconomyMenu()">DESENHAR</button>
 <hr style="border:0;border-top:1px solid #e7edf5;margin:10px 0"/>
 <button class="secondary" onclick="toggleEconomy()">SAIR DO MODO ECONOMIA</button>
 <button class="secondary" onclick="requestLocation()">MINHA LOCALIZAÇÃO</button>
@@ -8263,6 +8264,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 document.addEventListener("DOMContentLoaded",()=>{cptecLoadStation();});
 
 </script>
+<script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
 <script>
 L.Map.mergeOptions({fadeAnimation:false,markerZoomAnimation:false});
 L.GridLayer.mergeOptions({updateWhenZooming:false,updateWhenIdle:true});
@@ -8355,10 +8357,19 @@ let stscLastSignature="";
 // ============================================
 
 const map=window.map=L.map("map",{
+ zoomSnap:0,
+ rotate:true,
+ touchRotate:true,
+ rotateControl:{closeOnZeroBearing:false},
  center:[-14.2,-51.9],
  zoom:4,
  preferCanvas:true
 });
+/* RADAR DANÇANDO: as imagens não entram na animação de zoom; são reposicionadas pelo cálculo exato quando ele termina */
+L.ImageOverlay.include({getEvents:function(){return {zoom:this._reset,viewreset:this._reset,zoomend:this._reset};}});
+/* ROTAÇÃO: toda camada nova (avisos, radar, satélite) entra no painel que gira junto com o mapa e fica presa ao lugar certo */
+{const criar=map.createPane;map.createPane=function(nome,pai){return criar.call(this,nome,pai||this.getPane("rotatePane"));};}
+
 
 let baseMapLayer=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
  attribution:"© OpenStreetMap contributors",
@@ -8650,6 +8661,7 @@ function setBaseMap(mode){
 
 
 const radarGroup=L.layerGroup().addTo(map);
+map.on("move zoom rotate zoomanim",()=>{window.cgMexeu=Date.now();});
 radarStationGroup.addTo(map);
 map.on("layeradd layerremove",()=>setTimeout(cgSync3DOverlays,100));
 radarGroup.on("layeradd layerremove",()=>setTimeout(cgSync3DOverlays,180));
@@ -13121,6 +13133,9 @@ function prepareRadarRaster(sourceUrl,prio,noPalette){
 
 async function showFrame(index){
  if(cgSemRadar(currentProduct))return;
+ /* PISCA-PISCA: com o mapa em movimento o loop segura o quadro atual e continua quando parar */
+ const movendo=()=>loopActive&&Date.now()-(window.cgMexeu||0)<300;
+ if(movendo())return;
  if(currentProduct==="brightness")return btShowFrame(index);
  if(!frames.length) return;
  const renderToken=++frameRenderToken;
@@ -13137,6 +13152,7 @@ async function showFrame(index){
  const cgVb=loopActive?cgViewBounds():null;
  let shownImages=cgVb?frame.images.filter(im=>cgImgVisible(im,cgVb)):frame.images;
  if(!shownImages.length)shownImages=frame.images;
+ shownImages=[...shownImages].sort((a,b)=>String(a.bounds).localeCompare(String(b.bounds)));
  window.cgLastRenderCulled=shownImages.length<frame.images.length;
  const proxySources=shownImages.map(image=>radarExportSafeUrl(image.url));
  // no loop, um quadro lento não trava a animação: mostra o original e o SUPER RES entra na volta seguinte
@@ -13250,18 +13266,18 @@ async function showFrame(index){
   return;
  }
 
+ if(movendo()){nextLayers.forEach(layer=>radarGroup.removeLayer(layer));return;}
+
  const successfulLayers=nextLayers.filter((layer,i)=>loadResults[i]);
  const failedCount=nextLayers.length-successfulLayers.length;
  if(successfulLayers.length){
   // Exibe todos os radares que carregaram, mesmo se uma estação falhar.
   // Crossfade: o quadro anterior permanece visível por baixo até o novo
   // terminar a transição. Isso evita o flash de mapa vazio entre os frames.
+  /* o quadro antigo só sai depois que o novo foi decodificado e desenhado */
+  await Promise.all(successfulLayers.map(layer=>{const el=layer.getElement&&layer.getElement();return el&&el.decode?el.decode().catch(()=>{}):null;}));
   successfulLayers.forEach(layer=>layer.setOpacity(opacity));
-  {
-   const sp=Number(document.getElementById("speed")?.value)||800;
-   const fadeWait=(loopFastRendering||loopTimer)?(sp<=250?0:Math.min(190,Math.round(sp*0.2))):190;
-   if(fadeWait>0)await new Promise(resolve=>setTimeout(resolve,fadeWait));
-  }
+  await new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)));
   if(renderToken!==frameRenderToken){
    nextLayers.forEach(layer=>radarGroup.removeLayer(layer));
    return;
@@ -25658,6 +25674,82 @@ init();
 #cgPrivateChat .cg-chat-header{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;height:auto!important;min-height:0;padding:12px!important}
 #cgPrivateChat .cg-chat-header :is(b,small){color:#fff!important}
 #cgPrivateChat .cg-chat-close{position:static;margin:0;width:36px;height:36px;padding:0;background:#fff!important;color:#0a1a3f!important;font-size:20px}
+</style>
+<!-- DESENHAR: pincel no mapa principal, 1000 cores -->
+<style>
+#cgDesenharBtn{flex:1 1 140px;width:auto;margin:0;border:1px solid #1d4ed8;border-radius:10px;background:#1d4ed8;color:#fff;font:700 12px Arial,sans-serif;padding:11px;cursor:pointer}
+#cgTinta{position:absolute;inset:0;z-index:1200;touch-action:none;cursor:crosshair}
+#cgPincel{position:fixed;left:8px;right:8px;bottom:calc(8px + env(safe-area-inset-bottom,0px));max-width:520px;margin:auto;z-index:100002;background:#fff;color:#0a1a3f;border:2px solid #1d4ed8;border-radius:14px;padding:8px;font:700 12px system-ui,sans-serif}
+#cgPincel[hidden],#cgTinta[hidden],#cgCores[hidden]{display:none}
+#cgPincel .l{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:6px}
+#cgPincel button{flex:1;width:auto;min-width:0;margin:0;padding:9px 6px;border:1px solid #1d4ed8;border-radius:9px;background:#fff;color:#1d4ed8;font:800 11px system-ui,sans-serif;cursor:pointer}
+#cgPincel button.on{background:#1d4ed8;color:#fff}
+#cgPincel label{flex:1;display:flex;gap:6px;align-items:center;margin:0}
+#cgPincel input{flex:1;min-width:0;width:100%;margin:0}
+#cgAmostra{display:inline-block;width:14px;height:14px;border-radius:50%;border:1px solid #0a1a3f;vertical-align:-3px}
+#cgCores{max-height:32vh;overflow:auto;border-radius:8px}
+#cgCores canvas{display:block;width:100%;height:auto;touch-action:pan-y;cursor:pointer}
+</style>
+<div id="cgPincel" hidden>
+ <div id="cgCores" hidden><canvas width="500" height="800" aria-label="1000 cores"></canvas></div>
+ <div class="l"><button type="button" data-m="pincel">🖌️ PINCEL</button><button type="button" data-m="borracha">BORRACHA</button><button type="button" data-m="mover">✋ MOVER MAPA</button></div>
+ <div class="l"><label>Tamanho<input id="cgTam" type="range" min="2" max="40" value="6"></label><label>Força<input id="cgForca" type="range" min="10" max="100" value="100"></label></div>
+ <div class="l"><button type="button" id="cgCorBtn"><span id="cgAmostra"></span> 1000 CORES</button><button type="button" id="cgDesfaz">↶ DESFAZER</button><button type="button" id="cgLimpa">LIMPAR</button><button type="button" id="cgFecha">✕ FECHAR</button></div>
+</div>
+<script>
+(function(){
+ const map=window.map,dock=document.getElementById("cgDock"),el=document.getElementById("map"),$=id=>document.getElementById(id);
+ if(!map||!el)return;
+ const painel=$("cgPincel"),caixa=$("cgCores"),cv=caixa.querySelector("canvas"),ctx=cv.getContext("2d");
+ /* 24 matizes x 40 tons + 40 cinzas = 1000 */
+ const cor=(c,l)=>c<24?`hsl(${c*15},90%,${(92-l*2.1).toFixed(1)}%)`:`hsl(0,0%,${(100-l*100/39).toFixed(2)}%)`;
+ for(let c=0;c<25;c++)for(let l=0;l<40;l++){ctx.fillStyle=cor(c,l);ctx.fillRect(c*20,l*20,20,20);}
+ let atual="hsl(0,90%,50%)",modo="pincel",traco=null,dedo=null,ultimo=null;
+ $("cgAmostra").style.background=atual;
+ /* dentro do rotatePane (leaflet-rotate): mesma origem de coordenadas do mapa, o traço sai sob o dedo */
+ const pane=map.createPane("cgDesenho",map.getPane("rotatePane"));pane.style.zIndex=640;pane.style.pointerEvents="none";
+ const rend=L.svg({pane:"cgDesenho",padding:.5}),grupo=L.layerGroup().addTo(map),hist=[];
+ const tinta=document.createElement("div");tinta.id="cgTinta";tinta.hidden=true;el.appendChild(tinta);
+ /* o mapa não arrasta nem abre nada enquanto você desenha */
+ ["pointerdown","pointerup","mousedown","mouseup","touchstart","touchend","click","dblclick","contextmenu","wheel"].forEach(n=>tinta.addEventListener(n,e=>e.stopPropagation()));
+ function apagar(e){
+  const p=map.mouseEventToContainerPoint(e),folga=+$("cgTam").value/2+8;
+  grupo.getLayers().forEach(t=>{
+   const q=t.getLatLngs().map(x=>map.latLngToContainerPoint(x));
+   if(q.some((a,i)=>L.LineUtil.pointToSegmentDistance(p,a,q[i+1]||a)<=folga+t.options.weight/2)){grupo.removeLayer(t);hist.push({del:[t]});}
+  });
+ }
+ tinta.addEventListener("pointerdown",e=>{
+  if(dedo!==null)return;e.preventDefault();dedo=e.pointerId;tinta.setPointerCapture(dedo);
+  if(modo==="borracha")return apagar(e);
+  const p=map.mouseEventToLatLng(e);ultimo=[e.clientX,e.clientY];
+  traco=L.polyline([p,p],{renderer:rend,color:atual,weight:+$("cgTam").value,opacity:$("cgForca").value/100,lineCap:"round",lineJoin:"round",smoothFactor:0,noClip:true,interactive:false}).addTo(grupo);
+  hist.push({add:traco});
+ });
+ tinta.addEventListener("pointermove",e=>{
+  if(e.pointerId!==dedo)return;
+  if(modo==="borracha")return apagar(e);
+  if(!traco||Math.hypot(e.clientX-ultimo[0],e.clientY-ultimo[1])<2)return;
+  ultimo=[e.clientX,e.clientY];traco.addLatLng(map.mouseEventToLatLng(e));
+ });
+ const soltar=e=>{if(e.pointerId===dedo){dedo=null;traco=null;}};
+ tinta.addEventListener("pointerup",soltar);tinta.addEventListener("pointercancel",soltar);
+ function usar(m){modo=m;dedo=null;traco=null;tinta.hidden=m==="mover"||painel.hidden;painel.querySelectorAll("[data-m]").forEach(b=>b.classList.toggle("on",b.dataset.m===m));}
+ window.cgDesenhar=()=>{painel.hidden=false;usar("pincel");el.scrollIntoView({block:"start",behavior:"smooth"});};
+ painel.querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>usar(b.dataset.m));
+ $("cgCorBtn").onclick=()=>{caixa.hidden=!caixa.hidden;};
+ cv.onclick=e=>{const r=cv.getBoundingClientRect(),c=Math.min(24,Math.floor((e.clientX-r.left)/r.width*25)),l=Math.min(39,Math.floor((e.clientY-r.top)/r.height*40));atual=cor(c,l);$("cgAmostra").style.background=atual;caixa.hidden=true;usar("pincel");};
+ $("cgDesfaz").onclick=()=>{const h=hist.pop();if(!h)return;if(h.add)grupo.removeLayer(h.add);else h.del.forEach(t=>grupo.addLayer(t));};
+ $("cgLimpa").onclick=()=>{const todos=grupo.getLayers();if(!todos.length)return;hist.push({del:todos});grupo.clearLayers();};
+ $("cgFecha").onclick=()=>{painel.hidden=true;caixa.hidden=true;usar("pincel");};
+ if(dock){const b=document.createElement("button");b.type="button";b.id="cgDesenharBtn";b.textContent="🖌️ DESENHAR";b.onclick=window.cgDesenhar;dock.appendChild(b);}
+})();
+</script>
+<style>
+/* radar mais leve: sem esmaecer e sem camada de GPU para cada imagem */
+#map .leaflet-radar-raster{transition:none!important;backface-visibility:visible!important;will-change:auto!important}
+/* cantos ao girar: cor escura no lugar do branco, sem custo */
+#map{background:#2b331f!important}
 </style>
 </body>
 </html>
