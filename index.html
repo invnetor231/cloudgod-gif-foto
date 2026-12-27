@@ -14289,14 +14289,19 @@ async function renderMapCanvas(scale=3){
  if(typeof html2canvas!=="function")throw new Error("Biblioteca de captura não carregou. Verifique a conexão.");
  const node=document.getElementById("map");
  map.invalidateSize({pan:false,animate:false});
- const captured=await html2canvas(node,{
+ // A sombra interna de #map::after vira um retângulo azul no html2canvas: desliga durante a captura.
+ const semSombra=document.createElement("style");
+ semSombra.textContent="#map::after{display:none!important}";
+ document.head.appendChild(semSombra);
+ let captured;
+ try{captured=await html2canvas(node,{
   backgroundColor:"#eaf2f8",scale,useCORS:true,allowTaint:false,
   imageTimeout:20000,logging:false,removeContainer:true,
   onclone:cloned=>{
    const clonedMap=cloned.getElementById("map");
    if(clonedMap){clonedMap.style.transform="none";clonedMap.style.filter="none";}
   }
- });
+ });}finally{semSombra.remove();}
  // Composição explícita do raster de refletividade por cima do mapa-base.
  // Isso evita depender da captura DOM de L.imageOverlay (que pode omitir
  // imagens externas/GIFs em alguns navegadores móveis).
