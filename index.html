@@ -16458,12 +16458,12 @@ async function refreshBulletinData(){const status={};
    }
    const tres=['MUCAPE','SBCAPE','MLCAPE'].map(n=>document.getElementById('cgRain'+n));
    const cLcl=document.getElementById('cgRainLCL');cLcl.value='';
-   tres.forEach(e=>{e.value='';e.placeholder='Calculando...';});
+   [...tres,cLcl].forEach(e=>{e.value='';e.placeholder='Calculando...';});
    window.cgCapes(Number(lat),Number(lon)).then(P=>{
     const p=P.ms(Date.now());if(!p)throw Error('sem perfil');
     [p.mu,p.sb,p.ml].forEach((v,k)=>tres[k].value=v);cLcl.value=p.lcl;
     if(autoComplete)calculateCGRainPotential();
-   }).catch(()=>tres.forEach(e=>e.placeholder='Indisponível'));
+   }).catch(()=>[...tres,cLcl].forEach(e=>e.placeholder='Indisponível'));
    if(autoComplete)calculateCGRainPotential();
    else{
     const out=document.getElementById("cgNowcastStatus");
@@ -25544,7 +25544,7 @@ function capes(h,i){
 }
 const $=id=>document.getElementById(id),pct=x=>(100*x).toFixed(1).replace('.',',')+'%';
 const place=()=>{const c=window.map.getCenter().wrap();return [c.lat.toFixed(1),c.lng.toFixed(1)];};
-const get=async(host,q)=>{const r=await fetch(host+'?'+q+'&timezone=GMT&wind_speed_unit=ms');if(!r.ok)throw Error('Open-Meteo HTTP '+r.status);return (await r.json()).hourly;};
+const get=async(host,q)=>{let r;for(let t=0;;t++){r=await fetch(host+'?'+q+'&timezone=GMT&wind_speed_unit=ms');if(r.status!==429||t>=3)break;await new Promise(ok=>setTimeout(ok,65000));}if(!r.ok)throw Error('Open-Meteo HTTP '+r.status);return (await r.json()).hourly;};
 /* preditores no instante i; null se faltar algum dado */
 function row(h,i,cin,pc){
  if(pc===null)return null;
@@ -25591,8 +25591,8 @@ async function calibrate(){
  const f={},o={time:[],precipitation:[]};
  for(const [a,b] of [[1102,738],[737,373],[372,7]]){
   const d=`latitude=${lat}&longitude=${lon}&start_date=${day(a)}&end_date=${day(b)}`;
-  const [x,y]=await Promise.all([get('https://historical-forecast-api.open-meteo.com/v1/forecast',d+'&models=gfs_seamless&hourly='+VP),
-   get('https://archive-api.open-meteo.com/v1/archive',d+'&models=era5&hourly=precipitation')]);
+  const x=await get('https://historical-forecast-api.open-meteo.com/v1/forecast',d+'&models=gfs_seamless&hourly='+VP);
+  const y=await get('https://archive-api.open-meteo.com/v1/archive',d+'&models=era5&hourly=precipitation');
   for(const k in x)f[k]=(f[k]||[]).concat(x[k]);
   for(const k in o)o[k]=o[k].concat(y[k]);
  }
