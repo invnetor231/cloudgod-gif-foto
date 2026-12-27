@@ -16733,6 +16733,7 @@ function cgSwitchChatMode(mode){
  }
 }
 async function cgOpenPublicChat(){
+ if(!cgCurrentUser&&typeof cgToggleLivePanel==='function')cgToggleLivePanel(true);
  if(!cgCurrentUser)return cgStatus('Entre na sua conta para participar do chat público.',true);
  cgChatMode='public';cgActiveChatUser=null;const token=++cgChatLoadToken;
  const modal=document.getElementById('cgPrivateChat');modal.classList.add('open');modal.setAttribute('aria-hidden','false');
@@ -25263,7 +25264,7 @@ body.economy #f2Btns{bottom:calc(60px + env(safe-area-inset-bottom,0px))}
 (function(){
  const mapa=document.getElementById("map");if(!mapa)return;
  const dock=document.createElement("div");dock.id="cgDock";mapa.after(dock);
- const itens=['cgLiveLauncher','cgPublicChatLauncher','f2Btns'].map(id=>document.getElementById(id)).filter(Boolean)
+ const itens=['cgPublicChatLauncher','f2Btns'].map(id=>document.getElementById(id)).filter(Boolean)
   .map(el=>{const marca=document.createComment(el.id);el.before(marca);return{el,marca};});
  /* no modo economia (tela cheia) cada botão volta ao lugar original */
  function arrumar(){
@@ -25603,7 +25604,11 @@ function init(){
  info.id='cgCalInfo';info.textContent='Calibração automática pendente.';box.after(info);
  const original=window.calculateCGRainPotential,oldFoot=foot?.textContent;
  const model=()=>{const [a,b]=place();return mem&&mem.lat===a&&mem.lon===b?mem:load();};
+ let off=false;try{off=localStorage.getItem('cgCalOff')==='1';}catch(e){}
+ const btn=document.createElement('button');btn.type='button';btn.id='cgCalToggle';btn.className='secondary';box.after(btn);
+ const label=()=>btn.textContent=off?'ADICIONAR CALIBRAÇÃO':'REMOVER CALIBRAÇÃO';label();
  async function show(){
+  if(off)return;
   const c=model(),my=++seq;
   if(foot)foot.textContent=oldFoot;
   if(!c)return;
@@ -25621,22 +25626,38 @@ function init(){
   }catch(e){info.textContent='Não foi possível atualizar a probabilidade: '+e.message;}
  }
  window.calculateCGRainPotential=function(){original();auto();};
- let busy=false,failed={};
+ let busy=false,failed={},seen=false;
  async function auto(){
+  if(off)return;
   if(model())return show();
+  if(!seen)return;
   const key=place().join();
   if(busy||Date.now()-(failed[key]||0)<6e5)return;
   busy=true;info.textContent='Calibrando automaticamente…';
   if(foot)foot.textContent=oldFoot;
   try{mem=await calibrate();try{localStorage.setItem(KEY,JSON.stringify(mem));}catch(e){}}
-  catch(e){failed[key]=Date.now();info.textContent='Calibração não concluída: '+e.message;}
+  catch(e){failed[key]=Date.now();if(!off)info.textContent='Calibração não concluída: '+e.message;}
   busy=false;
   if(model())await show();else if(place().join()!==key)auto();
  }
- setTimeout(auto,4000);
+ btn.onclick=()=>{
+  off=!off;seq++;label();
+  try{localStorage.setItem('cgCalOff',off?'1':'0');}catch(e){}
+  if(foot)foot.textContent=oldFoot;
+  original();
+  if(off){info.textContent='Calibração removida.';return;}
+  failed={};info.textContent=busy?'Calibrando automaticamente…':'Calibração adicionada.';auto();
+ };
+ if(off)info.textContent='Calibração removida.';
+ new IntersectionObserver((e,o)=>{if(e.some(x=>x.isIntersecting)){seen=true;o.disconnect();auto();}}).observe(box);
 }
 init();
 })();
 </script>
+<style id="cg-chat-topo">
+#cgPrivateChat .cg-chat-header{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;height:auto!important;min-height:0;padding:12px!important}
+#cgPrivateChat .cg-chat-header :is(b,small){color:#fff!important}
+#cgPrivateChat .cg-chat-close{position:static;margin:0;width:36px;height:36px;padding:0;background:#fff!important;color:#0a1a3f!important;font-size:20px}
+</style>
 </body>
 </html>
