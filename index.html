@@ -7791,6 +7791,43 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
  $('swOff').onclick=()=>{reset();say('Mapa removido.');};
 })();
 </script>
+<section class="mn-panel" id="ifsPuro">
+<style>#ifsPuro{padding:14px;color:#0a1a3f}#ifsPuro select,#ifsPuro button{padding:10px;border:1px solid #1d4ed8;border-radius:8px;background:#fff;color:#0a1a3f;font-weight:700;margin:0 4px 6px 0;width:auto;max-width:100%}#ifpImg{display:block;width:100%!important;height:auto!important;object-fit:contain}</style>
+<h2>IFS PURO · ECMWF</h2>
+<select id="ifpCampo" aria-label="Produto">
+<option value="medium-mslp-rain">Chuva e pressão</option><option value="medium-rain-acc">Chuva acumulada</option><option value="medium-rain-rate">Taxa de chuva</option><option value="medium-2t-dp">Temperatura e orvalho 2 m</option><option value="medium-mslp-wind850">Pressão e vento 850 hPa</option><option value="medium-mslp-wind200">Pressão e vento 200 hPa</option><option value="medium-z500-t850">500 hPa e temperatura 850 hPa</option><option value="medium-bulk-shear">Cisalhamento</option><option value="medium-tcw">Água na coluna</option>
+</select><button type="button" id="ifpGo">Carregar IFS</button>
+<img id="ifpImg" alt="" hidden>
+<input type="range" id="ifpH" min="6" max="240" step="6" value="24" style="width:100%" aria-label="Horas de previsão">
+<small id="ifpMsg" role="status">Carta oficial do ECMWF Open Charts, área América do Sul.</small>
+</section>
+<script>
+(()=>{const q=id=>document.getElementById(id);let pedido=0,ligado=false;
+async function carregar(){
+ ligado=true;const n=++pedido,id=q('ifpCampo').value,h=+q('ifpH').value;
+ q('ifpMsg').textContent=`Carregando +${h} h…`;
+ let erro='';
+ /* tenta a rodada mais recente (00/12 UTC) e, se ainda não saiu, as anteriores */
+ for(let volta=0;volta<3;volta++){
+  const base=new Date(Math.floor((Date.now()-8*36e5)/432e5)*432e5-volta*432e5),valido=new Date(+base+h*36e5),iso=d=>d.toISOString().slice(0,19)+'Z';
+  const api=`https://charts.ecmwf.int/opencharts-api/v1/products/${id}/?base_time=${iso(base)}&valid_time=${iso(valido)}&projection=opencharts_south_america`;
+  try{
+   const r=await fetch(api);if(!r.ok)throw new Error('HTTP '+r.status);
+   const link=(await r.json()).data?.link?.href;if(!link)throw new Error('resposta sem imagem');
+   const url=new URL(link,api).href,im=new Image();
+   await new Promise((ok,falha)=>{im.onload=ok;im.onerror=()=>falha(new Error('a imagem não abriu'));im.src=url});
+   if(n!==pedido)return;
+   const img=q('ifpImg');img.src=url;img.hidden=false;
+   const br=d=>d.toLocaleString('pt-BR',{timeZone:'America/Sao_Paulo',day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+   q('ifpMsg').textContent=`Válido ${br(valido)} (Brasília) · rodada ${String(base.getUTCHours()).padStart(2,'0')} UTC · © ECMWF, CC BY 4.0`;
+   return;
+  }catch(e){erro=e.message;if(n!==pedido)return}
+ }
+ q('ifpImg').hidden=true;q('ifpMsg').textContent='O ECMWF não entregou a carta: '+erro+'.';
+}
+q('ifpGo').onclick=carregar;q('ifpCampo').onchange=q('ifpH').onchange=()=>{if(ligado)carregar()};
+})();
+</script>
 <section class="mn-panel cg-search-item" data-search-item="1" id="modelosNumericos">
 <div class="mn-head">
 <div>
@@ -23679,7 +23716,7 @@ header :is(h1,small,.status){color:#fff!important}
   <button type="button" id="f2Gps">📍 Meu local</button>
   <select id="f2Vel" aria-label="Velocidade"><option value="900">0,5×</option><option value="600" selected>1×</option><option value="300">2×</option><option value="150">4×</option></select>
   <select id="f2Base" aria-label="Mapa base"><option value="painel" selected>Mapa do painel</option><option value="light_all">Mapa claro</option><option value="rastertiles/voyager">Mapa de ruas</option><option value="dark_all">CARTO escuro</option></select>
-  <button type="button" id="f2Med">📏 Medir</button><span id="f2Msg" role="status"></span>
+  <button type="button" id="f2Med">📏 Medir</button><button type="button" id="f2RotE" aria-label="Girar à esquerda">↺</button><button type="button" id="f2RotN">Norte</button><button type="button" id="f2RotD" aria-label="Girar à direita">↻</button><span id="f2Msg" role="status"></span>
   <div class="f2leg">Cores conforme a escala de cada radar · toque no mapa para a previsão de 2 h</div>
  </div>
 </div>
@@ -23714,7 +23751,7 @@ function satExiste(ms){
   const i=new Image(),fim=v=>{clearTimeout(t);ok(v)},t=setTimeout(()=>fim(false),12000);
   i.crossOrigin='anonymous';
   i.onload=()=>{try{const c=document.createElement('canvas');c.width=c.height=32;const g=c.getContext('2d');g.drawImage(i,0,0,32,32);
-   const d=g.getImageData(0,0,32,32).data;let n=0;for(let k=0;k<d.length;k+=4)if(d[k+3]>0&&d[k]+d[k+1]+d[k+2]>30)n++;fim(n>500)}catch(e){fim(true)}};
+   const d=g.getImageData(0,0,32,32).data;let n=0;for(let k=0;k<d.length;k+=4)if(d[k+3]>0&&d[k]+d[k+1]+d[k+2]>30)n++;fim(n>850)}catch(e){fim(true)}};
   i.onerror=()=>fim(false);
   i.src=`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/${new Date(ms).toISOString().slice(0,19)}Z/GoogleMapsCompatible_Level6/3/4/2.png`;
  });
@@ -23739,6 +23776,7 @@ function validas(r,n){
 function camada(cache,chave,url,opcoes){
  let l=cache.get(chave);if(l)return l;
  l=L.tileLayer(url,{opacity:0,keepBuffer:4,...opcoes});l.ok=0;
+ l.on('tileerror',e=>{const im=e.tile;if(im.dataset.r)return;im.dataset.r=1;setTimeout(()=>{if(cache.has(chave))im.src=im.src.split('?')[0]+'?r=1'},1500)});
  l.on('tileload',()=>l.ok++).on('load',()=>mostrar());
  cache.set(chave,l);l.addTo(map);return l;
 }
@@ -23757,7 +23795,7 @@ async function carregarSimepar(){
   x=c.x+cal.x*k,y=c.y+cal.y*k,w=cal.w*k/2,h=w*lista[0].i.naturalHeight/lista[0].i.naturalWidth;
  const b=L.latLngBounds(L.CRS.EPSG3857.unproject(L.point(x-w,y-h)),L.CRS.EPSG3857.unproject(L.point(x+w,y+h)));
  const antigas=simepar;
- simepar=lista.map(({i,t})=>{const l=L.imageOverlay(i,b,{pane:'f2radar',opacity:0,interactive:false}).addTo(map);l.getElement().style.filter='url(#simeparKey)';return{t,l};});
+ simepar=lista.map(({i,t})=>{const l=L.imageOverlay(i,b,{pane:'f2sim',opacity:0,interactive:false}).addTo(map);l.getElement().style.filter='url(#simeparKey)';return{t,l};});
  desenhar();antigas.forEach(a=>a.l.remove());
 }
 function desenharSimepar(){
@@ -23770,7 +23808,7 @@ function desenhar(){
  const s=map.getSize(),d=Math.min(window.devicePixelRatio||1,2),g=cvR.getContext('2d');
  if(cvR.width!==Math.round(s.x*d)||cvR.height!==Math.round(s.y*d)){
   cvR.width=Math.round(s.x*d);cvR.height=Math.round(s.y*d);cvR.style.width=s.x+'px';cvR.style.height=s.y+'px';}
- L.DomUtil.setPosition(cvR,map.containerPointToLayerPoint([0,0]));
+ L.DomUtil.setPosition(cvR,map._getMapPanePos().multiplyBy(-1));
  g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,s.x,s.y);
  desenharSimepar();
  if(!$('f2R').checked)return;
@@ -23778,8 +23816,10 @@ function desenhar(){
  const n=+$('f2Time').value;
  for(const r of [...radares.values()].sort((a,b)=>a.z-b.z)){
   const x=validas(r,n).find(x=>boa(imgs.get(x.url)));if(!x)continue;
-  const a=map.latLngToContainerPoint([x.b[2],x.b[1]]),z=map.latLngToContainerPoint([x.b[0],x.b[3]]);
-  g.drawImage(imgs.get(x.url),a.x,a.y,z.x-a.x,z.y-a.y);
+  /* três cantos: a imagem acompanha a rotação do mapa */
+  const im=imgs.get(x.url),P=(la,lo)=>map.latLngToContainerPoint([x.b[la],x.b[lo]]),nw=P(2,1),ne=P(2,3),sw=P(0,1),w=im.naturalWidth,h=im.naturalHeight;
+  g.setTransform(d*(ne.x-nw.x)/w,d*(ne.y-nw.y)/w,d*(sw.x-nw.x)/h,d*(sw.y-nw.y)/h,d*nw.x,d*nw.y);
+  g.drawImage(im,0,0);
  }
 }
 function trocar(cache,atual,alvo,ligado,opacidade){
@@ -23788,9 +23828,13 @@ function trocar(cache,atual,alvo,ligado,opacidade){
  for(const l of cache.values()){const o=ligado&&l===atual?opacidade:0;if(l.options.opacity!==o)l.setOpacity(o);}
  return atual;
 }
+function camadaSat(ms){
+ return camada(cacheS,ms,`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/${new Date(ms).toISOString().slice(0,19)}Z/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,{maxNativeZoom:6,zIndex:3,keepBuffer:1,attribution:'NASA GIBS'});
+}
 function mostrar(){
  const i=+$('f2Time').value,f=frames[i];if(!f)return;
  desenhar();
+ if($('f2S').checked){camadaSat(f.sat);if(pronta(cacheS.get(f.sat)))camadaSat(frames[(i+1)%frames.length].sat);}
  satAtual=trocar(cacheS,satAtual,cacheS.get(f.sat),$('f2S').checked,op()*.7);
  const hm=ms=>new Date(ms).toLocaleTimeString('pt-BR',{timeZone:'America/Sao_Paulo',hour:'2-digit',minute:'2-digit'});
  $('f2Clock').textContent=hm(f.time*1000)+($('f2S').checked&&f.sat!==f.time*1000?' · IR '+hm(f.sat):'');
@@ -23832,7 +23876,7 @@ async function carregar(){
  frames=Array.from({length:13},(_,k)=>({time:(fim-(12-k)*6e5)/1000}));
  /* o satélite percorre as suas 2 h mais recentes, um quadro diferente por passo: não trava no fim */
  for(const f of frames){f.sat=f.time*1000-atraso;
-  camada(cacheS,f.sat,`https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_Band13_Clean_Infrared/default/${new Date(f.sat).toISOString().slice(0,19)}Z/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`,{maxNativeZoom:6,zIndex:3,attribution:'NASA GIBS'});}
+  }
  limpar(cacheS,new Set(frames.map(f=>f.sat)),satAtual);
  $('f2Time').max=$('f2Time').value=frames.length-1;mostrar();
  if(!radares.size)$('f2Msg').textContent='Carregando radares…';
@@ -23853,7 +23897,7 @@ async function carregar(){
 function avancar(){
  if(!frames.length)return;
  const r=$('f2Time'),n=(+r.value+1)%frames.length;
- const sat=cacheS.get(frames[n].sat);
+ const sat=$('f2S').checked&&camadaSat(frames[n].sat);
  const faltam=($('f2S').checked&&sat&&sat.isLoading())||($('f2R').checked&&[...radares.values()].some(x=>{const q=validas(x,n)[0];return q&&!imagem(q.url).complete}));
  if(faltam&&espera<10){espera++;return;}
  espera=0;r.value=n;mostrar();
@@ -23899,13 +23943,15 @@ function parar(){clearInterval(timer);timer=0;$('f2Play').textContent='▶'}
 function criar(){
  const h=location.hash.match(/f2=([\d.]+)\/(-?[\d.]+)\/(-?[\d.]+)/);
  // leaflet-rotate acessa options.rotate durante a inicialização; passe opções mesmo sem usar rotação no F2.
-  map=L.map('f2map',{rotate:false}).setView(h?[+h[2],+h[3]]:[-14,-52],h?+h[1]:4);
+  map=L.map('f2map',{rotate:true,touchRotate:true,rotateControl:false}).setView(h?[+h[2],+h[3]]:[-14,-52],h?+h[1]:4);
  fundo();
  est=L.layerGroup().addTo(map);L.control.scale({imperial:false}).addTo(map);
- const painel=map.createPane('f2radar');painel.style.zIndex=350;painel.style.pointerEvents='none';
+ const painel=map.createPane('f2radar',map.getPane('mapPane'));
+ const sim=map.createPane('f2sim',map.getPane('rotatePane')||map.getPane('mapPane'));sim.style.zIndex=350;sim.style.pointerEvents='none';painel.style.zIndex=400;painel.style.pointerEvents='none';
+ map.getPane('mapPane').insertBefore(painel,map.getPane('norotatePane')||null);
  cvR=L.DomUtil.create('canvas','leaflet-zoom-hide',painel);
  map.attributionControl.addAttribution('Radar: REDEMET/DECEA · INPE (CC BY 4.0) · SIMEPAR');
- map.on('moveend zoomend resize viewreset',desenhar);
+ map.on('moveend zoomend resize viewreset',desenhar);map.on('move rotate',redesenhar);
  map.on('moveend',()=>{const c=map.getCenter();history.replaceState(null,'',`#f2=${map.getZoom()}/${c.lat.toFixed(2)}/${c.lng.toFixed(2)}`);marcar()});
  map.on('click',e=>{if(!medir)return prever(e.latlng);if(pts.length>1)pts=[];pts.push(e.latlng);linha?.remove();
   linha=L.polyline(pts,{color:'#f2c14e',dashArray:'6'}).addTo(map);
@@ -23922,6 +23968,8 @@ $('f2Time').oninput=()=>{parar();mostrar()};
 $('f2R').onchange=$('f2S').onchange=$('f2Op').oninput=mostrar;
 $('f2E').onchange=$('f2Var').onchange=()=>map&&marcar();
 $('f2Vel').onchange=()=>{if(timer){parar();$('f2Play').click()}};
+const girar=g=>map&&map.setBearing(g===0?0:map.getBearing()+g);
+$('f2RotE').onclick=()=>girar(-15);$('f2RotN').onclick=()=>girar(0);$('f2RotD').onclick=()=>girar(15);
 $('f2Base').onchange=()=>map&&fundo(0);
 $('f2Gps').onclick=()=>navigator.geolocation?.getCurrentPosition(g=>{const p=L.latLng(g.coords.latitude,g.coords.longitude);map.setView(p,8);prever(p)},()=>$('f2Msg').textContent='Localização não permitida.');
 $('f2Med').onclick=e=>{medir=!medir;e.target.classList.toggle('on',medir);pts=[];linha?.remove();$('f2Msg').textContent=medir?'Toque no 1º ponto':''};
@@ -25870,5 +25918,24 @@ host.addEventListener('click',e=>{
 })();
 </script>
 <p style="text-align:center;font:11px Arial,sans-serif;color:#1e3a8a;margin:12px">Dados NOAA GFS entregues pela API <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</p>
+<style>
+body.cg-live-gate-active #cgLivePanel{align-items:center;padding:28px 18px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 800' fill='none' stroke='%237dd3fc' stroke-opacity='.22'%3E%3Cpath d='M-40 170C80 60 250 90 330 190S420 340 470 330M-40 215C90 115 230 135 300 230S390 400 470 385M-40 265C90 180 205 185 265 275S360 465 470 445M-40 640C80 560 190 590 270 680S390 760 470 720M-40 690C70 620 170 650 240 730S330 830 420 830'/%3E%3C/svg%3E") center/cover,radial-gradient(120% 70% at 80% 0,#2563c9,transparent 65%),linear-gradient(175deg,#0b2a66,#071536 60%,#030a1f)!important}
+body.cg-live-gate-active #cgLiveAuthArea,body.cg-live-gate-active #cgLiveProfileArea{background:#fff;border-radius:18px;padding:22px 18px;box-shadow:0 18px 50px #0006;flex:none}
+body.cg-live-gate-active #cgLiveAuthArea .cg-live-field{display:block;margin:14px 0 6px;font:600 13px system-ui,sans-serif;text-transform:none}
+body.cg-live-gate-active #cgLivePanel #cgLiveAuthArea .cg-live-input{font-size:16px;padding:13px;border-radius:10px}
+body.cg-live-gate-active #cgLiveAuthArea button{min-height:46px;border-radius:10px}
+#cgVerSenha{width:100%;background:none;border:0;color:#1d4ed8;text-align:right;font-size:13px}
+</style>
+<script>
+(()=>{const e=document.getElementById('cgLiveEmail'),p=document.getElementById('cgLivePassword');if(!e||!p)return;
+ const b=document.createElement('button');b.type='button';b.id='cgVerSenha';b.textContent='Mostrar senha';p.after(b);
+ b.onclick=()=>{const v=p.type==='password';p.type=v?'text':'password';b.textContent=v?'Ocultar senha':'Mostrar senha'};
+ try{e.value=localStorage.getItem('cgEmail')||''}catch(x){}
+ e.addEventListener('change',()=>{try{localStorage.setItem('cgEmail',e.value.trim())}catch(x){}});
+ e.enterKeyHint='next';p.enterKeyHint='go';
+ e.addEventListener('keydown',k=>{if(k.key==='Enter')p.focus()});
+ p.addEventListener('keydown',k=>{if(k.key==='Enter')cgSignIn()});
+})();
+</script>
 </body>
 </html>
