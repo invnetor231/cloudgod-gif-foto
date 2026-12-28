@@ -4,6 +4,13 @@
 <html lang="pt-BR">
 <head>
 <script>
+/* consultas de previsão sem modelo definido passam a usar o NOAA GFS (entregue pela API do Open-Meteo) */
+(()=>{const f=window.fetch;window.fetch=function(u,o){
+ if((typeof u==='string'||u instanceof URL)){let t=String(u);
+  if(t.startsWith('https://api.open-meteo.com/v1/forecast?')&&!/[?&]models=|soil_moisture_/.test(t))u=t+'&models=gfs_seamless';}
+ return f.call(this,u,o)}})();
+</script>
+<script>
 /* DIVIDIR TELA · quando esta página roda dentro de um painel (?cgpane=A|B) ela entra em modo compacto. */
 (function(){try{var q=new URLSearchParams(location.search),p=q.get("cgpane");if(p){document.documentElement.classList.add("cg-pane");window.__cgPane=p;window.__cgPaneInit=(q.get("product")||"maxcappi")!=="maxcappi";}}catch(e){}})();
 </script>
@@ -2140,7 +2147,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </div>
 </section></div><div class="cg-tab-content" data-tab-content="atmosfera"><section class="panel cg-search-item" data-search-item="1" id="cgUmidadePanel">
 <h3>UMIDADE DO AR</h3>
-<div class="info">Umidade relativa no centro do mapa · GFS via Open-Meteo.</div>
+<div class="info">Umidade relativa no centro do mapa · NOAA GFS.</div>
 <div class="instability-grid">
 <div class="instability-metric"><b>SUPERFÍCIE (2 m)</b><strong id="cgUr2">—</strong></div>
 <div class="instability-metric"><b>850 hPa</b><strong id="cgUr850">—</strong></div>
@@ -2158,7 +2165,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div class="instability-metric"><b>CAPE</b><strong id="instCAPE">—</strong><small>J/kg · energia convectiva</small></div>
 <div class="instability-metric"><b>CIN</b><strong id="instCIN">—</strong><small>J/kg · inibição convectiva</small></div>
 <div class="instability-metric"><b>LIFTED INDEX</b><strong id="instLI">—</strong><small>°C · índice de estabilidade</small></div>
-<div class="instability-metric"><b>SRH</b><strong id="instSRH">N/D</strong><small>m²/s² · helicidade relativa à tempestade</small></div>
+<div class="instability-metric"><b>SRH FORNECIDO</b><strong id="instSRH">N/D</strong><small>não vem neste conjunto · o módulo STP calcula uma estimativa</small></div>
 <div class="instability-metric" style="grid-column:1/-1"><b>WIND SHEAR 0–6 KM</b><strong id="instShear">—</strong><small id="instShearDetail">km/h · diferença vetorial entre vento de superfície e nível próximo de 6 km</small></div>
 </div>
 <div class="instability-map-block">
@@ -2169,7 +2176,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </div>
 <button class="primary instability-refresh" id="instabilityRefresh" onclick="refreshInstabilityPanel()">ATUALIZAR NO CENTRO DO MAPA</button>
 <div class="instability-status" id="instabilityStatus">Aguardando consulta dos parâmetros atmosféricos.</div>
-<div class="instability-note">SRH não é fornecido pelo conjunto de variáveis GFS usado nesta consulta e permanece como não disponível — não será estimado artificialmente. O wind shear é calculado pela diferença vetorial entre 10 m e 500 hPa (aprox. 5,6 km), uma aproximação do intervalo 0–6 km.</div>
+<div class="instability-note">SRH FORNECIDO: não disponível nesta consulta GFS. O módulo STP exibe um SRH CALCULADO do perfil de vento (movimento de Bunkers): é estimativa, não observação. O wind shear é calculado pela diferença vetorial entre 10 m e 500 hPa (aprox. 5,6 km), uma aproximação do intervalo 0–6 km.</div>
 </section>
 <section class="cg-bulletin cg-search-item" data-search-item="1" id="professionalBulletin">
  <div class="cg-bulletin-head">
@@ -2212,7 +2219,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
    <a href="https://alertas2.inmet.gov.br/" target="_blank" rel="noopener">INMET · AVISOS</a>
    <a href="https://prevots.org/previsao-convectiva/" target="_blank" rel="noopener">PREVOTS · CONVECÇÃO</a>
   </div>
-  <div class="cg-bulletin-disclaimer">A análise numérica automática desta versão usa os campos do NOAA GFS via Open-Meteo no ponto selecionado. WRF 7 km/MONAN do CPTEC, radar/nowcasting do CPTEC, avisos do INMET e previsão convectiva PREVOTS são fontes complementares para comparação; não serão apresentados como valores integrados automaticamente quando não houver feed numérico conectado. Tipos de nuvens são cenários possíveis, não identificação observacional. Confirme com radar, satélite, sondagem e observações locais.</div>
+  <div class="cg-bulletin-disclaimer">A análise numérica automática desta versão usa os campos do NOAA GFS no ponto selecionado. WRF 7 km/MONAN do CPTEC, radar/nowcasting do CPTEC, avisos do INMET e previsão convectiva PREVOTS são fontes complementares para comparação; não serão apresentados como valores integrados automaticamente quando não houver feed numérico conectado. Tipos de nuvens são cenários possíveis, não identificação observacional. Confirme com radar, satélite, sondagem e observações locais.</div>
  </div>
 </section>
 <section class="panel cg-search-item" data-search-item="1" id="tornadoRiskPanel">
@@ -2231,7 +2238,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </section>
 <section class="panel cg-search-item" data-search-item="1" id="windBarbPanel">
 <h3>WIND BARBS · BARBELAS DE VENTO</h3>
-<div class="info">Barbelas de vento do modelo NOAA GFS (via Open-Meteo), em nós, <b>somente sobre a América do Sul</b>. A haste aponta para a direção de <b>onde o vento vem</b>; cada barbela cheia = 10 kt, meia = 5 kt, bandeira = 50 kt. No Hemisfério Sul as barbelas ficam do lado esquerdo da haste (convenção OMM).</div>
+<div class="info">Barbelas de vento do modelo NOAA GFS, em nós, <b>somente sobre a América do Sul</b>. A haste aponta para a direção de <b>onde o vento vem</b>; cada barbela cheia = 10 kt, meia = 5 kt, bandeira = 50 kt. No Hemisfério Sul as barbelas ficam do lado esquerdo da haste (convenção OMM).</div>
 <button class="primary" id="windBarbToggle" onclick="toggleWindBarbs()" style="width:100%;margin-top:10px">ATIVAR WIND BARBS</button>
 <label for="windBarbLevel">NÍVEL</label>
 <select id="windBarbLevel" onchange="refreshWindBarbs()">
@@ -2281,7 +2288,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 @media(max-width:420px){#sctPanel .sct-timers{grid-template-columns:1fr}}
 </style>
 <h3>STP · CHANCE SIGNIFICATIVO DE TORNADO</h3>
-<div class="info">STP é um produto próprio do Subaru ZX, para a América do Sul inteira. O sistema gera o mapa sozinho (verifica, roda, confirma e cria) a partir do CAPE/CINH, altura da base da nuvem, SRH 0–1 km e cisalhamento 0–6 km do modelo GFS, com a fórmula de Thompson. O mapa usa as fronteiras do Natural Earth. Produto experimental só para avisar: não é alerta oficial nem confirmação de tornado.</div>
+<div class="info">STP é um produto próprio do Subaru ZX, para a América do Sul inteira. O sistema gera o mapa sozinho (verifica, roda, confirma e cria) a partir do CAPE/CINH, altura da base da nuvem, SRH 0–1 km (calculado, Bunkers) e cisalhamento 0–6 km do modelo GFS, com a fórmula de Thompson. O mapa usa as fronteiras do Natural Earth. Produto experimental só para avisar: não é alerta oficial nem confirmação de tornado.</div>
 <div class="sct-mapwrap"><canvas id="sctCanvas" width="576" height="874" aria-label="Mapa do STP Subaru ZX"></canvas></div>
 <div class="sct-cellinfo" id="sctCellInfo">Toque no mapa para ver os valores do ponto.</div>
 <div class="sct-legend" id="sctLegendStp">
@@ -2323,7 +2330,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </select>
 <button class="primary" id="sctGenerate" type="button" style="width:100%;margin-top:12px">GERAR NOVA PREVISÃO DE STP</button>
 <div class="stsc-status" id="sctStatus">Aguardando a primeira previsão.</div>
-<div class="info" style="margin-top:9px"><b>STP de Thompson (camada fixa)</b> = (CAPE ÷ 1500) × ((2000 − LCL) ÷ 1000) × (SRH 0–1 km ÷ 150) × (cisalhamento 0–6 km ÷ 20) × ((200 + CINH) ÷ 150), com CINH negativo. Termo do LCL: 1 abaixo de 1000 m e 0 acima de 2000 m. Cisalhamento: 0 abaixo de 12,5 m/s e no máximo 1,5. CINH: 1 acima de −50 J/kg e 0 abaixo de −200 J/kg. Referência: Thompson et al. (2012), forma de camada fixa do SPC/NOAA.</div>
+<div class="info" style="margin-top:9px"><b>STP de Thompson (camada fixa)</b> = (CAPE ÷ 1500) × ((2000 − LCL) ÷ 1000) × (SRH 0–1 km (calculado, Bunkers) ÷ 150) × (cisalhamento 0–6 km ÷ 20) × ((200 + CINH) ÷ 150), com CINH negativo. Termo do LCL: 1 abaixo de 1000 m e 0 acima de 2000 m. Cisalhamento: 0 abaixo de 12,5 m/s e no máximo 1,5. CINH: 1 acima de −50 J/kg e 0 abaixo de −200 J/kg. Referência: Thompson et al. (2012), forma de camada fixa do SPC/NOAA.</div>
 <div class="info" style="margin-top:9px">Cálculo hora a hora; o mapa mostra o maior valor do período. O LCL é estimado por 125 × (T − Td), o movimento da tempestade por Bunkers (hemisfério sul) e as alturas dos ventos são medidas a partir do terreno. Categorias (heurísticas, não validadas): 🟩 precipitação ≥ 0,3 mm/h · 🟨 CAPE ≥ 500 J/kg, CINH ≤ 150 e ponto de orvalho ≥ 13 °C · 🟧 CAPE ≥ 1500 e cisalhamento 0–6 km ≥ 15 m/s · 🟥 CAPE ≥ 2000, cisalhamento ≥ 18 m/s e SRH 0–3 km ≥ 150 m²/s² · 🟪 STP ≥ 1. O campo é interpolado entre pontos do GFS espaçados pela resolução escolhida e não mostra detalhes menores que a grade. STP alto indica ambiente favorável, não garante tempestade nem tornado.</div>
 </section>
 <section class="panel cg-search-item" data-search-item="1" id="stormForecastPanel">
@@ -2426,7 +2433,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <option value="sherexWrf">WRF Sherex 28KM • ICON</option>
 <option value="megachessWrf">WRF SUPER RES megachess 0°5 KM • ICON</option>
 <option value="gimetWrf">WRF GIMET 2KM • ICON</option>
-<option value="gdfWrf">GDF • GRAND DATE FORECAST 330M</option>
+<option value="gdfWrf">GDF • GFS ~50 km (visual interpolado)</option>
 </select></div>
 <script>
 /* Visual próprio da CloudGod para os WRF Sahur e Sherex (paleta, tema escuro, cabeçalho, moldura e legenda) */
@@ -5403,13 +5410,13 @@ function cgSec(R,thermo){
   g.fillStyle='#0ff';g.fillText('PCL   CAPE  CINH   LCL    LI   LFC(hPa) EL(hPa)',16,616);g.fillStyle='#fff';
   [['SFC',sfc],['ML',ml],['MU',mu]].forEach(([n,B],i)=>{const y=638+i*20;if(!B){g.fillText(n+'  —',16,y);return;}g.fillText((n+'    ').slice(0,5)+(f0(B.cape)+'      ').slice(0,6)+(f0(B.cin)+'      ').slice(0,6)+(f0(B.lclz)+'      ').slice(0,6)+(f0(envT(500)-B.Tp(500),1)+'      ').slice(0,6)+(B.lfc?f0(B.lfc):'—')+'      '.slice(0,2)+'   '+(B.el?f0(B.el):'—'),16,y);});
   g.fillStyle='#0ff';g.fillText('Parâmetros de vento e helicidade',16,706);g.fillStyle='#fff';
-  g.fillText('SRH 0–1 km: '+f0(s1)+' m²/s²    SRH 0–3 km: '+f0(s3)+' m²/s²',16,726);
+  g.fillText('SRH calc. 0–1 km: '+f0(s1)+' m²/s²    0–3 km: '+f0(s3)+' m²/s²',16,726);
   g.fillText('Cisalh. 0–1 km: '+f0(A.sh1*kt)+' kt    0–6 km: '+f0(sh6*kt)+' kt',16,746);
   g.fillText('0 °C: '+f0(A.frz)+' m AGL    PWAT: '+f0(A.pw,1)+' mm',16,766);
   g.strokeStyle='#29d';g.strokeRect(610,596,560,196);g.fillStyle='#0ff';g.font='bold 18px Arial';g.fillText('STP (fix) / tipo de risco',624,626);
   g.font='bold 34px Arial';g.fillStyle=stp>=1?'#f33':stp>=.3?'#fa0':'#fff';g.fillText('STP = '+stp.toFixed(2),624,684);
   const tipo=stp>=1?'TORNADO':(A.cape>1500&&sh6*kt>35)||s3>200?'SUPERCÉLULA / GRANIZO':A.cape>1000?'TEMPESTADE FORTE':A.cape>300?'TROVOADA':'NENHUM';
-  g.font='bold 22px Arial';g.fillStyle='#fc0';g.fillText(tipo,624,740);g.font='11px Arial';g.fillStyle='#888';g.fillText('STP fixo: CAPE · LCL · SRH 0–1 km · cisalh. 0–6 km (Thompson et al.)',624,778);
+  g.font='bold 22px Arial';g.fillStyle='#fc0';g.fillText(tipo,624,740);g.font='11px Arial';g.fillStyle='#888';g.fillText('STP fixo: CAPE · LCL · SRH 0–1 km calculado (Bunkers) · cisalh. 0–6 km (Thompson et al.)',624,778);
   return Object.assign({},A,{stp,s1,s3});
  }
 
@@ -5905,7 +5912,7 @@ const norm=k=>k.replace(/\.(values?|data)$/i,'').split('.').pop().toLowerCase().
    const out=[];
    for(let q=0;q<la.length;q+=100){
     const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+la.slice(q,q+100)+'&longitude='+lo.slice(q,q+100)+'&hourly='+names+'&forecast_days=4&timezone=UTC');
-    if(!r.ok)throw new Error('água no solo: Open-Meteo respondeu HTTP '+r.status);
+    if(!r.ok)throw new Error('água no solo: NOAA GFS respondeu HTTP '+r.status);
     const js=await r.json();out.push(...(Array.isArray(js)?js:[js]));
    }
    omc[ck]=out;
@@ -6435,10 +6442,10 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 </script>
 </div>
 <section class="mn-panel" id="gdfWrf">
-<div class="mn-head"><div><h2>CLOUDGOD · GDF — GRAND DATE FORECAST</h2><small id="gdfStatus">Rodada 457 H · 330 m · MAPA DE RES ASTRONÁUTICO</small></div></div>
+<div class="mn-head"><div><h2>CLOUDGOD · GDF — GRAND DATE FORECAST</h2><small id="gdfStatus">Rodada 457 H · dados GFS ~50 km · imagem interpolada (refletividade e 3D são estimativas visuais)</small></div></div>
 <div class="mn-controls">
-<div><label for="gdfRun">RODADA</label><select id="gdfRun"><option value="gdf-457h">GDF · 457 H · 330 m</option></select></div>
-<div><label for="gdfQual">RESOLUÇÃO</label><select id="gdfQual"><option value="std">GDF 330 m · RES ESPACIAL (recomendada)</option><option value="hq">GDF gsmet 4HQKM · 4K HD</option></select></div>
+<div><label for="gdfRun">RODADA</label><select id="gdfRun"><option value="gdf-457h">GDF · 457 H · GFS ~50 km</option></select></div>
+<div><label for="gdfQual">RESOLUÇÃO</label><select id="gdfQual"><option value="std">GDF padrão · GFS ~50 km (recomendada)</option><option value="hq">GDF 4K HD (só a imagem)</option></select></div>
 <div><label for="gdfVar">PRODUTO</label><select id="gdfVar">
 <optgroup label="REFLECTIVIDADE">
 <option value="rnat">REFLECTIVIDADE SUPER-RES NATIVO</option><option value="rsr">REFLECTIVIDADE SUPER-RES</option><option value="rmax">REFL_MAX_COLUN (SUPER-RES)</option><option value="rcomp">REFLECTIVIDADE COMPOSTA</option><option value="rain">TAXA DE CHUVA (mm/h) [GDF]</option></optgroup>
@@ -6646,7 +6653,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   const f='CG-'+String(k).padStart(4,'0')+'.nc',hh=(k*457/1000).toFixed(1);
   g.fillStyle='#fff';g.font=(hq?16:11)+'px Arial';g.textAlign='left';
   g.fillText('GDF · '+$('gdfVar').selectedOptions[0].text,8,hq?24:16);
-  if(isReal()){const R=RGinfo.split(' | ');R.slice().reverse().forEach((t,i)=>g.fillText((i===R.length-1?'TR · ':'')+t,8,H-8-i*(hq?18:13)));}else g.fillText(f+' · +'+hh+' h · '+(hq?'gsmet 4HQKM':'330 m')+(is3()?' · arraste p/ girar':''),8,H-8);
+  if(isReal()){const R=RGinfo.split(' | ');R.slice().reverse().forEach((t,i)=>g.fillText((i===R.length-1?'TR · ':'')+t,8,H-8-i*(hq?18:13)));}else g.fillText(f+' · +'+hh+' h · '+(hq?'4K · GFS ~50 km':'GFS ~50 km')+(is3()?' · arraste p/ girar':''),8,H-8);
   $('gdfFrameTxt').textContent=isReal()?(RG&&RG.fh!=null?'TR f'+String(RG.fh).padStart(3,'0'):'(TR)'):f;}
  function fast(){if(!is3())return;if(!raf)raf=requestAnimationFrame(()=>{raf=0;render(2.5);});clearTimeout(ft);ft=setTimeout(()=>render(1),220);}
  let lt=0,lf=0;
@@ -6961,8 +6968,8 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
   g.textAlign='right';
   for(let y=-55;y<=10;y+=5){const Y=sy(y);g.beginPath();g.moveTo(SA.L-5,Y);g.lineTo(SA.L,Y);g.stroke();g.fillText(Math.abs(y)+(y<0?'S':y>0?'N':''),SA.L-8,Y+4);}
   g.textAlign='left';g.font='11px Arial';g.fillText(rc&&RC2.run?'Rodada: GFS '+RC2.run.ymd.slice(6)+'/'+RC2.run.ymd.slice(4,6)+' '+RC2.run.hh+'Z':'Rodada: GDF · 457 H',SA.L,13);
-  g.textAlign='center';g.font='bold 12px Arial';g.fillText(two?$('gdfVar').selectedOptions[0].text:'GDF 330 m · América do Sul',SA.L+pw/2,13);
-  g.font='11px Arial';g.fillText(two?(rc?'NOAA GFS '+rres+' · América do Sul · contorno dos estados':'GDF 330 m · América do Sul · contorno dos estados'):'Contorno de países e estados',SA.L+pw/2,27);
+  g.textAlign='center';g.font='bold 12px Arial';g.fillText(two?$('gdfVar').selectedOptions[0].text:'GDF · GFS ~50 km · América do Sul',SA.L+pw/2,13);
+  g.font='11px Arial';g.fillText(two?(rc?'NOAA GFS '+rres+' · América do Sul · contorno dos estados':'GDF · GFS ~50 km · América do Sul · contorno dos estados'):'Contorno de países e estados',SA.L+pw/2,27);
   g.textAlign='right';g.fillText(two?(rc?(RF?'Prev.: f'+String(RF.fh).padStart(3,'0')+(RF.mdl?' GEFS':'')+' · '+capeHourLabel(RF.valid):''):'Previsão: +'+hh+' h'):'CLOUDGOD',W-SA.R,13);
   if(p==='rsr'&&RF&&RF.F)sigmaHead(g,RF,rres,W);
    if(RP[p]&&RP[p].metbr&&RF&&RF.F)metbrHead(g,RF,p,rres,W);
@@ -7830,14 +7837,62 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 <button class="primary" onclick="openMNOfficial()" type="button">ABRIR MAPA ORIGINAL EM NOVA ABA</button>
 <small id="mnStatus">Selecione modelo e produto.</small>
 </div>
+<div id="gxBox" style="margin:12px 0">
+<b>MAPAS GFS 0,50° (NOAA) · AMÉRICA DO SUL</b>
+<div style="display:flex;flex-wrap:wrap;gap:6px;margin:6px 0">
+<select id="gxP"><option value="t">Temperatura 2 m + orvalho</option><option value="q">Umidade: convergência 850 hPa</option><option value="c">CAPE, CIN e PWAT</option><option value="w">Movimento vertical (ômega)</option><option value="s">Cisalhamento e SRH 0–3 km</option><option value="v">Vento e pressão</option></select>
+<select id="gxL"><option value="10">Superfície (10 m)</option><option value="850" selected>850 hPa</option><option value="700">700 hPa</option><option value="500">500 hPa</option><option value="250">250 hPa</option></select>
+<select id="gxH"></select><button type="button" class="primary" id="gxB">CARREGAR</button></div>
+<small id="gxS">Escolha o produto e toque em CARREGAR. O nível vale para ômega e vento.</small>
+<canvas id="gxC" width="480" height="690" style="width:100%;max-width:480px;display:block;background:#123"></canvas>
+<small id="gxI"></small></div>
+<script>
+(()=>{const $=i=>document.getElementById(i),W=-82,N=13,K=10;let at=null,geo=null;
+for(let h=0;h<=120;h+=3)$('gxH').add(new Option('+'+h+' h',h));
+const crop=f=>{const D=CAPE_DOM,step=f.di,rows=Math.round((D.north-D.south)/step)+1,cols=Math.round((D.east-D.west)/step)+1,vals=new Float32Array(rows*cols);
+for(let i=0;i<rows;i++){const r=Math.round((f.lat1-D.south-i*step)/f.dj);for(let j=0;j<cols;j++){const c=Math.round((((D.west+j*step)%360+360)%360-f.lon1)/step);vals[i*cols+j]=r>=0&&r<f.nj?f.values[r*f.ni+((c%f.ni)+f.ni)%f.ni]:NaN;}}return{rows,cols,step,vals};};
+const m=p=>p+' mb',ag=n=>n+' m above ground';
+async function fields(list,fh){const run=await capeFindRun('0p50'),errs=[];
+for(const src of capeSourcesOrdered()){try{const url=capeUrl(src,run,'0p50',fh),ix=await capeHttp(url+'.idx',{},15000);if(!ix.ok)throw Error('índice HTTP '+ix.status);
+const L=(await ix.text()).trim().split('\n').map(x=>x.split(':')),F={};
+await Promise.all(list.map(async([n,v,l])=>{const k=L.findIndex(p=>p[3]===v&&p[4]===l);if(k<0)throw Error(v+' ausente');
+const r=await capeHttp(url,{headers:{Range:'bytes='+L[k][1]+'-'+(L[k+1]?L[k+1][1]-1:'')}},60000);if(r.status!==206)throw Error('GRIB HTTP '+r.status);
+F[n]=crop(parseGrib2Field(await r.arrayBuffer()));}));return{F,run,src:src.id};}catch(e){errs.push(src.id+': '+e.message);}}
+throw Error(errs.join(' | '));}
+function spec(p,l){const uv=(a,b)=>[['u','UGRD',a],['v','VGRD',a]],lv=l==='10'?ag(10):m(l),S=capeSample;
+const kt=1.943844,wind=(F,a,o)=>Math.hypot(S(F.u,a,o),S(F.v,a,o))*kt;
+if(p==='t')return{need:[['t','TMP',ag(2)],['d','DPT',ag(2)]],val:(F,a,o)=>S(F.t,a,o)-273.15,line:(F,a,o)=>S(F.d,a,o)-273.15,int:4,r:[-5,42],txt:'cor: temperatura °C · linhas: orvalho (4 °C)'};
+if(p==='q')return{need:[['h','SPFH',m(850)],...uv(m(850))],arrow:1,r:[-1.5,1.5],div:1,txt:'convergência de umidade, g/kg/h (vermelho = converge)',
+val:(F,a,o)=>{const d=.5,y=d*111320,x=y*Math.cos(a*Math.PI/180),f=(c,a,o)=>S(F.h,a,o)*1000*S(F[c],a,o);return -((f('u',a,o+d)-f('u',a,o-d))/(2*x)+(f('v',a+d,o)-f('v',a-d,o))/(2*y))*3600}};
+if(p==='c')return{need:[['c','CAPE','surface'],['n','CIN','surface'],['w','PWAT','entire atmosphere (considered as a single layer)']],val:(F,a,o)=>S(F.c,a,o),line:(F,a,o)=>S(F.w,a,o),int:10,r:[0,4000],txt:'cor: CAPE J/kg · linhas: PWAT (10 mm)',info:(F,a,o)=>'CIN '+S(F.n,a,o).toFixed(0)+' J/kg · PWAT '+S(F.w,a,o).toFixed(0)+' mm'};
+if(p==='w')return{need:[['w','VVEL',m(l==='10'?850:l)]],val:(F,a,o)=>-S(F.w,a,o),r:[-1.5,1.5],div:1,txt:'−ômega em Pa/s no nível '+(l==='10'?850:l)+' hPa (vermelho = subida)'};
+if(p==='s')return{need:[['u','UGRD',ag(10)],['v','VGRD',ag(10)],['a','UGRD',m(500)],['b','VGRD',m(500)],['h','HLCY','3000-0 m above ground']],val:(F,a,o)=>Math.hypot(S(F.a,a,o)-S(F.u,a,o),S(F.b,a,o)-S(F.v,a,o))*kt,line:(F,a,o)=>S(F.h,a,o),int:100,r:[0,70],txt:'cor: cisalhamento 10 m–500 hPa (kt) · linhas: SRH 0–3 km do GFS (100 m²/s²)',info:(F,a,o)=>'SRH 0–3 km '+S(F.h,a,o).toFixed(0)+' m²/s²'};
+return{need:[...uv(lv),['p','PRMSL','mean sea level']],arrow:1,val:wind,line:(F,a,o)=>S(F.p,a,o)/100,int:4,r:[0,l==='250'?180:l==='500'?100:60],txt:'cor: vento kt ('+(l==='10'?'10 m':l+' hPa')+') · linhas: pressão ao nível do mar (4 hPa)',info:(F,a,o)=>(S(F.p,a,o)/100).toFixed(0)+' hPa'};}
+function color(v,s){let t=Math.max(0,Math.min(1,(v-s.r[0])/(s.r[1]-s.r[0])));if(s.div){const k=Math.abs(t-.5)*2;return 'hsl('+(t>.5?0:220)+',85%,'+(94-50*k)+'%)';}return 'hsl('+(240-240*t)+',75%,48%)';}
+async function borders(){if(geo)return geo;const b='https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_';
+return geo=await Promise.all(['admin_0_countries','admin_1_states_provinces_lines'].map(n=>fetch(b+n+'.geojson').then(r=>r.json()))).catch(()=>null);}
+function draw(){const{F,s}=at,g=$('gxC').getContext('2d'),C=4,NX=480/C,NY=Math.ceil(690/C),prev=[];g.clearRect(0,0,480,690);
+for(let j=0;j<NY;j++){let left;for(let i=0;i<NX;i++){const a=N-(j+.5)*C/K,o=W+(i+.5)*C/K,v=s.val(F,a,o);if(Number.isFinite(v)){g.fillStyle=color(v,s);g.fillRect(i*C,j*C,C,C);}
+if(s.line){const q=Math.floor(s.line(F,a,o)/s.int);if((left!==undefined&&q!==left)||(prev[i]!==undefined&&q!==prev[i])){g.fillStyle='#000';g.fillRect(i*C+1,j*C+1,2,2);}left=prev[i]=q;}}}
+g.strokeStyle='#111';g.lineWidth=.7;const path=c=>{g.beginPath();c.forEach(([x,y],i)=>g[i?'lineTo':'moveTo']((x-W)*K,(N-y)*K));g.stroke();};
+const walk=c=>typeof c[0][0]==='number'?path(c):c.forEach(walk);(geo||[]).forEach(x=>x.features.forEach(f=>walk(f.geometry.coordinates)));
+if(s.arrow)for(let y=20;y<690;y+=30)for(let x=15;x<480;x+=30){const a=N-y/K,o=W+x/K,u=capeSample(F.u,a,o),v=capeSample(F.v,a,o),h=Math.hypot(u,v);if(!(h>1))continue;const dx=u/h*11,dy=-v/h*11;g.beginPath();g.moveTo(x-dx,y-dy);g.lineTo(x+dx,y+dy);g.stroke();g.fillStyle='#000';g.fillRect(x+dx-2,y+dy-2,4,4);}
+g.fillStyle='rgba(0,0,0,.7)';g.fillRect(0,662,480,28);for(let x=0;x<480;x+=4){g.fillStyle=color(s.r[0]+x/480*(s.r[1]-s.r[0]),s);g.fillRect(x,662,4,8);}g.fillStyle='#fff';g.font='11px Arial';g.fillText(s.r[0],3,684);g.fillText(s.r[1],445,684);}
+$('gxB').onclick=async()=>{const b=$('gxB'),S=$('gxS');b.disabled=true;S.textContent='Baixando GFS da NOAA…';
+try{const s=spec($('gxP').value,$('gxL').value),fh=+$('gxH').value,[d]=await Promise.all([fields(s.need,fh),borders()]);at={F:d.F,s};draw();
+S.textContent=s.txt+' · válido '+new Date(+d.run.time+fh*36e5).toISOString().slice(0,16).replace('T',' ')+'Z · '+d.src;}catch(e){S.textContent='Não foi possível carregar: '+e.message;}b.disabled=false;};
+$('gxC').onclick=e=>{if(!at)return;const r=$('gxC').getBoundingClientRect(),o=W+(e.clientX-r.left)/r.width*480/K,a=N-(e.clientY-r.top)/r.height*690/K,{F,s}=at;
+$('gxI').textContent=a.toFixed(1)+', '+o.toFixed(1)+' · valor '+s.val(F,a,o).toFixed(1)+(s.line?' · linha '+s.line(F,a,o).toFixed(1):'')+(s.info?' · '+s.info(F,a,o):'');};
+})();
+</script>
 <div class="mn-grid">
 <div class="mn-item"><b>PRECIPITAÇÃO ACUMULADA</b><span>Produto selecionado · mapas de previsão em milímetros.</span></div>
-<div class="mn-item"><b>TEMPERATURA E PONTO DE ORVALHO</b><span>Próxima integração: campos meteorológicos do GRIB2.</span></div>
-<div class="mn-item"><b>UMIDADE E CONVERGÊNCIA</b><span>Próxima integração: níveis de pressão e convergência de umidade.</span></div>
-<div class="mn-item"><b>CAPE, CIN E PWAT</b><span>Próxima integração: índices convectivos e água precipitável.</span></div>
-<div class="mn-item"><b>MOVIMENTO VERTICAL (OMEGA)</b><span>Próxima integração: levantamento em 850, 700 e 500 hPa.</span></div>
-<div class="mn-item"><b>CISALHAMENTO E SRH</b><span>Próxima integração: perfis de vento e helicidade relativa à tempestade.</span></div>
-<div class="mn-item"><b>VENTO E PRESSÃO</b><span>Próxima integração: vento em superfície e altitude, pressão ao nível do mar.</span></div>
+<div class="mn-item"><b>TEMPERATURA E PONTO DE ORVALHO</b><span>✅ No mapa GFS acima: campos meteorológicos do GRIB2.</span></div>
+<div class="mn-item"><b>UMIDADE E CONVERGÊNCIA</b><span>✅ No mapa GFS acima: níveis de pressão e convergência de umidade.</span></div>
+<div class="mn-item"><b>CAPE, CIN E PWAT</b><span>✅ No mapa GFS acima: índices convectivos e água precipitável.</span></div>
+<div class="mn-item"><b>MOVIMENTO VERTICAL (OMEGA)</b><span>✅ No mapa GFS acima: levantamento em 850, 700 e 500 hPa.</span></div>
+<div class="mn-item"><b>CISALHAMENTO E SRH</b><span>✅ No mapa GFS acima: perfis de vento e helicidade relativa à tempestade.</span></div>
+<div class="mn-item"><b>VENTO E PRESSÃO</b><span>✅ No mapa GFS acima: vento em superfície e altitude, pressão ao nível do mar.</span></div>
 <div class="mn-item"><b>FRAMES DA PREVISÃO</b><span>Controles de animação disponíveis no visualizador oficial do modelo.</span></div>
 </div>
 <div class="mn-note"><b>Transparência dos dados:</b> os mapas são imagens oficiais dos próprios centros, sem intermediários: ECMWF Open Charts (projeção América do Sul) e NOAA/NCEP Model Analyses and Guidance (GFS, setor South America). Nada é recalculado ou simulado aqui. Se o servidor de origem estiver fora do ar ou ainda não tiver publicado a rodada, o painel avisa e você pode abrir o mapa original. As demais variáveis da lista abaixo ainda não foram integradas.</div>
@@ -7898,7 +7953,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 <div class="rs-chart-card">
 <div class="rs-chart-title">SKEW-T / LOG-P · T (vermelho) · Td (verde)</div>
 <canvas aria-label="Diagrama Skew-T" height="1010" id="rsSkewCanvas" width="900"></canvas>
-<div class="rs-chart-empty" id="rsSkewEmpty">Aguardando dados reais da radiossondagem. Cole um arquivo Text: List para gerar o diagrama.</div>
+<div class="rs-chart-empty" id="rsSkewEmpty">Sem sondagem carregada. Use a busca automática (NOAA/IGRA) ou, se ela falhar, cole um arquivo Text: List.</div>
 </div>
 <div class="rs-chart-card">
 <div class="rs-chart-title">HODÓGRAFO · PERFIL DO VENTO</div>
@@ -7966,13 +8021,13 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <section id="cgTempModule" class="cg-nowcasting cg-search-item" data-search-item="1" aria-label="Temperatura e sensação térmica perto de você">
  <div class="cg-nowcasting-card">
   <div class="cg-nowcasting-head"><div><h2>TEMPERATURA E SENSAÇÃO TÉRMICA · PERTO DE VOCÊ</h2>
-   <p>Usa a estação de aeroporto (METAR) mais próxima. Sem estação perto, o CLOUDGOD calcula uma estimativa. Se as estações não responderem, usa o modelo Open-Meteo.</p></div>
+   <p>Usa a estação de aeroporto (METAR) mais próxima. Sem estação perto, o CLOUDGOD calcula uma estimativa. Se as estações não responderem, usa o modelo NOAA GFS.</p></div>
    <div class="cg-nowcasting-actions"><button type="button" class="primary" id="cgTempBtn" onclick="cgTempUpdate()">USAR MINHA LOCALIZAÇÃO</button></div></div>
   <div class="cg-nowcasting-values">
    <div class="cg-nowcast-value"><small>TEMPERATURA</small><div class="cg-nowcast-number" id="cgTempNow">—<em>°C</em></div></div>
    <div class="cg-nowcast-value"><small>SENSAÇÃO TÉRMICA</small><div class="cg-nowcast-number" id="cgTempFeels">—<em>°C</em></div></div>
   </div>
-  <div class="cg-nowcasting-foot"><span id="cgTempStatus" role="status">Toque no botão e permita a localização.</span><span>Observações METAR via IEM (Iowa State). Reserva: Open-Meteo.</span></div>
+  <div class="cg-nowcasting-foot"><span id="cgTempStatus" role="status">Toque no botão e permita a localização.</span><span>Observações METAR via IEM (Iowa State). Reserva: NOAA GFS.</span></div>
  </div>
 </section>
 <script>
@@ -8018,12 +8073,12 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
    throw e;
   }finally{clearTimeout(timer);}
  }
- // Plano B: estimativa de modelo (Open-Meteo) para o ponto exato
+ // Plano B: estimativa de modelo (NOAA GFS) para o ponto exato
  async function estimativa(motivo){
   const j=await baixar('https://api.open-meteo.com/v1/forecast?latitude='+pos.lat.toFixed(3)+'&longitude='+pos.lon.toFixed(3)+'&current=temperature_2m,relative_humidity_2m,wind_speed_10m',15000);
   const a=j.current||{},t=num(a.temperature_2m);
-  if(t===null)throw new Error('sem dado do Open-Meteo');
-  mostrar(t,sensacao(t,num(a.relative_humidity_2m),num(a.wind_speed_10m)),'Estimativa de modelo Open-Meteo (não é medição): '+motivo+'.');
+  if(t===null)throw new Error('sem dado do NOAA GFS');
+  mostrar(t,sensacao(t,num(a.relative_humidity_2m),num(a.wind_speed_10m)),'Estimativa de modelo NOAA GFS (não é medição): '+motivo+'.');
  }
  async function carregar(){
   if(busy||!pos)return;busy=true;
@@ -9341,7 +9396,7 @@ btShowFrame=async function(index){
 };
 // ============================================
 // INDICADOR EXPERIMENTAL DE AMBIENTE FAVORÁVEL A TORNADOS
-// Fonte: Open-Meteo GFS. Não representa probabilidade nem alerta oficial.
+// Fonte: NOAA GFS. Não representa probabilidade nem alerta oficial.
 // ============================================
 let tornadoRiskEnabled=false;
 let tornadoRiskBusy=false;
@@ -9502,7 +9557,7 @@ async function refreshTornadoRisk(){
  const url=`${TORNADO_RISK_API}?latitude=${encodeURIComponent(latitudes)}&longitude=${encodeURIComponent(longitudes)}&hourly=${hourly}&forecast_days=7&timezone=auto&wind_speed_unit=kmh`;
  try{
   const response=await fetch(url,{signal:tornadoRiskAbort.signal,cache:"no-store"});
-  if(!response.ok)throw new Error(`Open-Meteo HTTP ${response.status}`);
+  if(!response.ok)throw new Error(`NOAA GFS HTTP ${response.status}`);
   const result=await response.json();
   const datasets=Array.isArray(result)?result:[result];
   if(!datasets.length)throw new Error("O modelo não retornou pontos.");
@@ -9530,7 +9585,7 @@ async function refreshTornadoRisk(){
   }).addTo(tornadoRiskLayer);
   if(tornadoRiskEnabled)tornadoRiskLayer.addTo(map);
   tornadoRiskLastRun=Date.now();
-  status.textContent=`Campo contínuo interpolado em ${valid}/${points.length} pontos. Maior índice amostrado: ${highest}/8. Modelo: GFS/Open-Meteo.`;
+  status.textContent=`Campo contínuo interpolado em ${valid}/${points.length} pontos. Maior índice amostrado: ${highest}/8. Modelo: NOAA GFS.`;
   document.getElementById("tornadoRiskDetails").textContent=
    "Visualização fluida por interpolação espacial dos pontos GFS. Cisalhamento estimado entre 10 m e 500 hPa (~5,6 km) e entre 10 m e 925 hPa (~0,8 km). SRH não está disponível neste cálculo. As transições suaves são interpolação gráfica, não resolução real adicional do modelo.";
  }catch(error){
@@ -9691,7 +9746,7 @@ async function refreshForecastProduct(kind){
   if(idx<0)idx=0;
   renderForecastHour(kind,idx);
   if(usedFallback){
-   status.textContent="Previsão carregada pela rota alternativa Open-Meteo com GFS Seamless. "+status.textContent;
+   status.textContent="Previsão carregada pela rota alternativa NOAA GFS. "+status.textContent;
   }
  }catch(error){
   if(error.name!=="AbortError"){
@@ -9737,7 +9792,7 @@ function toggleTornadoRisk(){
 
 
 // ============================================
-// WIND BARBS · barbelas de vento (NOAA GFS via Open-Meteo)
+// WIND BARBS · barbelas de vento (NOAA GFS
 // ============================================
 let windBarbEnabled=false;
 let windBarbBusy=false;
@@ -9816,7 +9871,7 @@ function renderWindBarbs(index){
  });
  if(windBarbEnabled&&!map.hasLayer(windBarbLayer))windBarbLayer.addTo(map);
  document.getElementById("windBarbStatus").textContent=shown
-  ?`${shown} barbelas · vento máximo amostrado ${maxKt.toFixed(0)} kt (${(maxKt*1.852).toFixed(0)} km/h). Fonte: NOAA GFS via Open-Meteo.`
+  ?`${shown} barbelas · vento máximo amostrado ${maxKt.toFixed(0)} kt (${(maxKt*1.852).toFixed(0)} km/h). Fonte: NOAA GFS.`
   :"Sem dados de vento neste horário.";
 }
 function shiftWindBarbHour(delta){if(windBarbData)renderWindBarbs(windBarbIndex+delta);}
@@ -14729,7 +14784,7 @@ function clearRadiosonde(){
  document.getElementById("rsTableWrap").hidden=true;{const q=document.getElementById("rsIndices");if(q)q.innerHTML="";}
  document.getElementById("rsTableBody").innerHTML="";
  document.getElementById("rsMetrics").innerHTML='<div class="rs-metric"><b>NÍVEIS LIDOS</b><span>—</span></div><div class="rs-metric"><b>PRESSÃO MÍNIMA</b><span>—</span></div><div class="rs-metric"><b>TEMPERATURA SUPERFÍCIE</b><span>—</span></div><div class="rs-metric"><b>TOPO DO PERFIL</b><span>—</span></div>';
- document.getElementById("rsSkewEmpty").textContent="Aguardando dados reais da radiossondagem. Cole um arquivo Text: List para gerar o diagrama.";
+ document.getElementById("rsSkewEmpty").textContent="Sem sondagem carregada. Use a busca automática (NOAA/IGRA) ou, se ela falhar, cole um arquivo Text: List.";
  document.getElementById("rsHodoEmpty").textContent="O hodógrafo será desenhado quando houver direção e velocidade do vento nos níveis da sondagem.";
  document.getElementById("rsStatus").textContent="Gráficos limpos. Nenhum dado de sondagem está carregado.";
  const a=document.getElementById("rsSkewCanvas").getContext("2d");a.clearRect(0,0,900,1010);
@@ -15038,7 +15093,7 @@ function parseIGRAStationFile(text,stationId){
    const speedMS=rsValidNumber(line.slice(46,51),10);
    if(p!==null&&p>0&&temp!==null){
     current.rows.push({
-     p,z,temp,dew:dpdp===null?null:temp-dpdp,
+     p,z,temp,dew:dpdp!==null?temp-dpdp:(rh>0?(g=>243.5*g/(17.67-g))(Math.log(rh/100)+17.67*temp/(243.5+temp)):null),
      rh,dir,speed:speedMS===null?null:speedMS*1.943844,
      speedMS
     });
@@ -15049,8 +15104,11 @@ function parseIGRAStationFile(text,stationId){
  return soundings.filter(s=>s.rows.length>=4);
 }
 async function fetchIGRAStationYear(stationId,year){
- const url=`https://www.ncei.noaa.gov/data/integrated-global-radiosonde-archive/access/data-y2d/${stationId}-data-beg${year}.txt.zip`;
- const response=await fetch(url,{cache:"no-store"});
+ const base="https://www.ncei.noaa.gov/data/integrated-global-radiosonde-archive/access/";
+ // tenta o arquivo recente (ano pedido e anterior) e depois o histórico completo
+ const urls=[`${base}data-y2d/${stationId}-data-beg${year}.txt.zip`,`${base}data-y2d/${stationId}-data-beg${year-1}.txt.zip`,`${base}data-por/${stationId}-data.txt.zip`];
+ let response;
+ for(const url of urls){response=await fetch(url,{cache:"no-store"});if(response.ok)break;}
  if(!response.ok)throw new Error(`NOAA respondeu HTTP ${response.status} para ${year}.`);
  const blob=await response.blob();
  const JSZip=await loadJSZipLibrary();
@@ -16303,7 +16361,7 @@ const values=points.map(p=>({...p,value:cgSk.at(F.field,p.lat,p.lon)/100}));
    }
    pressureLayer.clearLayers();
    const isobarSegments=drawIsobars(values,rows,cols);
-   extrema.forEach(p=>L.marker([p.lat,p.lon],{icon:pressureIcon(p.kind,p.value),keyboard:false}).bindPopup(`<b>${p.kind==="high"?"HIGH PRESSURE · ALTA":"LOW PRESSURE · BAIXA"}</b><br>Pressão: ${fmt(p.value,1)} hPa<br>Região: América do Sul e Atlântico próximo ao Brasil<br>Fonte: NOAA GFS via Open-Meteo`).addTo(pressureLayer));
+   extrema.forEach(p=>L.marker([p.lat,p.lon],{icon:pressureIcon(p.kind,p.value),keyboard:false}).bindPopup(`<b>${p.kind==="high"?"HIGH PRESSURE · ALTA":"LOW PRESSURE · BAIXA"}</b><br>Pressão: ${fmt(p.value,1)} hPa<br>Região: América do Sul e Atlântico próximo ao Brasil<br>Fonte: NOAA GFS`).addTo(pressureLayer));
    lastPressureFetch=Date.now();
    const highs=extrema.filter(p=>p.kind==="high").length,lows=extrema.filter(p=>p.kind==="low").length;
    pressureStatus.textContent=`Isóbaras: ${isobarSegments} linha(s) contínua(s) · ${highs} centro(s) H · ${lows} centro(s) L · ${new Date(times[ti]+"Z").toLocaleString("pt-BR")} · pressão ao nível do mar (hPa).`;
@@ -16410,7 +16468,7 @@ const values=points.map(p=>({...p,value:cgSk.at(F.field,p.lat,p.lon)/100}));
   const dailyText=`Para ${coordinateLabel}, em ${new Date(day+"T12:00:00").toLocaleDateString("pt-BR")}, a análise diária do NOAA GFS mostra CAPE máximo de ${fmtMetric(peakCape," J/kg")} por volta de ${peakCapeHour}; CIN variando de ${fmtMetric(strongestCap," a ")} a ${fmtMetric(weakestCap," J/kg")}; Lifted Index mínimo de ${fmtMetric(minOf(dayLi)," °C",1)}. A umidade média prevista em 700/500 hPa é ${fmtMetric(mean700,"%",0)} / ${fmtMetric(mean500,"%",0)}. ${dailyPotential} ${dailyCloud} A precipitação horária máxima no ponto é ${fmtMetric(peakRain," mm/h",1)} por volta de ${peakRainHour}; soma das taxas horárias do dia (referência aproximada, não acumulado oficial): ${fmtMetric(dailyRainTotal," mm",1)}. A precipitação horária máxima no campo de pancadas (showers) é ${fmtMetric(maxOf(dayShowers)," mm/h",1)}. A janela de maior atenção indicada pelo GFS é próxima aos horários de pico acima; confirme o deslocamento e a iniciação das células com radar/nowcasting CPTEC, previsão convectiva PREVOTS e avisos oficiais INMET. Esta é uma previsão pontual para a coordenada selecionada, não para o Brasil inteiro.`;
   put("bulletinDailyTechnical",dailyText);
   const sourceNode=document.getElementById("bulletinSourceStatus");if(sourceNode)sourceNode.innerHTML=`<b>NOAA/GFS:</b> dados numéricos consultados automaticamente para ${coordinateStatus}.<br><b>BRASIL · CPTEC WRF 7 km / MONAN:</b> produtos oficiais disponíveis para comparação; os campos GRIB não estão ingeridos automaticamente nesta rotina.<br><b>CPTEC · radar/nowcasting:</b> use o radar regional disponível no aplicativo para confirmar células observadas; não é previsão numérica pontual.<br><b>INMET:</b> avisos oficiais devem ser conferidos para o município/região; não há feed de alertas integrado a este boletim.<br><b>PREVOTS:</b> previsão convectiva complementar para comparação regional; o mapa não é convertido em valores automáticos no ponto GPS.`;
-  put("bulletinStatus",`Boletim local gerado com NOAA GFS via Open-Meteo · ${new Date(location.time).toLocaleString("pt-BR")} · ${coordinateStatus} · ${available}/3 índices principais disponíveis. Data diária: ${day}.`);
+  put("bulletinStatus",`Boletim local gerado com NOAA GFS · ${new Date(location.time).toLocaleString("pt-BR")} · ${coordinateStatus} · ${available}/3 índices principais disponíveis. Data diária: ${day}.`);
  }
  window.refreshInstabilityPanel=async function(){
 const b=document.getElementById("instabilityRefresh"),set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
@@ -16474,7 +16532,7 @@ async function refreshBulletinData(){const status={};
     const out=document.getElementById("cgNowcastStatus");
     if(out)out.textContent="Atmosfera atualizada, mas faltam um ou mais campos para calcular o índice.";
    }
-   status.textContent=`Parâmetros carregados · ${new Date(times[index]).toLocaleString("pt-BR")} · centro ${lat}°, ${lon}° · NOAA GFS via Open-Meteo.`;
+   status.textContent=`Parâmetros carregados · ${new Date(times[index]).toLocaleString("pt-BR")} · centro ${lat}°, ${lon}° · NOAA GFS.`;
    const bulletinLocation={lat:Number(center.lat),lon:Number(center.lng),time:times[index],shear};
    setupBulletinDatePicker(h,bulletinLocation,index);
    renderProfessionalBulletin(h,index,bulletinLocation);
@@ -18089,7 +18147,7 @@ async function getJson(url,tries){
   const ctl=new AbortController(),t=setTimeout(()=>ctl.abort(),40000);
   try{
    const r=await fetch(url,{signal:ctl.signal,cache:'no-store'});
-   if(!r.ok){const e=new Error('Open-Meteo HTTP '+r.status);e.status=r.status;throw e;}
+   if(!r.ok){const e=new Error('NOAA GFS HTTP '+r.status);e.status=r.status;throw e;}
    return await r.json();
   }catch(e){
    lastErr=e.name==='AbortError'?new Error('tempo esgotado'):e;
@@ -18316,7 +18374,7 @@ async function generate(){
   state.cells=out;state.gen=Date.now();state.step=step;state.nextTry=0;
   save();draw();
   const top=out.reduce((m,c)=>Math.max(m,...c.s),0);
-  setStatus('Previsão gerada em '+fmtUtc(state.gen)+' · '+out.length+' pontos a cada '+step+'° · maior STP: '+top.toFixed(2)+'. Fonte: NOAA GFS via Open-Meteo.');
+  setStatus('Previsão gerada em '+fmtUtc(state.gen)+' · '+out.length+' pontos a cada '+step+'° · maior STP: '+top.toFixed(2)+'. Fonte: NOAA GFS.');
  }catch(e){
   state.nextTry=Date.now()+10*60000;
   setStatus('Falha ao gerar o STP: '+(e&&e.message?e.message:'erro de conexão')+'.'+(state.cells.length?' O mapa anterior foi mantido.':'')+' Nova tentativa automática em 10 min.');
@@ -19706,7 +19764,7 @@ async function avAuto(){const m=nm('#cgAvMsg');m.textContent='Consultando avisos
 nm('#cgAvSel').onchange=showAv;nm('#cgAvRe').onclick=avAuto;nm('#cgAvPng').onclick=()=>dl(nm('#cgAvCv'),'aviso-poligono.png');
 window.cgOn_cgAvisoModal=avAuto;
 /* ---- ALTITUDE · CARTA SIGWX AUTOMÁTICA ---- */
-modal('cgSigModal','ALTITUDE · CARTA SIGWX AUTOMÁTICA SFC/FL250','Gerada sozinha: células convectivas (STSC/REDEMET) + pressão (GFS/Open-Meteo) · atualiza a cada 10 min',
+modal('cgSigModal','ALTITUDE · CARTA SIGWX AUTOMÁTICA SFC/FL250','Gerada sozinha: células convectivas (STSC/REDEMET) + pressão (NOAA GFS) · atualiza a cada 10 min',
  '<div class="cgp-row"><button class="secondary" id="cgSgRe">ATUALIZAR</button><button class="primary" id="cgSgPng">BAIXAR PNG</button></div><canvas id="cgSgCv" width="1290" height="980"></canvas><div class="cgp-warn" id="cgSgMsg"></div>');
 let GJ=null,sgT=null,sgBusy=false;
 async function sgGeo(){if(GJ)return GJ;for(const f of ['50m','110m']){try{const r=await fetch('https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@master/geojson/ne_'+f+'_admin_0_countries.geojson');if(r.ok){GJ=await r.json();return GJ}}catch(e){}}return null}
@@ -19719,7 +19777,7 @@ async function sgCells(){const r=await fetch(STSC_API+'?'+new URLSearchParams({a
   const cy=all.reduce((s,p)=>s+p[0],0)/all.length,cx=all.reduce((s,p)=>s+p[1],0)/all.length;out.push({la:cy,lo:cx,r:Math.max(1,Math.max(...all.map(p=>Math.hypot(p[0]-cy,p[1]-cx)))+.7),n:all.length})}
  return out}
 async function sgPress(){const la=[12,5.5,-1,-7.5,-14,-20.5,-27,-33.5,-40],lo=[-80,-73,-66,-59,-52,-45,-38,-31,-24,-17,-10],Q=[];la.forEach(y=>lo.forEach(x=>Q.push([y,x])));
- const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+Q.map(q=>q[0]).join(',')+'&longitude='+Q.map(q=>q[1]).join(',')+'&current=pressure_msl&timezone=UTC');if(!r.ok)throw Error('Open-Meteo HTTP '+r.status);
+ const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+Q.map(q=>q[0]).join(',')+'&longitude='+Q.map(q=>q[1]).join(',')+'&current=pressure_msl&timezone=UTC');if(!r.ok)throw Error('NOAA GFS HTTP '+r.status);
  const j=await r.json(),v=(Array.isArray(j)?j:[j]).map(o=>o.current&&o.current.pressure_msl),W=lo.length,out=[];
  for(let a=1;a<la.length-1;a++)for(let b=1;b<W-1;b++){const c=v[a*W+b];if(!Number.isFinite(c))continue;const nb=[];for(let i=-1;i<=1;i++)for(let k=-1;k<=1;k++)if(i||k)nb.push(v[(a+i)*W+b+k]);if(nb.some(n=>!Number.isFinite(n)))continue;
   if(nb.every(n=>c<n))out.push({t:'L',la:la[a],lo:lo[b],v:c});else if(nb.every(n=>c>n))out.push({t:'H',la:la[a],lo:lo[b],v:c})}
@@ -19741,7 +19799,7 @@ async function sgDraw(){if(sgBusy)return;sgBusy=true;const m=nm('#cgSgMsg'),x=nm
  const d=new Date(),MO=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'][d.getUTCMonth()],hh=String(d.getUTCHours()).padStart(2,'0');
  x.fillStyle='#fff';x.fillRect(800,770,466,175);x.strokeStyle='#000';x.lineWidth=2;x.strokeRect(800,770,466,175);x.fillStyle='#000';x.font='bold 26px Arial';x.fillText('CLOUDGOD - BRASIL',1033,805);
  x.font='bold 16px Arial';x.fillText('CHART : SFC/FL250 · AUTOMÁTICA',1033,832);x.fillText('OBS : '+hh+'UTC  '+String(d.getUTCDate()).padStart(2,'0')+' - '+MO+' - '+d.getUTCFullYear(),1033,855);
- x.font='bold 11px Arial';['CARTA AUTOMÁTICA EXPERIMENTAL · NÃO OFICIAL','CB: DETECÇÕES STSC/REDEMET · ISOL/OCNL/FRQ PELA DENSIDADE','H/L: PRESSÃO GFS (OPEN-METEO) · TOPOS E BASES N/D','PARA OPERAÇÃO, USE A SIGWX OFICIAL DO CIMAER'].forEach((t,i)=>x.fillText(t,1033,885+i*16));
+ x.font='bold 11px Arial';['CARTA AUTOMÁTICA EXPERIMENTAL · NÃO OFICIAL','CB: DETECÇÕES STSC/REDEMET · ISOL/OCNL/FRQ PELA DENSIDADE','H/L: PRESSÃO NOAA GFS · TOPOS E BASES N/D','PARA OPERAÇÃO, USE A SIGWX OFICIAL DO CIMAER'].forEach((t,i)=>x.fillText(t,1033,885+i*16));
  m.textContent='Gerada às '+hh+'UTC · '+cells.length+' área(s) de CB · '+pr.length+' centro(s) H/L.'+(notes.length?' Aviso: '+notes.join('; ')+'.':'')}
  catch(e){m.textContent='Falha ao gerar a carta: '+e.message}finally{sgBusy=false}}
 nm('#cgSgRe').onclick=sgDraw;nm('#cgSgPng').onclick=()=>dl(nm('#cgSgCv'),'sigwx-automatica.png');
@@ -22620,7 +22678,7 @@ window.selectProduct=function(){off(false);return prev.apply(this,arguments);};
 <script>
 /* CLOUDGOD · aba AVIAÇÃO — METAR, SPECI, TAF, SIGMET, PIREP etc.
    Fontes: REDEMET/DECEA (usa a mesma API_KEY do projeto), NOAA Aviation Weather Center,
-   NOAA SWPC e Open-Meteo (GFS). Produtos sem feed público aberto mostram a fonte oficial. */
+   NOAA SWPC e NOAA GFS. Produtos sem feed público aberto mostram a fonte oficial. */
 (function(){
 'use strict';
 var p2=function(n){return String(n).padStart(2,'0')};
@@ -23001,7 +23059,7 @@ H.windtemp=async function(c){
     if(dd==null)return;
     lines.push(l[1]+'   '+String(Math.round(dd)%360).padStart(3,'0')+'/'+String(Math.round(ss)).padStart(3,'0')+'KT   '+(tt>=0?'+':'')+Math.round(tt)+' °C');
   });
-  res.source='NOAA GFS via Open-Meteo · válido '+tm[best].replace('T',' ')+'Z';
+  res.source='NOAA GFS · válido '+tm[best].replace('T',' ')+'Z';
   res.blocks=[{head:'WIND/TEMP · '+c.icao+' ('+pos[0].toFixed(2)+', '+pos[1].toFixed(2)+')',text:lines.join('\n')}];
   res.note='Perfil de vento e temperatura do modelo GFS no ponto do aeródromo, convertido de níveis de pressão para FL aproximados. Não é o WINTEM oficial emitido pelo centro mundial de previsão de área (WAFC).';
   return res;
@@ -23595,7 +23653,9 @@ header :is(h1,small,.status){color:#fff!important}
 #f2{position:fixed;inset:0;z-index:100000;background:#fff;color:#0a1a3f;font:12px Arial,sans-serif;display:flex;flex-direction:column}
 #f2[hidden]{display:none}
 #f2 .top{display:flex;justify-content:space-between;align-items:center;padding:8px 10px;background:linear-gradient(100deg,#1d4ed8,#0b2a6f);border-bottom:2px solid #1d4ed8}
-#f2map{flex:1;min-height:0;background:#e8eefb}
+#f2map{flex:1 1 0;min-height:45vh;background:#e8eefb}
+#f2 .ctl{max-height:40vh;overflow-y:auto}#f2 .ctl label{margin:0}
+#f2Diag{display:block;padding:3px 8px;background:#fff7d6;color:#0a1a3f;font:11px Arial,sans-serif}
 #f2 .ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:center;padding:9px 9px calc(9px + env(safe-area-inset-bottom,0px));background:#eef4ff}
 #f2 input[type=range]{flex:1;min-width:110px;accent-color:#3b82f6}
 #f2 label{display:flex;gap:4px;align-items:center}
@@ -23610,6 +23670,7 @@ header :is(h1,small,.status){color:#fff!important}
 <div id="f2" hidden role="dialog" aria-label="Nowcasting F2">
  <div class="top"><b>NOWCASTING F2 · CLOUDGOD V3.1</b><button type="button" id="f2Close" aria-label="Fechar">✕</button></div>
  <div id="f2map"></div>
+ <small id="f2Diag">Mapa: abrindo…</small>
  <div class="ctl">
   <button type="button" id="f2Play">▶</button><input type="range" id="f2Time" min="0" max="0" value="0" aria-label="Horário"><b id="f2Clock">--:--</b>
   <label><input type="checkbox" id="f2R" checked>Radar</label><label><input type="checkbox" id="f2S" checked>Satélite IR</label><label><input type="checkbox" id="f2E">Estações</label>
@@ -23816,19 +23877,29 @@ async function prever(p){
  try{
   const j=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.wrap().lng.toFixed(3)}&current=temperature_2m,relative_humidity_2m,wind_speed_10m&minutely_15=precipitation&forecast_minutely_15=8&timezone=auto`)).json();
   const c=j.current,v=j.minutely_15.precipitation,h=j.minutely_15.time,tot=v.reduce((a,x)=>a+(x||0),0),max=Math.max(1,...v);
-  pop.setContent(`<b>Próximas 2 h: ${tot?tot.toFixed(1)+' mm de chuva':'sem chuva prevista'}</b><div class="f2bars">${v.map((x,i)=>`<i style="height:${(x||0)/max*100}%" title="${h[i].slice(11)}: ${x} mm"></i>`).join('')}</div>${h[0].slice(11)} – ${h[7].slice(11)}<br>${c.temperature_2m} °C · UR ${c.relative_humidity_2m}% · vento ${c.wind_speed_10m} km/h<br><small>Estimativa de modelo (Open-Meteo)</small>`);
+  pop.setContent(`<b>Próximas 2 h: ${tot?tot.toFixed(1)+' mm de chuva':'sem chuva prevista'}</b><div class="f2bars">${v.map((x,i)=>`<i style="height:${(x||0)/max*100}%" title="${h[i].slice(11)}: ${x} mm"></i>`).join('')}</div>${h[0].slice(11)} – ${h[7].slice(11)}<br>${c.temperature_2m} °C · UR ${c.relative_humidity_2m}% · vento ${c.wind_speed_10m} km/h<br><small>Estimativa de modelo (NOAA GFS)</small>`);
  }catch(e){pop.setContent('Previsão indisponível agora.')}
 }
-function fundo(){
- const v=$('f2Base').value,meu=v==='painel';
- const url=meu?baseMapLayer._url:`https://{s}.basemaps.cartocdn.com/${v}/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16`;
+function diag(t){$('f2Diag').textContent=t}
+/* mapa base com reserva: se o primeiro não entregar os blocos, passa para o próximo */
+const RESERVAS=['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}','https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'];
+function fundo(n=0){
+ const v=$('f2Base').value;
+ let url=`https://{s}.basemaps.cartocdn.com/${v}/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16`;
+ if(n)url=RESERVAS[n-1];
+ else if(v==='painel'){try{url=baseMapLayer._url||RESERVAS[0]}catch(e){url=RESERVAS[0]}}
  base?.remove();
- base=L.tileLayer(url,{maxZoom:19,zIndex:0,attribution:meu?baseMapLayer.options.attribution:'© OpenStreetMap © CARTO'}).addTo(map);
+ let ok=0,falha=0;
+ const camadaBase=base=L.tileLayer(url,{maxZoom:19,zIndex:0,attribution:'© OpenStreetMap · CARTO · Esri'});
+ const info=()=>{const t=map.getSize();diag(`Mapa ${t.x}×${t.y} · blocos ${ok} ok, ${falha} com falha · fonte ${n+1}`)};
+ camadaBase.on('tileload',()=>{ok++;info()}).on('tileerror',()=>{falha++;info();if(!ok&&falha===4&&n<RESERVAS.length&&base===camadaBase)setTimeout(()=>fundo(n+1),0)});
+ camadaBase.addTo(map);info();
 }
 function parar(){clearInterval(timer);timer=0;$('f2Play').textContent='▶'}
 function criar(){
  const h=location.hash.match(/f2=([\d.]+)\/(-?[\d.]+)\/(-?[\d.]+)/);
- map=L.map('f2map').setView(h?[+h[2],+h[3]]:[-14,-52],h?+h[1]:4);
+ // leaflet-rotate acessa options.rotate durante a inicialização; passe opções mesmo sem usar rotação no F2.
+  map=L.map('f2map',{rotate:false}).setView(h?[+h[2],+h[3]]:[-14,-52],h?+h[1]:4);
  fundo();
  est=L.layerGroup().addTo(map);L.control.scale({imperial:false}).addTo(map);
  const painel=map.createPane('f2radar');painel.style.zIndex=350;painel.style.pointerEvents='none';
@@ -23842,7 +23913,8 @@ function criar(){
  carregar();estacoes();
  setInterval(()=>{if(!$('f2').hidden&&!timer){carregar();estacoes()}},3e5);
 }
-function abrir(){$('f2').hidden=false;if(!window.L){$('f2Msg').textContent='Mapa não carregou.';return}map?(map.invalidateSize(),fundo()):criar()}
+function abrir(){$('f2').hidden=false;if(!window.L){$('f2Msg').textContent='Mapa não carregou.';return}try{map?(map.invalidateSize(),fundo()):criar();setTimeout(()=>map.invalidateSize(),300)}catch(e){diag('Erro no mapa: '+e.message)}}
+addEventListener('error',e=>{if(!$('f2').hidden&&e.message)diag('Erro: '+e.message+' (linha '+e.lineno+')')});
 $('f2Open').onclick=abrir;
 $('f2Close').onclick=()=>{parar();$('f2').hidden=true;history.replaceState(null,'',location.pathname+location.search)};
 $('f2Play').onclick=()=>{if(timer)return parar();$('f2Play').textContent='❚❚';timer=setInterval(avancar,+$('f2Vel').value)};
@@ -23850,7 +23922,7 @@ $('f2Time').oninput=()=>{parar();mostrar()};
 $('f2R').onchange=$('f2S').onchange=$('f2Op').oninput=mostrar;
 $('f2E').onchange=$('f2Var').onchange=()=>map&&marcar();
 $('f2Vel').onchange=()=>{if(timer){parar();$('f2Play').click()}};
-$('f2Base').onchange=()=>map&&fundo();
+$('f2Base').onchange=()=>map&&fundo(0);
 $('f2Gps').onclick=()=>navigator.geolocation?.getCurrentPosition(g=>{const p=L.latLng(g.coords.latitude,g.coords.longitude);map.setView(p,8);prever(p)},()=>$('f2Msg').textContent='Localização não permitida.');
 $('f2Med').onclick=e=>{medir=!medir;e.target.classList.toggle('on',medir);pts=[];linha?.remove();$('f2Msg').textContent=medir?'Toque no 1º ponto':''};
 if(location.hash.startsWith('#f2='))addEventListener('load',abrir);
@@ -25189,7 +25261,7 @@ async function carregar(){
    '<b>Umidade:</b> orvalho '+n(pico.td,1)+' °C · 700 hPa '+n(pico.r7)+'%<br>'+
    '<b>Cisalhamento:</b> superfície–500 hPa '+n(pico.s6)+' km/h · superfície–850 hPa '+n(pico.s1)+' km/h → '+org+'<br>'+
    '<b>Gatilhos:</b> '+(pico.gat.join(', ')||'nenhum claro')+'<br>'+
-   '<small>Estimativa simplificada (GFS via Open-Meteo), não é aviso oficial.</small>';
+   '<small>Estimativa simplificada (NOAA GFS), não é aviso oficial.</small>';
   }
   }catch(e){out.textContent='Falha na consulta: '+e.message;}
  finally{busy=false;}
@@ -25549,7 +25621,7 @@ function capes(h,i){
 }
 const $=id=>document.getElementById(id),pct=x=>(100*x).toFixed(1).replace('.',',')+'%';
 const place=()=>{const c=window.map.getCenter().wrap();return [c.lat.toFixed(1),c.lng.toFixed(1)];};
-const get=async(host,q)=>{let r;for(let t=0;;t++){r=await fetch(host+'?'+q+'&timezone=GMT&wind_speed_unit=ms');if(r.status!==429||t>=3)break;await new Promise(ok=>setTimeout(ok,65000));}if(!r.ok)throw Error('Open-Meteo HTTP '+r.status);return (await r.json()).hourly;};
+const get=async(host,q)=>{let r;for(let t=0;;t++){r=await fetch(host+'?'+q+'&timezone=GMT&wind_speed_unit=ms');if(r.status!==429||t>=3)break;await new Promise(ok=>setTimeout(ok,65000));}if(!r.ok)throw Error('NOAA GFS HTTP '+r.status);return (await r.json()).hourly;};
 /* preditores no instante i; null se faltar algum dado */
 function row(h,i,cin,pc){
  if(pc===null)return null;
@@ -25797,5 +25869,6 @@ host.addEventListener('click',e=>{
 },true);
 })();
 </script>
+<p style="text-align:center;font:11px Arial,sans-serif;color:#1e3a8a;margin:12px">Dados NOAA GFS entregues pela API <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</p>
 </body>
 </html>
