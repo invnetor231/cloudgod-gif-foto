@@ -340,12 +340,10 @@ body.economy .economy-toggle{display:block}
 body.economy .distance-card{top:72px;left:12px}
 body.economy .leaflet-control-attribution{font-size:8px!important}
 body.economy .map-head{display:none}
-body.economy ~ .footer{display:none!important}
+body.economy .footer{display:none!important}
 
 /* A qualidade do raster é processada em canvas antes de chegar ao Leaflet. */
 .leaflet-image-layer,.leaflet-radar-raster{image-rendering:auto;filter:none;}
-body.render-turbo .leaflet-radar-raster{image-rendering:pixelated;will-change:opacity;transform:translateZ(0)}
-body.render-turbo .leaflet-image-layer{image-rendering:auto;transform:translateZ(0)}
 
 /* ACABAMENTO VISUAL CLOUDGOD · painel meteorológico */
 :root{
@@ -25798,6 +25796,8 @@ init();
 })();
 </script>
 <style id="cg-chat-topo">
+.cg-chat-header .cg-chat-tabs button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.65)!important;color:#fff}
+.cg-chat-header .cg-chat-tabs button.active{background:#fff;border-color:#fff!important;color:#1d4ed8}
 #cgPrivateChat .cg-chat-header{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;height:auto!important;min-height:0;padding:12px!important}
 #cgPrivateChat .cg-chat-header :is(b,small){color:#fff!important}
 #cgPrivateChat .cg-chat-close{position:static;margin:0;width:36px;height:36px;padding:0;background:#fff!important;color:#0a1a3f!important;font-size:20px}
