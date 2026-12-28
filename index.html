@@ -7794,6 +7794,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 <section class="mn-panel" id="ifsPuro">
 <style>#ifsPuro{padding:14px;color:#0a1a3f}#ifsPuro select,#ifsPuro button{padding:10px;border:1px solid #1d4ed8;border-radius:8px;background:#fff;color:#0a1a3f;font-weight:700;margin:0 4px 6px 0;width:auto;max-width:100%}#ifpImg{display:block;width:100%!important;height:auto!important;object-fit:contain}</style>
 <h2>IFS PURO · ECMWF</h2>
+<div role="note" style="margin:8px 0;padding:14px;background:#ffe600;color:#000;border:3px solid #d60000;border-radius:10px;font:900 18px/1.35 Arial,sans-serif;text-align:center">⚠️ PARA FUNCIONAR O IFS APERTA DUAS VEZES O BOTÃO DE CARREGAR IFS!!!!</div>
 <select id="ifpCampo" aria-label="Produto">
 <option value="medium-mslp-rain">Chuva e pressão</option><option value="medium-rain-acc">Chuva acumulada</option><option value="medium-rain-rate">Taxa de chuva</option><option value="medium-2t-dp">Temperatura e orvalho 2 m</option><option value="medium-mslp-wind850">Pressão e vento 850 hPa</option><option value="medium-mslp-wind200">Pressão e vento 200 hPa</option><option value="medium-z500-t850">500 hPa e temperatura 850 hPa</option><option value="medium-bulk-shear">Cisalhamento</option><option value="medium-tcw">Água na coluna</option>
 </select><button type="button" id="ifpGo">Carregar IFS</button>
@@ -7803,7 +7804,7 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
 </section>
 <script>
 (()=>{const q=id=>document.getElementById(id);let pedido=0,ligado=false;
-async function carregar(){
+async function carregar(repetido){
  ligado=true;const n=++pedido,id=q('ifpCampo').value,h=+q('ifpH').value;
  q('ifpMsg').textContent=`Carregando +${h} h…`;
  let erro='';
@@ -7823,9 +7824,10 @@ async function carregar(){
    return;
   }catch(e){erro=e.message;if(n!==pedido)return}
  }
+ if(!repetido){setTimeout(()=>{if(n===pedido)carregar(true)},1500);return}
  q('ifpImg').hidden=true;q('ifpMsg').textContent='O ECMWF não entregou a carta: '+erro+'.';
 }
-q('ifpGo').onclick=carregar;q('ifpCampo').onchange=q('ifpH').onchange=()=>{if(ligado)carregar()};
+q('ifpGo').onclick=()=>carregar();q('ifpCampo').onchange=q('ifpH').onchange=()=>{if(ligado)carregar()};
 })();
 </script>
 <section class="mn-panel cg-search-item" data-search-item="1" id="modelosNumericos">
