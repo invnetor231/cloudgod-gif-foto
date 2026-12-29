@@ -992,7 +992,7 @@ input[type=range]{accent-color:#3b82f6}
  .startup-orbit-core{width:42px;height:42px;font-size:22px;border-radius:13px}
  .startup-presets-v2{grid-template-columns:1fr}
  .startup-card-v2 .render-preset{min-height:0;display:grid;grid-template-columns:34px 1fr;column-gap:9px;align-items:center;padding:11px}
- .startup-card-v2 .preset-icon{grid-row:span 3;margin:0}
+ .startup-card-v2 .preset-icon{grid-row:span 4;margin:0}
  .startup-card-v2 .render-preset strong{margin:0}
  .startup-card-v2 .render-preset small{min-height:0}
  .startup-card-v2 .render-preset em{margin-top:4px}
@@ -1440,7 +1440,7 @@ window.cgCapesTabela=async tbody=>{
 };
 })();
 </script>
-<style>body.render-ultra #map .leaflet-radar-raster,body.render-realgod #map .leaflet-radar-raster{image-rendering:pixelated!important}</style>
+<style>body.render-ultra #map .leaflet-radar-raster{image-rendering:pixelated!important}</style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute;pointer-events:none" aria-hidden="true" focusable="false"><defs>
@@ -25397,7 +25397,7 @@ html{scroll-behavior:auto}
 <style>
 #cgDock{display:flex;flex-wrap:wrap;gap:8px;margin:10px}
 #cgDock:empty{display:none}
-body.economy #f2Btns{bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+body.economy #f2Btns{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
 #cgDock>#cgLiveLauncher,#cgDock>#cgPublicChatLauncher,#cgDock>#f2Btns{position:static;flex:1 1 140px;margin:0;box-shadow:none}
 #cgDock>#f2Btns button{width:100%;border-radius:10px}
 </style>
@@ -25796,6 +25796,10 @@ init();
 })();
 </script>
 <style id="cg-chat-topo">
+#cgEco .top .x,#cgEco .top .tabs button{color:#fff!important;background:transparent!important}
+#cgEco .top .x{border-color:rgba(255,255,255,.65)!important;padding:0!important}
+#cgEco .top .tabs button.on{border-bottom:3px solid #fff!important}
+#tsa header{color:#fff}
 .cg-chat-header .cg-chat-tabs button{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.65)!important;color:#fff}
 .cg-chat-header .cg-chat-tabs button.active{background:#fff;border-color:#fff!important;color:#1d4ed8}
 #cgPrivateChat .cg-chat-header{display:grid!important;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px;height:auto!important;min-height:0;padding:12px!important}
