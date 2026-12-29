@@ -25669,7 +25669,7 @@ function capes(h,i){
 }
 const $=id=>document.getElementById(id),pct=x=>(100*x).toFixed(1).replace('.',',')+'%';
 const place=()=>{const c=window.map.getCenter().wrap();return [c.lat.toFixed(1),c.lng.toFixed(1)];};
-const get=async(host,q)=>{let r;for(let t=0;;t++){r=await fetch(host+'?'+q+'&timezone=GMT&wind_speed_unit=ms');if(r.status!==429||t>=3)break;await new Promise(ok=>setTimeout(ok,65000));}if(!r.ok)throw Error('NOAA GFS HTTP '+r.status);return (await r.json()).hourly;};
+const get=async(host,q)=>{let r;for(let t=0;;t++){try{r=await fetch(host+'?'+q+'&timezone=GMT&wind_speed_unit=ms');if(r.status!==429&&r.status<500){if(!r.ok)throw Error('Open-Meteo HTTP '+r.status);return (await r.json()).hourly;}if(t>=3)throw Error('Open-Meteo HTTP '+r.status);}catch(e){if(!(e instanceof TypeError))throw e;r=null;if(t>=3)throw Error('sem conexão com '+new URL(host).hostname+' (Failed to fetch)');}await new Promise(ok=>setTimeout(ok,r&&r.status===429?65000:3000*(t+1)));}};
 /* preditores no instante i; null se faltar algum dado */
 function row(h,i,cin,pc){
  if(pc===null)return null;
@@ -25711,10 +25711,11 @@ function check(w,X,Y,t){
  const on=k=>k[0]>=30&&k[1]/k[0]>=.97,m={...t,err:bins.reduce((a,k)=>a+Math.abs(k[0]-k[1]),0)/X.length,n:X.length,no,yes,noOn:on(no),yesOn:on(yes)};
  m.ok=m.noOn||m.yesOn;return m;
 }
-async function calibrate(){
+async function calibrate(info){
  const [lat,lon]=place(),day=d=>new Date(Date.now()-d*864e5).toISOString().slice(0,10);
  const f={},o={time:[],precipitation:[]};
- for(const [a,b] of [[1102,738],[737,373],[372,7]]){
+ for(let a=1102;a>=7;a-=92){
+  const b=Math.max(7,a-91);info(Math.round(100*(1102-a)/1096));
   const d=`latitude=${lat}&longitude=${lon}&start_date=${day(a)}&end_date=${day(b)}`;
   const x=await get('https://historical-forecast-api.open-meteo.com/v1/forecast',d+'&models=gfs_seamless&hourly='+VP);
   const y=await get('https://archive-api.open-meteo.com/v1/archive',d+'&models=era5&hourly=precipitation');
@@ -25776,7 +25777,7 @@ function init(){
   if(busy||Date.now()-(failed[key]||0)<6e5)return;
   busy=true;info.textContent='Calibrando automaticamente…';
   if(foot)foot.textContent=oldFoot;
-  try{mem=await calibrate();try{localStorage.setItem(KEY,JSON.stringify(mem));}catch(e){}}
+  try{mem=await calibrate(p=>{if(!off)info.textContent='Calibrando automaticamente… '+p+'% do histórico';});try{localStorage.setItem(KEY,JSON.stringify(mem));}catch(e){}}
   catch(e){failed[key]=Date.now();if(!off)info.textContent='Calibração não concluída: '+e.message;}
   busy=false;
   if(model())await show();else if(place().join()!==key)auto();
