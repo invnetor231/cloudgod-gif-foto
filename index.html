@@ -6587,18 +6587,20 @@ const skSay=t=>{$('gmSkSt').textContent=t;};
  const panelOn=()=>{const p=$('gdfWrf');return !!p&&p.offsetParent!==null;};
  // ---- MÉTODO GDF-TR: volume 3D direto do NOAA GFS oficial (GRIB2 via AWS/Google/Azure/NOMADS), sem radar, sem Open-Meteo e sem nuvem simulada ----
  const LV=[1000,925,850,700,600,500,400,300,250,200,150,100],NP=11,ZT=15000;
+window.cgGfsPoints=gfsPoints;
  function ensureReal(force){if(dlBusy)return;const key=$('gdfArea').value+'|'+selKey()+'|'+trN();if(rl&&!force)return;if(!force&&RGkey===key&&Date.now()-RGt<(RG?(trN()>1?36e5:6e5):3e4))return;loadReal(key);}
  const fin=x=>Number.isFinite(x)&&Math.abs(x)<1e10?x:0;
  function gSamp(f,la,lo){const o=new Float32Array(la.length);for(let m=0;m<la.length;m++){const x=(((lo[m]%360)+360)%360-f.lon1)/f.di,y=(f.lat1-la[m])/f.dj,i0=Math.floor(x),j0=Math.max(0,Math.min(f.nj-2,Math.floor(y))),fx=x-i0,fy=y-j0,q=(i,j)=>f.values[j*f.ni+(((i%f.ni)+f.ni)%f.ni)];
    o[m]=(q(i0,j0)*(1-fx)+q(i0+1,j0)*fx)*(1-fy)+(q(i0,j0+1)*(1-fx)+q(i0+1,j0+1)*fx)*fy;}return o;}
- async function gfsPoints(la,lo,runIn,fhIn){
+ async function gfsPoints(la,lo,runIn,fhIn,ordem){
   if(typeof capeFindRun!=='function'||typeof parseGrib2Field!=='function')throw new Error('leitor GRIB2 da NOAA indisponível nesta página');
   const run=runIn||await capeFindRun('0p50'),fh=fhIn!=null?fhIn:cl(Math.round((Date.now()-run.time)/36e5/3)*3,0,384),errs=[];
-   for(const res of ['0p50','0p25'])for(const src of capeSourcesOrdered()){try{
+   for(const res of ordem||['0p50','0p25'])for(const src of capeSourcesOrdered()){try{
    const url=capeUrl(src,run,res,fh),ix=await capeHttp(url+'.idx',{},15000);
    if(!ix.ok)throw new Error('índice HTTP '+ix.status);
    const L=(await ix.text()).split(/\r?\n/).filter(x=>x.trim()).map(x=>x.split(':')),off=L.map(p=>Number(p[1])),want=[];
-   for(const [v,l] of [['PRES','surface']].concat(LV.flatMap(p=>['HGT','UGRD','VGRD','VVEL','CLWMR','ICMR','TCDC'].map(v=>[v,p+' mb'])))){const k=L.findIndex(p=>p[3]===v&&p[4]===l);if(k>=0)want.push(k);}
+   L.forEach(p=>{if(p[3]==='CLMR')p[3]='CLWMR';}); /* o índice do GFS chama a água de nuvem de CLMR */
+  for(const [v,l] of [['PRES','surface']].concat(LV.flatMap(p=>['HGT','UGRD','VGRD','VVEL','CLWMR','ICMR','TCDC'].map(v=>[v,p+' mb'])))){const k=L.findIndex(p=>p[3]===v&&p[4]===l);if(k>=0)want.push(k);}
    if(want.length<40)throw new Error('níveis de pressão ausentes no índice');
     if(!L.some(p=>(p[3]==='CLWMR'||p[3]==='TCDC')&&/ mb$/.test(p[4])))throw new Error('nuvem isobárica ausente ('+[...new Set(L.filter(p=>/CLW|ICMR|CWAT|TCDC/.test(p[3])).map(p=>p[3]+' '+p[4]))].slice(0,4).join(', ')+')');
    const groups=[];for(const k of [...new Set(want)].sort((a,b)=>a-b)){const g=groups[groups.length-1];if(g&&g[g.length-1]===k-1)g.push(k);else groups.push([k]);}
@@ -19658,6 +19660,7 @@ function ncParse(buf){const v=new DataView(buf),u=new Uint8Array(buf);let p=4;
   for(let k=0;k<N;k++){const q=V.b+(V.rec?Math.floor(k/per)*rs+(k%per)*s:k*s);let x=V.t===1?v.getInt8(q):V.t===3?v.getInt16(q):V.t===4?v.getInt32(q):V.t===5?v.getFloat32(q):v.getFloat64(q);out[k]=(x===fv||x===V.A.missing_value?.[0])?NaN:x*sf+ao}
   return{sh,data:out}};
  return{dims,g,vars,read}}
+window.cgNcParse=ncParse;
 /* ---- Carta de radar (REDEMET, sem backend) ---- */
 window.cgReconSat=()=>areaStart&&areaEnd?launchAreaCloud3D():openCloudGod3DCurrentView();
 modal('cgVolModal','CARTA METEOROLÓGICA · RADAR (REDEMET)','Gerada sozinha a partir dos cortes MAXCAPPI e CAPPI 5,5 / 7,3 km · atualiza a cada 5 min',
@@ -25929,47 +25932,6 @@ init();
 /* cantos ao girar: cor escura no lugar do branco, sem custo */
 #map{background:#2b331f!important}
 </style>
-<script id="cg-medir-linha">
-(()=>{
-const base=document.getElementById('areaModeButton');if(!base||typeof map==='undefined')return;
-const R=6371.0088,rad=Math.PI/180,n=(v,d=2)=>v.toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d});
-const btn=document.createElement('button');btn.type='button';btn.className='primary';btn.style.cssText='width:100%;margin-top:7px';
-btn.textContent='📏 MEDIR A ÁREA • EM LINHA';base.after(btn);
-const layer=L.layerGroup(),box=map.getContainer(),host=box.parentElement;
-const bar=document.createElement('div');
-bar.style.cssText='position:absolute;left:8px;right:8px;bottom:80px;z-index:10000;display:none;background:#fff;color:#0b2a6f;border:2px solid #0b2a6f;border-radius:10px;padding:8px;font:bold 13px Arial;text-align:center';
-bar.innerHTML='<div></div><button type="button" data-a="undo">↶ DESFAZER</button> <button type="button" data-a="clear">APAGAR</button> <button type="button" data-a="exit">SAIR</button>';
-box.appendChild(bar);L.DomEvent.disableClickPropagation(bar);
-let on=false,pts=[],down=null;
-const area=()=>Math.abs(pts.reduce((s,a,i)=>{const b=pts[(i+1)%pts.length];return s+(b.lng-a.lng)*rad*(2+Math.sin(a.lat*rad)+Math.sin(b.lat*rad));},0))*R*R/2;
-function draw(){
- layer.clearLayers();let total=0;
- if(pts.length>2)L.polygon(pts,{stroke:false,fillColor:'#ffd400',fillOpacity:.22,interactive:false}).addTo(layer);
- pts.forEach((p,i)=>{
-  if(i){const d=map.distance(pts[i-1],p)/1000;total+=d;
-   L.polyline([pts[i-1],p],{color:'#ffd400',weight:3,interactive:false}).bindTooltip(n(d,1)+' km',{permanent:true,direction:'center'}).addTo(layer);}
-  L.circleMarker(p,{radius:5,color:'#0b2a6f',fillColor:'#fff',fillOpacity:1,interactive:false}).addTo(layer);
- });
- if(pts.length>2)L.polyline([pts[pts.length-1],pts[0]],{color:'#ffd400',weight:2,dashArray:'6 6',interactive:false}).addTo(layer);
- bar.firstChild.textContent=pts.length<2?'Toque no mapa para marcar os pontos da linha.':'Linha: '+n(total)+' km'+(pts.length>2?' · Área fechada: '+n(area())+' km²':'');
-}
-function set(v){
- on=v;btn.textContent=v?'SAIR DA MEDIÇÃO EM LINHA':'📏 MEDIR A ÁREA • EM LINHA';
- bar.style.display=v?'block':'none';box.style.cursor=v?'crosshair':'';
- if(v){if(typeof areaMode!=='undefined'&&areaMode)toggleAreaMode();layer.addTo(map);draw();}
-}
-btn.onclick=()=>set(!on);
-bar.onclick=e=>{const a=e.target.dataset.a;if(a==='undo')pts.pop();if(a==='clear'||a==='exit'){pts=[];}if(a==='exit'){set(false);layer.remove();return;}if(a)draw();};
-host.addEventListener('pointerdown',e=>down=[e.clientX,e.clientY],true);
-/* captura o toque antes das outras ferramentas do mapa */
-host.addEventListener('click',e=>{
- if(!on||!box.contains(e.target)||bar.contains(e.target)||e.target.closest('.leaflet-control'))return;
- e.stopPropagation();
- if(down&&Math.hypot(e.clientX-down[0],e.clientY-down[1])>8)return;
- pts.push(map.mouseEventToLatLng(e).wrap());draw();
-},true);
-})();
-</script>
 <p style="text-align:center;font:11px Arial,sans-serif;color:#1e3a8a;margin:12px">Dados NOAA GFS entregues pela API <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> (CC BY 4.0)</p>
 <style>
 body.cg-live-gate-active #cgLivePanel{align-items:center;padding:28px 18px;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 800' fill='none' stroke='%237dd3fc' stroke-opacity='.22'%3E%3Cpath d='M-40 170C80 60 250 90 330 190S420 340 470 330M-40 215C90 115 230 135 300 230S390 400 470 385M-40 265C90 180 205 185 265 275S360 465 470 445M-40 640C80 560 190 590 270 680S390 760 470 720M-40 690C70 620 170 650 240 730S330 830 420 830'/%3E%3C/svg%3E") center/cover,radial-gradient(120% 70% at 80% 0,#2563c9,transparent 65%),linear-gradient(175deg,#0b2a66,#071536 60%,#030a1f)!important}
@@ -26146,5 +26108,1342 @@ html body :is(.cptec-radar-legend,.lightning-legend) :not(i,b[style],span[style]
 html body section.map-card>.map-head:not(#_){padding-top:58px!important}
 html body #ifsPuro [role=note]:not(#_){background:#fff!important;color:#000!important;-webkit-text-fill-color:#000;border-color:#fff!important}
 </style>
+<style id="cg-novos-css">
+html body .cgn-modal{position:fixed;inset:0;z-index:2147483000;background:#000d;display:none;align-items:flex-start;justify-content:center;padding:10px;overflow:auto}
+.cgn-modal.open{display:flex}
+.cgn-win{width:min(940px,100%);margin:auto;background:#000;color:#fff;border:1px solid #777;border-radius:14px;padding:12px;font:12px Arial,sans-serif}
+.cgn-head{display:flex;gap:10px;justify-content:space-between;align-items:flex-start}
+.cgn-head strong{display:block;font-size:14px;letter-spacing:1px}.cgn-head small{display:block;color:#bbb;margin-top:3px}
+.cgn-row{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:8px 0}
+html body .cgn-btn:not(#_){background:#000!important;color:#fff!important;border:1px solid #777!important;border-radius:8px;padding:9px 11px;font:bold 11px Arial,sans-serif;cursor:pointer;width:auto;margin:0}
+html body .cgn-btn.forte:not(#_){background:#fff!important;color:#000!important;-webkit-text-fill-color:#000!important;border-color:#fff!important}
+html body .cgn-btn:disabled{opacity:.4}
+html body :is(.cgn-win,#cgnCard) :is(select,input[type=text]):not(#_){background:#000!important;color:#fff!important;border:1px solid #777!important;border-radius:8px;padding:8px;font:12px Arial,sans-serif;max-width:100%}
+.cgn-stage{border:1px solid #444;border-radius:10px;overflow:hidden;background:#05080d}
+canvas.cgn-3d{display:block;width:100%;cursor:grab}
+.cgn-slider{display:flex;gap:10px;align-items:center;margin:10px 0;font-weight:bold;letter-spacing:.6px}
+.cgn-slider span{width:130px;flex:none}.cgn-slider input{flex:1;min-width:0}.cgn-slider b{width:56px;text-align:right;flex:none}
+.cgn-nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:6px;margin:8px 0}
+.cgn-nums div{border:1px solid #444;border-radius:8px;padding:8px}.cgn-nums b{display:block;font-size:16px}.cgn-nums span{color:#bbb;font-size:9px;letter-spacing:.6px}
+.cgn-nota{color:#bbb;font-size:10px;line-height:1.5;margin-top:6px}
+#cgnCard{position:absolute;left:8px;bottom:80px;width:min(340px,calc(100% - 16px));max-height:min(62%,460px);overflow:auto;z-index:10001;display:none;background:#000;color:#fff;border:1px solid #fff;border-radius:12px;padding:9px;font:12px Arial,sans-serif;cursor:default;text-align:left}
+#cgnCard.on{display:block}
+html body #cgnCard.fora{position:static!important;width:auto;max-width:none;max-height:none;margin:10px}#cgnCard.min .cgn-card-b{display:none}
+.cgn-card-h{display:flex;gap:6px;align-items:center}.cgn-card-h strong{flex:1;font-size:11px;letter-spacing:.8px}
+html body #cgnCard .cgn-card-h .cgn-btn:not(#_){padding:5px 9px}
+.cgn-card-b>*{margin-top:7px}.cgn-big{font-weight:bold;font-size:13px}
+.cgn-legenda-legend{display:flex;flex-wrap:wrap;gap:8px;font-size:10px}
+.cgn-legenda-legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:4px;vertical-align:-1px}
+.cgn-seta{background:none;border:0;text-align:center;pointer-events:none}
+.cgn-seta i{display:block;font:bold 22px/22px Arial;font-style:normal;color:#fff;text-shadow:0 0 4px #000,0 0 2px #000}
+.cgn-seta small{display:block;font:bold 9px/10px Arial;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
+.cgn-pin{background:none;border:0}
+.cgn-pin i{display:grid;place-items:center;width:28px;height:28px;border-radius:50%;border:2px solid #000;color:#000;font:bold 15px Arial;font-style:normal;box-shadow:0 0 0 2px #fff}
+.cgn-pop{max-width:240px;overflow-wrap:anywhere}.cgn-pop img{display:block;max-width:100%;border-radius:8px;margin:6px 0}
+.cgn-prod{cursor:pointer}
+html body .cgn-row select:not(#_),html body #cgnCard .cgn-row select:not(#_){width:auto!important;flex:1 1 150px;margin:0}
+html body #cgnCard label:not(#_){color:#fff!important;-webkit-text-fill-color:#fff;display:flex;gap:6px;align-items:center;font-size:11px}
+html body #cgnCard input[type=checkbox]:not(#_){width:auto;margin:0}
+html body #cgnCard input[type=text]:not(#_){width:100%;box-sizing:border-box}
+html body #cgnCard input[type=file]:not(#_){width:100%;background:#000!important;color:#fff!important;border:0!important;padding:0;font-size:11px}
+html body #cgnCard input[type=file]::file-selector-button{background:#000;color:#fff;border:1px solid #777;border-radius:8px;padding:8px 10px;margin-right:8px;font:bold 11px Arial}
+</style>
+<script id="cg-novos-js">
+/* ================= CLOUDGOD · NOVOS PRODUTOS ================= */
+(function () {
+"use strict";
+const map = window.map, L = window.L;
+if (!map || !L) return;
+
+const RAD = Math.PI / 180, KM_LAT = 110.57, KM_LON = 111.32;
+const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+const num = (v, d = 1) => Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const hora = t => new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+const idade = t => Math.max(0, Math.round((Date.now() - t) / 60000));
+const el = (tag, props, ...kids) => {
+  const e = document.createElement(tag);
+  Object.entries(props || {}).forEach(([k, v]) => {
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e[k] = v;
+    else e.setAttribute(k, v);
+  });
+  kids.forEach(c => c != null && e.append(c));
+  return e;
+};
+
+/* ---------- rede: direto primeiro, depois os mesmos proxies que o site já usa ---------- */
+async function baixar(url, tipo, ms = 30000) {
+  let erro;
+  const rotas = [url, 'https://corsproxy.io/?url=' + encodeURIComponent(url), 'https://api.allorigins.win/raw?url=' + encodeURIComponent(url)];
+  for (const u of rotas) {
+    const c = new AbortController(), t = setTimeout(() => c.abort(), ms);
+    try {
+      const r = await fetch(u, { signal: c.signal, cache: 'no-store' });
+      if (r.status === 404) { const e = Error('HTTP 404'); e.nao = true; throw e; }
+      if (!r.ok) throw Error('HTTP ' + r.status);
+      return await r[tipo]();
+    } catch (e) { erro = e; if (e.nao) break; }
+    finally { clearTimeout(t); }
+  }
+  throw erro;
+}
+
+/* ================= cálculos ================= */
+const DBZ = [[5, '#6fd3ff'], [15, '#2f8cff'], [25, '#27c25a'], [35, '#f4e04d'], [45, '#f59a2b'], [55, '#e0342f'], [65, '#c21fb8'], [75, '#ffffff']];
+function corDbz(d) {
+  if (!(d >= 5)) return null;
+  let c = DBZ[0][1];
+  for (const s of DBZ) if (d >= s[0]) c = s[1];
+  return c;
+}
+/* água condensada (g/m³) pela relação Z-M usada no VIL; teto de 56 dBZ para o granizo não inflar */
+const aguaLiquida = d => 3.44e-3 * Math.pow(10, Math.min(d, 56) / 10 * 4 / 7);
+
+function dentroPoligono(x, y, p) {
+  let d = false;
+  for (let i = 0, j = p.length - 1; i < p.length; j = i++)
+    if ((p[i][1] > y) !== (p[j][1] > y) && x < (p[j][0] - p[i][0]) * (y - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) d = !d;
+  return d;
+}
+const areaPlana = p => Math.abs(p.reduce((s, a, i) => { const b = p[(i + 1) % p.length]; return s + a[0] * b[1] - b[0] * a[1]; }, 0)) / 2;
+function areaGeo(pts) {
+  return Math.abs(pts.reduce((s, a, i) => {
+    const b = pts[(i + 1) % pts.length];
+    return s + (b.lng - a.lng) * RAD * (2 + Math.sin(a.lat * RAD) + Math.sin(b.lat * RAD));
+  }, 0)) * 6371.0088 * 6371.0088 / 2;
+}
+
+/* ================= volumes de radar · INPE/BDC (CAPPI 2 a 16 km) ================= */
+const STAC = 'https://data.inpe.br/bdc/stac/v1/collections/br-weather-radar-cappi-1/items';
+let listaCache = { t: 0, v: null };
+async function listarVolumes(forcar) {
+  if (!forcar && listaCache.v && Date.now() - listaCache.t < 120000) return listaCache.v;
+  const iso = d => d.toISOString().slice(0, 19) + 'Z', agora = Date.now();
+  const faixa = iso(new Date(agora - 3 * 36e5)) + '/' + iso(new Date(agora + 9e5));
+  const radares = new Map();
+  let url = STAC + '?limit=200&datetime=' + faixa;
+  for (let pg = 0; pg < 6 && url; pg++) {
+    const j = await baixar(url, 'json');
+    (j.features || []).forEach(f => {
+      const a = f.assets && f.assets.cappi15l, p = f.properties || {};
+      if (!a || !f.bbox) return;
+      const id = p.owner + '/' + p.radar;
+      if (!radares.has(id)) radares.set(id, []);
+      radares.get(id).push({ id, t: Date.parse(p.datetime), url: a.href, bbox: f.bbox });
+    });
+    const n = (j.links || []).find(l => l.rel === 'next');
+    if (!n) break;
+    const u = new URL(n.href, url);
+    u.searchParams.set('limit', '200'); u.searchParams.set('datetime', faixa);
+    url = u.href;
+  }
+  radares.forEach(v => v.sort((a, b) => b.t - a.t));
+  if (!radares.size) throw Error('o INPE não publicou volumes nas últimas 3 horas');
+  listaCache = { t: Date.now(), v: radares };
+  return radares;
+}
+/* radares ordenados: primeiro os que cobrem o ponto, do mais perto ao mais longe */
+function radaresPara(radares, lat, lng) {
+  return [...radares.values()].map(v => {
+    const [w, s, e, n] = v[0].bbox;
+    return { v, cobre: lng >= w && lng <= e && lat >= s && lat <= n, d: Math.hypot(((w + e) / 2 - lng) * Math.cos(lat * RAD), (s + n) / 2 - lat) };
+  }).sort((a, b) => (b.cobre - a.cobre) || (a.d - b.d));
+}
+async function abrirNetcdf(buf) {
+  if (String.fromCharCode(...new Uint8Array(buf, 0, 3)) === 'CDF' && window.cgNcParse) { /* NetCDF clássico */
+    const nc = window.cgNcParse(buf), v = {};
+    ['dbz', 'z0', 'z', 'altitude', 'level', 'latitude', 'lat', 'y0', 'y'].forEach(k => { if (nc.vars[k]) { const r = nc.read(k); v[k] = { shape: r.sh, data: r.data }; } });
+    return v;
+  }
+  const h5 = (await import('https://cdn.jsdelivr.net/npm/h5wasm@0.7.5/dist/esm/hdf5_hl.js')).default, { FS } = await h5.ready;
+  const nome = 'n' + Math.random().toString(36).slice(2) + '.nc';
+  FS.writeFile(nome, new Uint8Array(buf));
+  const f = new h5.File(nome, 'r'), saida = {};
+  ['dbz', 'z0', 'z', 'altitude', 'level', 'latitude', 'lat', 'y0', 'y'].forEach(k => {
+    if (!f.keys().includes(k)) return;
+    const d = f.get(k), at = n => { if (!d.attrs[n]) return null; const x = d.attrs[n].value; return Number(x?.length != null ? x[0] : x); };
+    const sf = at('scale_factor') ?? 1, ao = at('add_offset') ?? 0, fv = at('_FillValue');
+    saida[k] = { shape: d.shape, data: Float32Array.from(d.value, v => Number(v) === fv ? NaN : Number(v) * sf + ao) };
+  });
+  f.close(); FS.unlink(nome);
+  return saida;
+}
+/* grade regular: data[(k*ny+j)*nx+i], j=0 é o SUL */
+function montarGrade(vars, item) {
+  const v = vars.dbz;
+  if (!v) throw Error('o arquivo não tem a variável dbz');
+  const [nz, ny, nx] = v.shape.slice(-3);
+  const eixo = (nomes, n) => nomes.map(k => vars[k]).find(a => a && a.data.length === n);
+  const Z = eixo(['z0', 'z', 'altitude', 'level'], nz), Y = eixo(['latitude', 'lat', 'y0', 'y'], ny);
+  const inverte = Y && Y.data[0] > Y.data[ny - 1];
+  const z = Array.from({ length: nz }, (_, k) => { let a = Z ? Z.data[k] : 2 + k; return a > 100 ? a / 1000 : a; });
+  const data = new Float32Array(nx * ny * nz).fill(NaN);
+  for (let k = 0; k < nz; k++) for (let j = 0; j < ny; j++) {
+    const de = (k * ny + (inverte ? ny - 1 - j : j)) * nx;
+    for (let i = 0; i < nx; i++) { const d = v.data[de + i]; if (d >= 5 && d <= 95) data[(k * ny + j) * nx + i] = d; }
+  }
+  return { nx, ny, nz, z, data, bbox: item.bbox, t: item.t, id: item.id, url: item.url };
+}
+const grades = new Map();
+async function carregarGrade(item) {
+  if (grades.has(item.url)) return grades.get(item.url);
+  const g = montarGrade(await abrirNetcdf(await baixar(item.url, 'arrayBuffer', 45000)), item);
+  grades.set(item.url, g);
+  if (grades.size > 6) grades.delete(grades.keys().next().value);
+  return g;
+}
+/* geometria de uma grade em km locais */
+function geo(g) {
+  const [w, s, e, n] = g.bbox, la0 = (s + n) / 2, lo0 = (w + e) / 2, kx = KM_LON * Math.cos(la0 * RAD);
+  const dx = (e - w) / g.nx * kx, dy = (n - s) / g.ny * KM_LAT;
+  return {
+    la0, lo0, kx, dx, dy,
+    xy: (lat, lng) => [(lng - lo0) * kx, (lat - la0) * KM_LAT],
+    ll: (x, y) => [la0 + y / KM_LAT, lo0 + x / kx],
+    cx: i => (w - lo0) * kx + (i + .5) * dx,
+    cy: j => (s - la0) * KM_LAT + (j + .5) * dy,
+    idx: (lat, lng) => {
+      const i = Math.floor((lng - w) / (e - w) * g.nx), j = Math.floor((lat - s) / (n - s) * g.ny);
+      return i >= 0 && j >= 0 && i < g.nx && j < g.ny ? [i, j] : null;
+    }
+  };
+}
+/* recorta a grade (opcionalmente por um polígono em latlng) e calcula os números da área */
+function recortar(g, poli, min) {
+  const G = geo(g);
+  let i0 = 0, i1 = g.nx - 1, j0 = 0, j1 = g.ny - 1, P = null;
+  if (poli) {
+    P = poli.map(p => G.xy(p.lat, p.lng));
+    const xs = P.map(p => p[0]), ys = P.map(p => p[1]), x0 = G.cx(0), y0 = G.cy(0);
+    i0 = clamp(Math.floor((Math.min(...xs) - x0) / G.dx), 0, g.nx - 1); i1 = clamp(Math.ceil((Math.max(...xs) - x0) / G.dx), 0, g.nx - 1);
+    j0 = clamp(Math.floor((Math.min(...ys) - y0) / G.dy), 0, g.ny - 1); j1 = clamp(Math.ceil((Math.max(...ys) - y0) / G.dy), 0, g.ny - 1);
+  }
+  const nx = i1 - i0 + 1, ny = j1 - j0 + 1, mask = new Uint8Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) mask[j * nx + i] = !P || dentroPoligono(G.cx(i0 + i), G.cy(j0 + j), P) ? 1 : 0;
+  const cel = G.dx * G.dy, niveis = g.z.map(() => 0);
+  let colunas = 0, agua = 0, maxD = 0, topo = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    if (!mask[j * nx + i]) continue;
+    let tem = false;
+    for (let k = 0; k < g.nz; k++) {
+      const d = g.data[(k * g.ny + j0 + j) * g.nx + i0 + i];
+      if (!(d >= min)) continue;
+      tem = true; niveis[k] += cel;
+      if (d > maxD) maxD = d;
+      if (g.z[k] > topo) topo = g.z[k];
+      const dz = g.nz > 1 ? Math.abs(g.z[Math.min(k + 1, g.nz - 1)] - g.z[Math.max(k - 1, 0)]) / (k && k < g.nz - 1 ? 2 : 1) : 1;
+      if (d >= 18) agua += aguaLiquida(d) * cel * dz * 1000; /* g/m³ · km³ -> toneladas */
+    }
+    if (tem) colunas++;
+  }
+  return { g, G, i0, j0, nx, ny, mask, P, niveis, areaEco: colunas * cel, agua, maxD, topo, areaKm2: P ? areaPlana(P) : g.nx * g.ny * cel };
+}
+
+/* ---------- microexplosão: células de tempestade e comparação entre dois volumes ---------- */
+function celulas(g) {
+  const G = geo(g), { nx, ny, nz } = g, forte = new Uint8Array(nx * ny);
+  for (let k = 0; k < nz; k++) for (let q = 0, o = k * nx * ny; q < nx * ny; q++) if (g.data[o + q] >= 45) forte[q] = 1;
+  const visto = new Uint8Array(nx * ny), saida = [];
+  for (let q = 0; q < nx * ny; q++) {
+    if (!forte[q] || visto[q]) continue;
+    const pilha = [q], cols = []; visto[q] = 1;
+    while (pilha.length) {
+      const c = pilha.pop(), i = c % nx, j = (c / nx) | 0; cols.push(c);
+      for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+        const a = i + di, b = j + dj;
+        if (a < 0 || b < 0 || a >= nx || b >= ny) continue;
+        const v = b * nx + a;
+        if (forte[v] && !visto[v]) { visto[v] = 1; pilha.push(v); }
+      }
+    }
+    if (cols.length * G.dx * G.dy < 4) continue;
+    let max = 0, baixo = 0, sx = 0, sy = 0, sz = 0, sw = 0, vil = 0, topo = 0;
+    for (const c of cols) {
+      sx += G.cx(c % nx); sy += G.cy((c / nx) | 0);
+      let v = 0, t = 0;
+      for (let k = 0; k < nz; k++) {
+        const d = g.data[k * nx * ny + c];
+        if (!(d >= 18)) continue;
+        t = g.z[k]; v += aguaLiquida(d) * 1000 * (k + 1 < nz ? g.z[k + 1] - g.z[k] : 1) / 1000;
+        if (d > max) max = d;
+        if (g.z[k] <= 3.5 && d > baixo) baixo = d;
+        if (d >= 45) { const w = Math.pow(10, d / 10); sz += g.z[k] * w; sw += w; }
+      }
+      if (v > vil) { vil = v; topo = t; }
+    }
+    const x = sx / cols.length, y = sy / cols.length, [lat, lng] = G.ll(x, y);
+    saida.push({ lat, lng, area: cols.length * G.dx * G.dy, max, baixo, nucleo: sw ? sz / sw : 0, vil, topo, dens: topo ? vil / topo : 0 });
+  }
+  return saida;
+}
+function sinais(antes, agora) {
+  return agora.map(c => {
+    let p = null, md = 15;
+    for (const a of antes) {
+      const d = Math.hypot((a.lng - c.lng) * KM_LON * Math.cos(c.lat * RAD), (a.lat - c.lat) * KM_LAT);
+      if (d < md) { md = d; p = a; }
+    }
+    const motivos = [];
+    let pontos = 0, desceu = false;
+    if (p && p.max >= 50) {
+      const queda = p.nucleo - c.nucleo;
+      if (queda >= 1) { desceu = true; pontos += 2; motivos.push('núcleo desceu ' + num(queda) + ' km'); }
+      if (c.baixo - p.baixo >= 5) { pontos += 1; motivos.push('eco perto do solo subiu ' + num(c.baixo - p.baixo, 0) + ' dBZ'); }
+      if (p.vil > 5 && c.vil < p.vil * .8) { pontos += 1; motivos.push('água na coluna caiu ' + num((1 - c.vil / p.vil) * 100, 0) + '%'); }
+    }
+    if (c.dens >= 3.5) { pontos += 1; motivos.push('densidade de VIL ' + num(c.dens) + ' g/m³'); }
+    const nivel = desceu && pontos >= 4 ? 'alerta' : desceu && pontos >= 3 ? 'atencao' : 'sem';
+    return Object.assign({}, c, { nivel, motivos, comparada: !!p });
+  });
+}
+
+/* ---------- geada e nevoeiro ---------- */
+function riscoGeada(tmin, vento, nuvem) {
+  if (tmin <= 2 && vento < 10 && nuvem < 40) return 3;
+  if (tmin <= 4 && vento < 15 && nuvem < 70) return 2;
+  if (tmin <= 6 && vento < 15) return 1;
+  return 0;
+}
+function riscoNevoeiro(spread, ur, vento) {
+  if (spread <= 1 && ur >= 95 && vento < 10) return 3;
+  if (spread <= 2 && ur >= 90 && vento < 15) return 2;
+  if (spread <= 3 && ur >= 85 && vento < 10) return 1;
+  return 0;
+}
+function lerFocos(csv) {
+  const linhas = String(csv).trim().split(/\r?\n/), cab = (linhas.shift() || '').toLowerCase().split(',').map(s => s.trim());
+  const a = cab.indexOf('lat'), o = cab.indexOf('lon'), s = cab.indexOf('satelite'), d = cab.indexOf('data');
+  if (a < 0 || o < 0) return [];
+  return linhas.map(l => { const c = l.split(','); return { lat: +c[a], lng: +c[o], sat: c[s] || '', data: c[d] || '' }; })
+    .filter(p => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.lat || p.lng));
+}
+
+/* ================= interface comum ================= */
+function modal(id, titulo, sub, corpo) {
+  const x = el('button', { type: 'button', class: 'cgn-btn', text: '✕ FECHAR' });
+  const m = el('div', { id, class: 'cgn-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': titulo },
+    el('div', { class: 'cgn-win' },
+      el('div', { class: 'cgn-head' }, el('div', {}, el('strong', { text: titulo }), el('small', { text: sub })), x),
+      corpo));
+  document.body.append(m);
+  m.fechar = () => { m.classList.remove('open'); m.aoFechar && m.aoFechar(); };
+  x.onclick = m.fechar;
+  return m;
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') document.querySelectorAll('.cgn-modal.open').forEach(m => m.fechar()); });
+
+/* cartão sobre o mapa */
+const caixaMapa = map.getContainer(), pai = caixaMapa.parentElement;
+const cartao = el('div', { id: 'cgnCard' });
+caixaMapa.append(cartao);
+L.DomEvent.disableClickPropagation(cartao);
+L.DomEvent.disableScrollPropagation(cartao);
+let ativa = null; /* ferramenta de mapa ligada: {nome, parar} */
+function mostrarCartao(titulo, ...partes) {
+  const sair = el('button', { type: 'button', class: 'cgn-btn', text: 'SAIR', onclick: () => desligar() });
+  const min = el('button', { type: 'button', class: 'cgn-btn', text: '—', title: 'Recolher', onclick: () => cartao.classList.toggle('min') });
+  cartao.replaceChildren(el('div', { class: 'cgn-card-h' }, el('strong', { text: titulo }), min, sair), el('div', { class: 'cgn-card-b' }, ...partes));
+  cartao.classList.add('on');
+  posicionar(!!ativa && ativa.nome === 'relatos' && !toque);
+}
+/* relatos ficam abaixo do mapa; o resto continua sobre ele */
+function posicionar(fora) {
+  cartao.classList.toggle('fora', fora);
+  if (fora) (document.getElementById('cgDock') || pai).after(cartao); else caixaMapa.append(cartao);
+}
+function desligar() {
+  const a = ativa; ativa = null;
+  cancelarToque();
+  cartao.classList.remove('on', 'min'); cartao.replaceChildren();
+  if (a && a.parar) a.parar();
+}
+function ligar(nome, parar) {
+  desligar();
+  if (typeof window.toggleAreaMode === 'function' && typeof areaMode !== 'undefined' && areaMode) window.toggleAreaMode();
+  ativa = { nome, parar };
+  cartao.classList.remove('min');
+  caixaMapa.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return ativa;
+}
+
+/* ---------- marcar pontos no mapa (área, linha ou um ponto) ---------- */
+let toque = null, desceu = null;
+const rascunho = L.layerGroup();
+pai.addEventListener('pointerdown', e => { desceu = [e.clientX, e.clientY]; }, true);
+pai.addEventListener('click', e => {
+  if (!toque || !caixaMapa.contains(e.target) || cartao.contains(e.target) || e.target.closest('.leaflet-control')) return;
+  e.stopPropagation();
+  if (desceu && Math.hypot(e.clientX - desceu[0], e.clientY - desceu[1]) > 8) return;
+  toque.add(map.mouseEventToLatLng(e).wrap());
+}, true);
+function cancelarToque() {
+  if (!toque) return;
+  const t = toque; toque = null;
+  rascunho.clearLayers(); rascunho.remove(); caixaMapa.style.cursor = '';
+  t.fim(null);
+}
+/* tipo: 'area' | 'linha' | 'ponto' */
+function marcar(tipo, titulo) {
+  cancelarToque();
+  return new Promise(fim => {
+    const pts = [], info = el('div', { class: 'cgn-big' }), ok = el('button', { type: 'button', class: 'cgn-btn forte', text: 'CONCLUIR' });
+    const entregar = r => { toque = null; rascunho.clearLayers(); rascunho.remove(); caixaMapa.style.cursor = ''; fim(r); };
+    const poligono = () => {
+      if (pts.length !== 2) return pts;
+      const [a, b] = pts;
+      return [a, L.latLng(a.lat, b.lng), b, L.latLng(b.lat, a.lng)]; /* 2 toques = retângulo */
+    };
+    const desenhar = () => {
+      rascunho.clearLayers();
+      const p = tipo === 'area' ? poligono() : pts;
+      if (tipo === 'area' && p.length > 2) L.polygon(p, { color: '#ffd400', weight: 3, fillOpacity: .2, interactive: false }).addTo(rascunho);
+      if (tipo === 'linha' && p.length > 1) L.polyline(p, { color: '#ffd400', weight: 4, interactive: false }).addTo(rascunho);
+      pts.forEach(q => L.circleMarker(q, { radius: 6, color: '#000', fillColor: '#fff', fillOpacity: 1, interactive: false }).addTo(rascunho));
+      ok.disabled = !(tipo === 'area' && pts.length >= 2);
+      info.textContent = tipo === 'area'
+        ? (p.length > 2 ? 'Área: ' + num(areaGeo(p), 1) + ' km²' : 'Toque em 2 cantos opostos para formar o quadrado.')
+        : tipo === 'linha' ? (pts.length ? 'Toque no fim da linha.' : 'Toque no começo da linha, sobre a tempestade.') : 'Toque no local no mapa.';
+    };
+    ok.onclick = () => entregar(poligono());
+    toque = {
+      fim, add: ll => {
+        if (tipo === 'area' && pts.length === 2) pts.length = 0;
+      pts.push(ll); desenhar();
+        if (tipo === 'ponto') entregar(ll);
+        else if (tipo === 'linha' && pts.length === 2) entregar(pts.slice());
+      }
+    };
+    rascunho.addTo(map); caixaMapa.style.cursor = 'crosshair';
+    const desfaz = el('button', { type: 'button', class: 'cgn-btn', text: '↶ DESFAZER', onclick: () => { pts.pop(); desenhar(); } });
+    mostrarCartao(titulo, info, el('div', { class: 'cgn-row' }, desfaz, tipo === 'area' ? ok : null));
+    desenhar();
+  });
+}
+
+/* ================= visor 3D: camadas de refletividade repetidas / nuvem condensada ================= */
+const V = {
+  g: null, R: null, lista: null, radar: '', poli: null, modo: 'camadas',
+  yaw: -.55, pitch: .5, zoom: 1, ex: 8, min: 15, texturas: null, chao: null, chaoKey: '',
+  medir: false, medida: [], timer: 0, req: 0, puffs: null
+};
+const cv = el('canvas', { class: 'cgn-3d' });
+const sel = el('select', { 'aria-label': 'Radar' });
+const selModo = el('select', { 'aria-label': 'Visual' },
+  el('option', { value: 'camadas', text: 'Camadas de refletividade' }), el('option', { value: 'nuvem', text: 'Nuvem condensada' }));
+const inEx = el('input', { type: 'range', min: '1', max: '60', step: '1', value: '8' }), outEx = el('b', { text: '×8' });
+const inMin = el('input', { type: 'range', min: '5', max: '50', step: '5', value: '15' }), outMin = el('b', { text: '15 dBZ' });
+const btMedir = el('button', { type: 'button', class: 'cgn-btn forte', text: '📐 MEDIR ÁREA' });
+const btDesf = el('button', { type: 'button', class: 'cgn-btn', text: '↶' , title: 'Desfazer ponto'});
+const btTopo = el('button', { type: 'button', class: 'cgn-btn', text: 'VISTA DE CIMA' });
+const btCam = el('button', { type: 'button', class: 'cgn-btn', text: 'CÂMERA' });
+const btAt = el('button', { type: 'button', class: 'cgn-btn', text: '↻ ATUALIZAR' });
+const btPng = el('button', { type: 'button', class: 'cgn-btn', text: 'BAIXAR PNG' });
+const btSat = el('button', { type: 'button', class: 'cgn-btn', text: '☁ VER PELO SATÉLITE' });
+const nums = el('div', { class: 'cgn-nums' }), msg3 = el('div', { class: 'cgn-nota' });
+const m3 = modal('cgn3d', 'MAPEAMENTO 3D', 'Radar INPE/BDC · CAPPI de 2 a 16 km · arraste para girar, pinça ou roda para zoom',
+  el('div', {},
+    el('div', { class: 'cgn-row' }, sel, selModo, btAt),
+    el('div', { class: 'cgn-stage' }, cv),
+    el('label', { class: 'cgn-slider' }, el('span', { text: 'EXAGERO VERTICAL' }), inEx, outEx),
+    el('label', { class: 'cgn-slider' }, el('span', { text: 'ECO MÍNIMO' }), inMin, outMin),
+    el('div', { class: 'cgn-row' }, btMedir, btDesf, btTopo, btCam, btSat, btPng),
+    nums, msg3));
+
+const num3 = (rotulo, valor) => el('div', {}, el('b', { text: valor }), el('span', { text: rotulo }));
+
+function texturas() {
+  const R = V.R, g = R.g;
+  V.texturas = g.z.map((_, k) => {
+    const c = document.createElement('canvas'); c.width = R.nx; c.height = R.ny;
+    const x = c.getContext('2d'), im = x.createImageData(R.nx, R.ny);
+    let n = 0;
+    for (let j = 0; j < R.ny; j++) for (let i = 0; i < R.nx; i++) {
+      if (!R.mask[j * R.nx + i]) continue;
+      const d = g.data[(k * g.ny + R.j0 + j) * g.nx + R.i0 + i];
+      if (!(d >= V.min)) continue;
+      const cor = corDbz(d), o = ((R.ny - 1 - j) * R.nx + i) * 4; /* linha 0 da imagem = norte */
+      im.data[o] = parseInt(cor.slice(1, 3), 16); im.data[o + 1] = parseInt(cor.slice(3, 5), 16); im.data[o + 2] = parseInt(cor.slice(5, 7), 16); im.data[o + 3] = 205; n++;
+    }
+    x.putImageData(im, 0, 0);
+    return n ? c : null;
+  });
+  /* pontos da nuvem condensada */
+  let passo = Math.max(1, Math.ceil(Math.sqrt(R.nx * R.ny / 14000))), p = [];
+  for (;; passo++) { /* limita o total de pontos para o celular aguentar */
+  p = [];
+  for (let k = 0; k < g.nz; k++) for (let j = 0; j < R.ny; j += passo) for (let i = 0; i < R.nx; i += passo) {
+    let d = 0;
+    for (let b = 0; b < passo && j + b < R.ny; b++) for (let a = 0; a < passo && i + a < R.nx; a++)
+      if (R.mask[(j + b) * R.nx + i + a]) { const v = g.data[(k * g.ny + R.j0 + j + b) * g.nx + R.i0 + i + a]; if (v > d) d = v; }
+    if (d >= V.min) p.push([R.G.cx(R.i0 + i + (passo - 1) / 2), R.G.cy(R.j0 + j + (passo - 1) / 2), g.z[k], d]);
+  }
+  if (p.length <= 18000) break;
+  }
+  V.puffs = { p, lado: passo * Math.max(R.G.dx, R.G.dy) };
+}
+function dominio() {
+  const R = V.R, x0 = R.G.cx(R.i0) - R.G.dx / 2, y0 = R.G.cy(R.j0) - R.G.dy / 2;
+  return { x0, y0, x1: x0 + R.nx * R.G.dx, y1: y0 + R.ny * R.G.dy };
+}
+/* chão: blocos de satélite reamostrados de Mercator para km locais */
+async function fazerChao() {
+  const R = V.R, D = dominio(), [s, w] = R.G.ll(D.x0, D.y0), [n, e] = R.G.ll(D.x1, D.y1), key = [s, w, n, e].join();
+  if (V.chaoKey === key) return;
+  V.chaoKey = key; V.chao = null;
+  const mx = (lo, z) => (lo + 180) / 360 * 2 ** z, my = (la, z) => (.5 - Math.log((1 + Math.sin(la * RAD)) / (1 - Math.sin(la * RAD))) / (4 * Math.PI)) * 2 ** z;
+  let z = 11;
+  while (z > 2 && (Math.floor(mx(e, z)) - Math.floor(mx(w, z)) + 1) * (Math.floor(my(s, z)) - Math.floor(my(n, z)) + 1) > 25) z--;
+  const tx0 = Math.floor(mx(w, z)), ty0 = Math.floor(my(n, z)), nx = Math.floor(mx(e, z)) - tx0 + 1, ny = Math.floor(my(s, z)) - ty0 + 1;
+  const m = document.createElement('canvas'); m.width = nx * 256; m.height = ny * 256;
+  const x = m.getContext('2d');
+  let ok = 0;
+  await Promise.all(Array.from({ length: nx * ny }, (_, q) => new Promise(fim => {
+    const i = new Image(); i.crossOrigin = 'anonymous';
+    i.onload = () => { x.drawImage(i, (q % nx) * 256, ((q / nx) | 0) * 256); ok++; fim(); };
+    i.onerror = () => fim();
+    i.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${z}/${ty0 + ((q / nx) | 0)}/${tx0 + q % nx}`;
+  })));
+  if (!ok || V.chaoKey !== key) return;
+  const o = document.createElement('canvas'); o.width = 768; o.height = 768;
+  const y = o.getContext('2d');
+  for (let r = 0; r < 768; r++) {
+    const la = n - (r + .5) / 768 * (n - s), sy = (my(la, z) - ty0) * 256;
+    y.drawImage(m, (mx(w, z) - tx0) * 256, sy - .5, (mx(e, z) - mx(w, z)) * 256, 1, 0, r, 768, 1);
+  }
+  V.chao = o; desenhar();
+}
+function camera() {
+  const W = cv.width, H = cv.height, D = dominio(), larg = D.x1 - D.x0, alt = D.y1 - D.y0;
+  const sp = Math.sin(V.pitch), cp = Math.cos(V.pitch), c = Math.cos(V.yaw), s = Math.sin(V.yaw), teto = 16 * V.ex;
+  const diag = Math.hypot(larg, alt);
+  const sc = Math.min(W * .82 / diag, H * .86 / (diag * sp + teto * cp)) * V.zoom;
+  const mx = (D.x0 + D.x1) / 2, my = (D.y0 + D.y1) / 2;
+  const cx = W / 2 + W * .03, cy = H / 2 + sc * teto * cp / 2;
+  const pr = (x, y, z) => {
+    const X = (x - mx) * c - (y - my) * s, Y = (x - mx) * s + (y - my) * c;
+    return [cx + sc * X, cy - sc * (Y * sp + z * V.ex * cp)];
+  };
+  const chaoXY = (px, py) => { const X = (px - cx) / sc, Y = (cy - py) / (sc * sp); return [mx + X * c + Y * s, my - X * s + Y * c]; };
+  return { pr, chaoXY, sc, c, s, sp, cp, D };
+}
+function planoImagem(x, C, img, z) {
+  const { D, sc, c, s, sp } = C, dx = (D.x1 - D.x0) / img.width, dy = (D.y1 - D.y0) / img.height, [e, f] = C.pr(D.x0, D.y1, z);
+  x.setTransform(sc * c * dx, -sc * s * sp * dx, sc * s * dy, sc * c * sp * dy, e, f);
+  x.drawImage(img, 0, 0);
+  x.setTransform(1, 0, 0, 1, 0, 0);
+}
+function contorno(x, C, pts, z, fechar) {
+  x.beginPath();
+  pts.forEach((p, i) => { const a = C.pr(p[0], p[1], z); i ? x.lineTo(a[0], a[1]) : x.moveTo(a[0], a[1]); });
+  if (fechar) x.closePath();
+}
+function desenhar() {
+  const x = cv.getContext('2d'), W = cv.width, H = cv.height;
+  x.setTransform(1, 0, 0, 1, 0, 0);
+  x.fillStyle = '#05080d'; x.fillRect(0, 0, W, H);
+  if (!V.R || !m3.classList.contains('open')) return;
+  const C = camera(), D = C.D, R = V.R, g = R.g, u = Math.max(W / 900, .8 * Math.min(devicePixelRatio || 1, 2));
+  const cantos = [[D.x0, D.y0], [D.x1, D.y0], [D.x1, D.y1], [D.x0, D.y1]];
+  x.imageSmoothingEnabled = true;
+  if (V.chao && V.modo !== 'nuvem') planoImagem(x, C, V.chao, 0);
+  else { contorno(x, C, cantos, 0, true); x.fillStyle = '#12202e'; x.fill(); }
+  contorno(x, C, cantos, 0, true); x.strokeStyle = '#fff'; x.lineWidth = 1.5 * u; x.stroke();
+  if (R.P) { contorno(x, C, R.P, 0, true); x.strokeStyle = '#ffd400'; x.lineWidth = 3 * u; x.stroke(); }
+  const esq = cantos.map(p => ({ p, a: C.pr(p[0], p[1], 0) })).sort((a, b) => a.a[0] - b.a[0])[0].p;
+  if (V.modo === 'camadas') {
+    x.imageSmoothingEnabled = false;
+    g.z.forEach((z, k) => {
+      contorno(x, C, cantos, z, true); x.strokeStyle = V.texturas[k] ? '#ffffff66' : '#ffffff1f'; x.lineWidth = u; x.stroke();
+      if (V.texturas[k]) planoImagem(x, C, V.texturas[k], z);
+    });
+  } else {
+    const { p, lado } = V.puffs, r = Math.max(2, lado * C.sc * 1.15);
+    p.map(q => ({ q, a: C.pr(q[0], q[1], q[2]), f: (q[0] * C.s + q[1] * C.c) * C.cp - q[2] * V.ex * C.sp }))
+      .sort((a, b) => b.f - a.f).forEach(({ q, a }) => {
+        const t = clamp((q[2] - 2) / 12, 0, 1), peso = clamp(R.gfs ? q[3] / .3 : aguaLiquida(q[3]) / 2, 0, 1), cinza = Math.round(135 + 120 * t - 55 * peso);
+        x.fillStyle = `rgba(${cinza},${cinza + 3},${Math.min(255, cinza + 12)},${.18 + .45 * peso})`;
+        x.beginPath(); x.arc(a[0], a[1], r, 0, 6.2832); x.fill();
+      });
+  }
+  /* escala de altura */
+  const base = C.pr(esq[0], esq[1], 0), alto = C.pr(esq[0], esq[1], g.z[g.nz - 1]);
+  x.strokeStyle = '#fff'; x.lineWidth = u; x.beginPath(); x.moveTo(base[0], base[1]); x.lineTo(alto[0], alto[1]); x.stroke();
+  x.fillStyle = '#fff'; x.font = `${11 * u}px Arial`; x.textAlign = 'right';
+  let ultimo = 1e9;
+  g.z.forEach(z => { const a = C.pr(esq[0], esq[1], z); if (ultimo - a[1] > 13 * u) { x.fillText(Math.round(z) + ' km —', a[0] - 3 * u, a[1] + 4 * u); ultimo = a[1]; } });
+  /* medição sobre o chão */
+  if (V.medida.length) {
+    contorno(x, C, V.medida, 0, V.medida.length > 2);
+    if (V.medida.length > 2) { x.fillStyle = '#00e5ff33'; x.fill(); }
+    x.strokeStyle = '#00e5ff'; x.lineWidth = 3 * u; x.stroke();
+    V.medida.forEach(p => { const a = C.pr(p[0], p[1], 0); x.beginPath(); x.arc(a[0], a[1], 5 * u, 0, 6.2832); x.fillStyle = '#fff'; x.fill(); });
+  }
+  /* norte */
+  const n0 = [W - 38 * u, 40 * u], na = [Math.sin(V.yaw), -Math.cos(V.yaw)];
+  x.strokeStyle = '#fff'; x.lineWidth = 2 * u; x.beginPath(); x.moveTo(n0[0] - na[0] * 16 * u, n0[1] - na[1] * 16 * u); x.lineTo(n0[0] + na[0] * 16 * u, n0[1] + na[1] * 16 * u); x.stroke();
+  x.textAlign = 'center'; x.fillText('N', n0[0] + na[0] * 27 * u, n0[1] + na[1] * 27 * u + 4 * u);
+  /* cabeçalho e legenda */
+  x.textAlign = 'left'; x.font = `bold ${15 * u}px Arial`; x.fillText(V.modo === 'camadas' ? 'CLOUDGOD · MAPEAMENTO 3D' : 'CLOUDGOD · NUVEM CONDENSADA', 12 * u, 22 * u);
+  x.font = `${11 * u}px Arial`; x.fillText(R.gfs ? `${g.id} · rodada ${g.rodada}Z · válido ${hora(g.t)} · exagero ×${V.ex}` : `${g.id.replace('/', ' · ')} · ${hora(g.t)} (há ${idade(g.t)} min) · exagero ×${V.ex}`, 12 * u, 39 * u);
+  if (V.modo === 'camadas') DBZ.forEach((l, i) => { x.fillStyle = l[1]; x.fillRect(12 * u + i * 34 * u, H - 30 * u, 34 * u, 9 * u); x.fillStyle = '#fff'; x.fillText(l[0], 12 * u + i * 34 * u, H - 8 * u); });
+  if (V.modo === 'camadas') x.fillText('dBZ', 12 * u + DBZ.length * 34 * u + 6 * u, H - 8 * u);
+}
+function numeros() {
+  const R = V.R;
+  if (!R) { nums.replaceChildren(); return; }
+  if (R.gfs) {
+    nums.replaceChildren(
+      num3('ÁREA', num(R.areaKm2, 0) + ' km²'),
+      num3('COM NUVEM', num(R.areaEco, 0) + ' km²'),
+      num3('ÁGUA + GELO (estim.)', R.agua >= 1e6 ? num(R.agua / 1e6, 2) + ' mi t' : num(R.agua, 0) + ' t'),
+      num3('BASE', R.topo ? num(R.base, 1) + ' km' : '—'),
+      num3('TOPO', R.topo ? num(R.topo, 1) + ' km' : '—'));
+    return;
+  }
+  const tem = V.medida.length > 2;
+  const med = tem ? recortar(R.g, V.medida.map(p => { const [lat, lng] = R.G.ll(p[0], p[1]); return { lat, lng }; }), V.min) : null;
+  const a = med || R;
+  const agua = a.agua >= 1e6 ? num(a.agua / 1e6, 2) + ' mi t' : a.agua >= 1000 ? num(a.agua / 1000, 1) + ' mil t' : num(a.agua, 0) + ' t';
+  nums.replaceChildren(
+    num3(tem ? 'ÁREA MEDIDA NO 3D' : R.P ? 'ÁREA MARCADA' : 'ÁREA DO RADAR', num(a.areaKm2, a.areaKm2 < 100 ? 2 : 0) + ' km²'),
+    num3('COM ECO', num(a.areaEco, 0) + ' km²'),
+    num3('ÁGUA CONDENSADA (estim.)', agua),
+    num3('TOPO DO ECO', a.topo ? num(a.topo, 0) + ' km' : '—'),
+    num3('MÁXIMO', a.maxD ? num(a.maxD, 0) + ' dBZ' : '—'));
+}
+function refazer() {
+  if (V.modo === 'nuvem') { if (V.R?.gfs) { numeros(); desenhar(); } return; }
+  if (!V.g) return;
+  V.R = recortar(V.g, V.poli, V.min);
+  texturas(); numeros(); desenhar(); fazerChao();
+  const R = V.R;
+  msg3.textContent = (R.areaEco ? '' : 'Sem eco acima de ' + V.min + ' dBZ nesta área agora: o radar não vê chuva aqui. Use o satélite para ver nuvens sem chuva. ') +
+    'A água condensada é estimada pela refletividade (gotas e gelo que o radar detecta); gotículas de nuvem sem chuva não entram.' +
+    (V.modo === 'camadas' ? ' Cada plano é um nível de altitude do radar.' : '');
+}
+/* nuvem condensada: água e gelo de nuvem (CLWMR+ICMR) do NOAA GFS, sem radar e sem satélite */
+async function carregarGfs(req) {
+  msg3.textContent = 'Baixando a água de nuvem do NOAA GFS… pode levar um tempo.';
+  try {
+    if (!window.cgGfsPoints) throw Error('leitor do GFS indisponível nesta página');
+    const B = V.poli ? L.latLngBounds(V.poli) : map.getBounds(), bbox = [B.getWest(), B.getSouth(), B.getEast(), B.getNorth()];
+    const nx = 24, ny = 24, nz = 30, z = Array.from({ length: nz }, (_, k) => (k + 1) * .5), la = [], lo = [];
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { la.push(bbox[1] + (j + .5) / ny * (bbox[3] - bbox[1])); lo.push(bbox[0] + (i + .5) / nx * (bbox[2] - bbox[0])); }
+    const { V: F, run, fh, src } = await window.cgGfsPoints(la, lo, null, null, ['0p25', '0p50']);
+    if (req !== V.req) return;
+    if (!Object.keys(F).some(k => k.startsWith('CLWMR|'))) throw Error('o arquivo do GFS veio sem água de nuvem (CLWMR)');
+    const niveis = Object.keys(F).filter(k => k.startsWith('HGT|')).map(k => parseInt(k.slice(4))).sort((a, b) => b - a);
+    const g = { id: 'NOAA GFS ' + (src.endsWith('0p25') ? '0,25°' : '0,50°'), t: +run.time + fh * 36e5, rodada: String(run.hh), bbox, nx, ny, nz, z, data: new Float32Array(nx * ny * nz) };
+    const G = geo(g), p = [];
+    let colunas = 0, agua = 0, topo = 0, base = 99;
+    for (let m = 0; m < nx * ny; m++) {
+      const v = (n, l) => F[n + '|' + l + ' mb']?.[m] || 0, ps = F['PRES|surface']?.[m] / 100 || 1100;
+      const col = niveis.filter(l => l <= ps + 3).map(l => [v('HGT', l) / 1000, v('CLWMR', l) + v('ICMR', l)]);
+      let tem = false;
+      z.forEach((h, k) => {
+        const n = col.findIndex(c => c[0] >= h);
+        if (n < 1) return;
+        const [h0, q0] = col[n - 1], [h1, q1] = col[n], q = q0 + (q1 - q0) * (h - h0) / (h1 - h0);
+        if (!(q >= 1e-5)) return;
+        const gm3 = q * 1000 * 1.225 * Math.exp(-h / 8.5), i = m % nx, j = (m / nx) | 0;
+        g.data[k * nx * ny + m] = gm3; p.push([G.cx(i), G.cy(j), h, gm3]);
+        agua += gm3 * G.dx * G.dy * .5 * 1000; tem = true; topo = Math.max(topo, h); base = Math.min(base, h);
+      });
+      if (tem) colunas++;
+    }
+    const P = V.poli ? V.poli.map(q => G.xy(q.lat, q.lng)) : null;
+    V.g = null; V.gfsT = Date.now(); V.medida = [];
+    V.R = { gfs: true, g, G, i0: 0, j0: 0, nx, ny, P, agua, topo, base, areaKm2: nx * ny * G.dx * G.dy, areaEco: colunas * G.dx * G.dy };
+    V.puffs = { p, lado: Math.max(G.dx, G.dy) };
+    V.ex = clamp(Math.round(Math.max(nx * G.dx, ny * G.dy) * .9 / 16), 1, 60); inEx.value = V.ex; outEx.textContent = '×' + V.ex;
+    numeros(); desenhar();
+    msg3.textContent = (p.length ? '' : 'O GFS não indica água condensada nesta área agora; nada foi desenhado. ') +
+      'Dado de modelo, não é observação. A grade do GFS tem cerca de 28 km (0,25°): não mostra o formato de nuvens individuais.';
+  } catch (e) {
+    if (req !== V.req) return;
+    V.g = V.R = null; numeros(); desenhar();
+    msg3.textContent = 'Não foi possível montar a nuvem: ' + e.message + '.';
+  }
+}
+async function carregar3d(forcar) {
+  const nuvem = V.modo === 'nuvem';
+  [sel, btSat, inMin.parentElement].forEach(x => x.style.display = nuvem ? 'none' : '');
+  m3.querySelector('.cgn-head strong').textContent = nuvem ? 'NUVEM CONDENSADA · MODELO GFS' : 'MAPEAMENTO 3D';
+  const sub = m3.querySelector('.cgn-head small');
+  if (sub) sub.textContent = nuvem ? 'Água e gelo de nuvem do NOAA GFS · sem radar e sem satélite' : 'Camadas de refletividade do radar';
+  if (nuvem && forcar && V.R?.gfs && Date.now() - V.gfsT < 36e5) return;
+  const req = ++V.req;
+  if (nuvem) return carregarGfs(req);
+  msg3.textContent = 'Procurando o volume de radar mais recente no INPE…';
+  try {
+    const radares = await listarVolumes(forcar);
+    if (req !== V.req) return;
+    const c = V.poli ? L.latLngBounds(V.poli).getCenter() : map.getCenter();
+    const ordem = radaresPara(radares, c.lat, c.lng);
+    sel.replaceChildren(el('option', { value: '', text: 'Radar automático' }),
+      ...[...radares.keys()].sort().map(id => el('option', { value: id, text: id.replace('/', ' · ') })));
+    sel.value = radares.has(V.radar) ? V.radar : '';
+    let lista = radares.get(sel.value);
+    if (!lista) {
+      const cobrem = ordem.filter(o => o.cobre);
+      if (V.poli && !cobrem.length) throw Error('nenhum radar com volume cobre a área marcada. Toque em VER PELO SATÉLITE ou escolha um radar na lista');
+      lista = (cobrem.length ? cobrem : ordem)[0].v;
+    }
+    msg3.textContent = 'Baixando o volume de ' + lista[0].id + '…';
+    const g = await carregarGrade(lista[0]);
+    if (req !== V.req) return;
+    const mesmo = V.g && V.g.id === g.id;
+    V.g = g;
+    if (!mesmo) {
+      V.medida = [];
+      const tmp = recortar(g, V.poli, V.min), d = Math.max(tmp.nx * tmp.G.dx, tmp.ny * tmp.G.dy);
+      V.ex = clamp(Math.round(d * .9 / 16), 1, 60); inEx.value = V.ex; outEx.textContent = '×' + V.ex;
+    }
+    refazer();
+  } catch (e) {
+    if (req !== V.req) return;
+    V.g = V.R = null; numeros(); desenhar();
+    msg3.textContent = 'Não foi possível montar o 3D: ' + e.message + '.';
+  }
+}
+function tamanho() {
+  const w = cv.parentElement.clientWidth || 800, dpr = Math.min(devicePixelRatio || 1, 2);
+  cv.width = Math.round(w * dpr); cv.height = Math.round(Math.min(Math.max(w * .72, 360), innerHeight * .52) * dpr);
+  cv.style.height = cv.height / dpr + 'px';
+  desenhar();
+}
+function abrir3d(modo, poli) {
+  V.modo = modo; selModo.value = modo; V.poli = poli || null; V.g = V.R = null; V.medida = []; V.medir = false; btMedir.textContent = '📐 MEDIR ÁREA';
+  V.yaw = -.55; V.pitch = .42; V.zoom = 1;
+  m3.classList.add('open'); nums.replaceChildren(); tamanho(); carregar3d();
+  clearInterval(V.timer); V.timer = setInterval(() => carregar3d(true), 300000);
+}
+m3.aoFechar = () => { clearInterval(V.timer); V.req++; };
+sel.onchange = () => { V.radar = sel.value; V.poli = null; V.g = null; carregar3d(); };
+selModo.onchange = () => { V.modo = selModo.value; V.g = V.R = null; numeros(); desenhar(); carregar3d(); };
+inEx.oninput = () => { V.ex = +inEx.value; outEx.textContent = '×' + V.ex; desenhar(); };
+inMin.oninput = () => { V.min = +inMin.value; outMin.textContent = V.min + ' dBZ'; refazer(); };
+btAt.onclick = () => carregar3d(true);
+btCam.onclick = () => { V.yaw = -.55; V.pitch = .42; V.zoom = 1; desenhar(); };
+btTopo.onclick = () => { V.yaw = 0; V.pitch = Math.PI / 2; desenhar(); };
+btMedir.onclick = () => {
+  V.medir = !V.medir;
+  btMedir.textContent = V.medir ? '✓ PRONTO (toque no chão)' : '📐 MEDIR ÁREA';
+  if (V.medir) { V.medida = []; V.yaw = 0; V.pitch = Math.PI / 2; numeros(); desenhar(); msg3.textContent = 'Toque em 2 cantos opostos no mapa de baixo.'; }
+  else refazer();
+};
+btDesf.onclick = () => { V.medida = V.medida.length > 2 ? [V.medida[0]] : []; numeros(); desenhar(); };
+btPng.onclick = () => {
+  try { el('a', { download: 'cloudgod-3d.png', href: cv.toDataURL('image/png') }).click(); }
+  catch (e) { msg3.textContent = 'O navegador bloqueou a exportação por causa da imagem de satélite.'; }
+};
+btSat.onclick = () => {
+  let b;
+  if (V.poli) { const B = L.latLngBounds(V.poli); b = [[B.getSouth(), B.getWest()], [B.getNorth(), B.getEast()]]; }
+  else { const B = map.getBounds(); b = [[B.getSouth(), B.getWest()], [B.getNorth(), B.getEast()]]; }
+  if (typeof window.openCloudGod3DForArea === 'function') { m3.fechar(); window.openCloudGod3DForArea(b); }
+  else msg3.textContent = 'O módulo do satélite ainda está carregando.';
+};
+const dedos = new Map();
+let pinca = 0, inicio = null;
+cv.style.touchAction = 'none';
+cv.onpointerdown = e => { cv.setPointerCapture?.(e.pointerId); dedos.set(e.pointerId, [e.clientX, e.clientY]); inicio = [e.clientX, e.clientY]; };
+cv.onpointermove = e => {
+  const p = dedos.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p[0], dy = e.clientY - p[1];
+  dedos.set(e.pointerId, [e.clientX, e.clientY]);
+  if (dedos.size === 2) {
+    const [a, b] = [...dedos.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinca) V.zoom = clamp(V.zoom * d / pinca, .5, 8);
+    pinca = d;
+  } else if (!V.medir) { V.yaw += dx * .008; V.pitch = clamp(V.pitch + dy * .006, .12, Math.PI / 2); }
+  desenhar();
+};
+cv.onpointerup = e => {
+  dedos.delete(e.pointerId); pinca = 0;
+  if (V.medir && V.R && inicio && Math.hypot(e.clientX - inicio[0], e.clientY - inicio[1]) < 8) {
+    const r = cv.getBoundingClientRect();
+    const canto = camera().chaoXY((e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height);
+    if (V.medida.length !== 1) V.medida = [canto];
+    else { const c = V.medida[0]; V.medida = [c, [canto[0], c[1]], canto, [c[0], canto[1]]]; }
+    numeros(); desenhar();
+    msg3.textContent = V.medida.length > 2 ? 'Área medida: ' + num(areaPlana(V.medida), 2) + ' km².' : 'Toque no canto oposto.';
+  }
+};
+cv.onpointercancel = e => { dedos.delete(e.pointerId); pinca = 0; };
+cv.onwheel = e => { e.preventDefault(); V.zoom = clamp(V.zoom * Math.exp(-e.deltaY * .0012), .5, 8); desenhar(); };
+addEventListener('resize', () => { if (m3.classList.contains('open')) tamanho(); });
+
+async function produtoArea(modo, titulo) {
+  ligar(modo);
+  const poli = await marcar('area', titulo);
+  if (!poli) return;
+  L.polygon(poli, { color: '#ffd400', weight: 3, fill: false, interactive: false }).addTo(areaFeita.clearLayers().addTo(map));
+  const reabrir = el('button', { type: 'button', class: 'cgn-btn forte', text: 'ABRIR 3D DE NOVO', onclick: () => abrir3d(modo, poli) });
+  ativa = { nome: modo, parar: () => areaFeita.remove() };
+  mostrarCartao(titulo, el('div', { class: 'cgn-big', text: 'Área: ' + num(areaGeo(poli), 1) + ' km²' }), reabrir);
+  abrir3d(modo, poli);
+}
+const areaFeita = L.layerGroup();
+
+/* ================= corte vertical ================= */
+const cvC = el('canvas', { class: 'cgn-3d' }), msgC = el('div', { class: 'cgn-nota' });
+const btCPng = el('button', { type: 'button', class: 'cgn-btn', text: 'BAIXAR PNG', onclick: () => el('a', { download: 'corte-vertical.png', href: cvC.toDataURL('image/png') }).click() });
+const mC = modal('cgnCorte', 'CORTE VERTICAL', 'Altura e estrutura da tempestade ao longo da linha · radar INPE/BDC', el('div', {}, el('div', { class: 'cgn-stage' }, cvC), el('div', { class: 'cgn-row' }, btCPng), msgC));
+const linhaFeita = L.layerGroup();
+function amostrarCorte(g, a, b, n) {
+  const G = geo(g), col = [];
+  for (let s = 0; s < n; s++) {
+    const f = s / (n - 1), p = G.idx(a.lat + (b.lat - a.lat) * f, a.lng + (b.lng - a.lng) * f);
+    col.push(p ? g.z.map((_, k) => g.data[(k * g.ny + p[1]) * g.nx + p[0]]) : null);
+  }
+  return col;
+}
+function desenharCorte(g, col, km) {
+  const W = 1000, H = 520, x = cvC.getContext('2d'), L0 = 56, T0 = 56, pw = 920, ph = 400, teto = 18;
+  cvC.width = W; cvC.height = H; cvC.style.height = 'auto';
+  const X = f => L0 + f * pw, Y = z => T0 + ph - z / teto * ph, n = col.length;
+  x.fillStyle = '#05080d'; x.fillRect(0, 0, W, H);
+  let topo = 0, max = 0, zmax = 0, fora = 0;
+  col.forEach((c, s) => {
+    const x0 = X(s / n), w = pw / n + 1;
+    if (!c) { fora++; x.fillStyle = '#333'; x.fillRect(x0, T0, w, ph); return; }
+    c.forEach((d, k) => {
+      if (!(d >= 5)) return;
+      const baixo = k ? (g.z[k - 1] + g.z[k]) / 2 : g.z[0] - .5, cima = k < g.nz - 1 ? (g.z[k] + g.z[k + 1]) / 2 : g.z[k] + .5;
+      x.fillStyle = corDbz(d); x.fillRect(x0, Y(cima), w, Y(baixo) - Y(cima) + 1);
+      if (d >= 18 && g.z[k] > topo) topo = g.z[k];
+      if (d > max) { max = d; zmax = g.z[k]; }
+    });
+  });
+  x.strokeStyle = '#ffffff33'; x.fillStyle = '#fff'; x.font = '12px Arial'; x.textAlign = 'right';
+  for (let z = 0; z <= teto; z += 2) { x.beginPath(); x.moveTo(L0, Y(z)); x.lineTo(L0 + pw, Y(z)); x.stroke(); x.fillText(z + ' km', L0 - 6, Y(z) + 4); }
+  x.textAlign = 'center';
+  for (let i = 0; i <= 5; i++) x.fillText(num(km * i / 5, 0) + ' km', X(i / 5), T0 + ph + 18);
+  x.textAlign = 'left';
+  x.fillText('A', L0 + 8, T0 - 6); x.textAlign = 'right'; x.fillText('B', L0 + pw, T0 - 6); x.textAlign = 'left';
+  x.font = 'bold 17px Arial'; x.fillText('CLOUDGOD · CORTE VERTICAL', 16, 24);
+  x.font = '12px Arial'; x.fillText(`${g.id.replace('/', ' · ')} · ${hora(g.t)} · topo ${topo ? num(topo, 0) + ' km' : '—'} · máximo ${max ? num(max, 0) + ' dBZ a ' + num(zmax, 0) + ' km' : '—'}`, 16, 42);
+  DBZ.forEach((l, i) => { x.fillStyle = l[1]; x.fillRect(L0 + i * 36, H - 30, 36, 9); x.fillStyle = '#fff'; x.fillText(l[0], L0 + i * 36, H - 8); });
+  x.fillText('dBZ', L0 + DBZ.length * 36 + 6, H - 8);
+  msgC.textContent = (max ? '' : 'Sem eco de chuva ao longo da linha. ') + (fora ? 'Trechos em cinza estão fora da cobertura deste radar. ' : '') + 'O radar começa a 2 km de altitude; abaixo disso não há dado.';
+}
+async function produtoCorte() {
+  ligar('corte', () => linhaFeita.remove());
+  const l = await marcar('linha', '✂ CORTE VERTICAL');
+  if (!l) return;
+  const [a, b] = l, km = map.distance(a, b) / 1000;
+  linhaFeita.clearLayers().addTo(map);
+  L.polyline(l, { color: '#ffd400', weight: 4, interactive: false }).addTo(linhaFeita);
+  [['A', a], ['B', b]].forEach(([t, p]) => L.circleMarker(p, { radius: 6, color: '#000', fillColor: '#ffd400', fillOpacity: 1 }).bindTooltip(t, { permanent: true }).addTo(linhaFeita));
+  const estado = el('div', { text: 'Carregando o volume de radar…' });
+  const eu = ativa = { nome: 'corte', parar: () => linhaFeita.remove() };
+  mostrarCartao('✂ CORTE VERTICAL · ' + num(km, 0) + ' km', estado,
+    el('div', { class: 'cgn-row' }, el('button', { type: 'button', class: 'cgn-btn forte', text: 'NOVA LINHA', onclick: produtoCorte }),
+      el('button', { type: 'button', class: 'cgn-btn', text: 'ABRIR CORTE', onclick: () => mC.classList.add('open') })));
+  try {
+    const radares = await listarVolumes(), o = radaresPara(radares, (a.lat + b.lat) / 2, (a.lng + b.lng) / 2)[0];
+    if (!o.cobre) throw Error('nenhum radar com volume cobre o meio da linha');
+    const g = await carregarGrade(o.v[0]);
+    if (ativa !== eu) return;
+    mC.classList.add('open');
+    desenharCorte(g, amostrarCorte(g, a, b, 320), km);
+    estado.textContent = 'Radar ' + g.id.replace('/', ' · ') + ' · há ' + idade(g.t) + ' min';
+  } catch (e) { estado.textContent = 'Não deu para cortar: ' + e.message + '.'; }
+}
+
+/* ================= alerta de microexplosão ================= */
+const camMicro = L.layerGroup();
+function produtoMicro() {
+  let timer = 0;
+  const eu = ligar('micro', () => { clearInterval(timer); camMicro.clearLayers().remove(); });
+  camMicro.addTo(map);
+  const corpo = el('div', { text: 'Analisando…' });
+  const aviso = el('div', { class: 'cgn-nota', text: 'Indício calculado só pela refletividade (núcleo forte descendo entre dois volumes). Não mede vento e não é aviso oficial: siga a Defesa Civil e o INMET.' });
+  async function rodar() {
+    corpo.textContent = 'Comparando os dois volumes mais recentes dos radares da tela…';
+    try {
+      const radares = await listarVolumes(true), b = map.getBounds(), c = map.getCenter();
+      const naTela = radaresPara(radares, c.lat, c.lng).filter(o => {
+        const [w, s, e, n] = o.v[0].bbox;
+        return b.intersects([[s, w], [n, e]]) && o.v.length > 1 && o.v[0].t - o.v[1].t <= 25 * 60000 && idade(o.v[0].t) <= 45;
+      }).slice(0, 4);
+      if (!naTela.length) { camMicro.clearLayers(); corpo.textContent = 'Nenhum radar na tela tem dois volumes recentes. Mova o mapa e toque em ANALISAR.'; return; }
+      let total = 0, achados = [], falhas = 0;
+      for (const o of naTela) {
+        try {
+          const agora = await carregarGrade(o.v[0]), antes = await carregarGrade(o.v[1]);
+          if (ativa !== eu) return;
+          const s = sinais(celulas(antes), celulas(agora));
+          total += s.length;
+          achados.push(...s.map(x => Object.assign(x, { t: agora.t, radar: agora.id })));
+        } catch (e) { falhas++; }
+      }
+      if (falhas === naTela.length) throw Error('os volumes não puderam ser baixados');
+      camMicro.clearLayers();
+      achados.forEach(a => {
+        const cor = a.nivel === 'alerta' ? '#ff1f1f' : a.nivel === 'atencao' ? '#ffb000' : '#ffffff';
+        const pop = el('div', {}, el('b', { text: a.nivel === 'alerta' ? 'ALERTA: possível microexplosão' : a.nivel === 'atencao' ? 'ATENÇÃO: núcleo descendo' : 'Célula forte, sem sinal de queda' }),
+          el('div', { text: `máx ${num(a.max, 0)} dBZ · topo ${num(a.topo, 0)} km · núcleo a ${num(a.nucleo)} km` }),
+          el('div', { text: a.motivos.join(' · ') || (a.comparada ? '' : 'célula nova, sem volume anterior para comparar') }),
+          el('div', { text: a.radar.replace('/', ' · ') + ' · ' + hora(a.t) }));
+        L.circleMarker([a.lat, a.lng], { radius: a.nivel === 'sem' ? 6 : 13, color: cor, weight: a.nivel === 'sem' ? 2 : 4, fillColor: cor, fillOpacity: a.nivel === 'sem' ? .1 : .5 }).bindPopup(pop).addTo(camMicro);
+      });
+      const al = achados.filter(a => a.nivel === 'alerta').length, at = achados.filter(a => a.nivel === 'atencao').length;
+      corpo.replaceChildren(el('div', { class: 'cgn-big', text: al ? '⚠ ' + al + ' alerta(s)' : at ? at + ' ponto(s) de atenção' : 'Nenhum sinal agora' }),
+        el('div', { text: `${total} célula(s) forte(s) em ${naTela.length - falhas} radar(es) · ${hora(Date.now())}${falhas ? ' · ' + falhas + ' radar(es) falharam' : ''}` }));
+    } catch (e) { corpo.textContent = 'Análise indisponível: ' + e.message + '.'; }
+  }
+  mostrarCartao('⚡ ALERTA DE MICROEXPLOSÃO', corpo, el('button', { type: 'button', class: 'cgn-btn forte', text: 'ANALISAR DE NOVO', onclick: rodar }), aviso);
+  rodar(); timer = setInterval(rodar, 300000);
+}
+
+/* ================= Open-Meteo em grade sobre a tela ================= */
+function gradeTela(nx, ny) {
+  const b = map.getBounds(), s = clamp(b.getSouth(), -60, 60), n = clamp(b.getNorth(), -60, 60), w = clamp(b.getWest(), -180, 180), e = clamp(b.getEast(), -180, 180);
+  const dla = (n - s) / ny, dlo = (e - w) / nx, pts = [];
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) pts.push({ lat: +(s + (j + .5) * dla).toFixed(3), lng: +(w + (i + .5) * dlo).toFixed(3) });
+  return { pts, dla, dlo, caixas: pts.map(p => [[p.lat - dla / 2, p.lng - dlo / 2], [p.lat + dla / 2, p.lng + dlo / 2]]) };
+}
+async function meteo(pts, extra) {
+  const u = 'https://api.open-meteo.com/v1/forecast?latitude=' + pts.map(p => p.lat).join(',') + '&longitude=' + pts.map(p => p.lng).join(',') + '&' + extra;
+  const r = await fetch(u);
+  if (!r.ok) throw Error(r.status === 429 ? 'limite de consultas do Open-Meteo atingido; tente mais tarde' : 'Open-Meteo HTTP ' + r.status);
+  const j = await r.json();
+  return Array.isArray(j) ? j : [j];
+}
+const botao = (text, onclick, forte) => el('button', { type: 'button', class: 'cgn-btn' + (forte ? ' forte' : ''), text, onclick });
+const chaves = itens => el('div', { class: 'cgn-legenda-legend' }, ...itens.map(([cor, t]) => el('span', {}, el('i', { style: 'background:' + cor }), t)));
+function irParaMim() {
+  navigator.geolocation?.getCurrentPosition(p => map.setView([p.coords.latitude, p.coords.longitude], 12), () => alert('Não consegui ler sua localização.'), { timeout: 10000 });
+}
+
+/* ================= risco de alagamento ================= */
+const SGB = 'https://geoportal.sgb.gov.br/server/rest/services/gestaoterritorial/risco/MapServer';
+let sgbCamadas = null, geoUsuario = null;
+const RE_AGUA = /inunda|enchente|alaga|enxurrada/i;
+async function areasRisco(b) {
+  if (!sgbCamadas) {
+    const j = await baixar(SGB + '?f=json', 'json');
+    sgbCamadas = (j.layers || []).filter(l => !l.subLayerIds && (!l.geometryType || /polygon/i.test(l.geometryType))).slice(0, 8);
+  }
+  if (!sgbCamadas.length) throw Error('o serviço do SGB não listou camadas');
+  const q = new URLSearchParams({
+    where: '1=1', geometry: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()].join(), geometryType: 'esriGeometryEnvelope', inSR: '4326', outSR: '4326',
+    spatialRel: 'esriSpatialRelIntersects', outFields: '*', f: 'geojson', resultRecordCount: '1000'
+  });
+  const res = await Promise.allSettled(sgbCamadas.map(l => baixar(SGB + '/' + l.id + '/query?' + q, 'json').then(j => {
+    if (!j.features) throw Error('consulta recusada');
+    return j.features.filter(f => /Polygon/.test(f.geometry?.type)).map(f => (f.properties = Object.assign({ camada: l.name }, f.properties), f));
+  })));
+  if (res.every(r => r.status === 'rejected')) throw res[0].reason;
+  return res.flatMap(r => r.value || []);
+}
+const ehAgua = f => Object.values(f.properties || {}).some(v => typeof v === 'string' && RE_AGUA.test(v));
+function chuvaDe(serie, agora) {
+  const t = serie.hourly.time, v = serie.hourly.precipitation;
+  let p24 = 0, p72 = 0, f24 = 0;
+  t.forEach((h, i) => {
+    const dt = (Date.parse(h + 'Z') - agora) / 36e5, mm = v[i] || 0;
+    if (dt <= 0 && dt > -72) { p72 += mm; if (dt > -24) p24 += mm; }
+    else if (dt > 0 && dt <= 24) f24 += mm;
+  });
+  return { p24, p72, f24 };
+}
+const nivelChuva = c => (c.p24 >= 50 || c.p72 >= 80 || c.f24 >= 50) ? 2 : (c.p24 >= 30 || c.p72 >= 50 || c.f24 >= 30) ? 1 : 0;
+const COR_AL = ['#3ddc84', '#ffb000', '#ff1f1f'], NOME_AL = ['chuva baixa', 'atenção', 'chuva alta'];
+const camAlag = L.layerGroup();
+/* intensidade da chuva agora em células de ~1 km, pelo radar (INPE/BDC), recortada no Brasil */
+let brasilGeo = null, chuva1kmCache = null;
+const ESCALA_MM = [[.5, '#9fd8ff'], [2, '#2f8cff'], [10, '#22c55e'], [20, '#ffd400'], [35, '#ff7a00'], [50, '#ff1f1f'], [80, '#c026d3']];
+async function chuva1km(centro) {
+  const radares = await listarVolumes(false), alvo = radaresPara(radares, centro.lat, centro.lng)[0];
+  if (!alvo?.cobre) throw Error('nenhum radar publicado cobre o centro desta tela');
+  const lista = alvo.v, chave = lista[0].url;
+  if (chuva1kmCache?.chave === chave) return chuva1kmCache;
+  if (!brasilGeo) brasilGeo = await baixar('https://servicodados.ibge.gov.br/api/v3/malhas/paises/BR?formato=application/vnd.geo+json&qualidade=minima', 'json');
+  const base = await carregarGrade(lista[0]); /* um arquivo só, para o mapa não travar */
+  const acc = new Float32Array(base.nx * base.ny);
+  for (let q = 0; q < acc.length; q++) { const d = base.data[q]; if (d >= 15) acc[q] = Math.pow(Math.pow(10, Math.min(d, 53) / 10) / 200, 1 / 1.6); }
+  const G = geo(base), [w, sul, e, norte] = base.bbox;
+  const W = Math.min(800, Math.round(base.nx * G.dx)), H = Math.min(800, Math.round(base.ny * G.dy));
+  const merc = la => Math.log(Math.tan(Math.PI / 4 + la * RAD / 2)), mN = merc(norte), mS = merc(sul);
+  const tmp = el('canvas'); tmp.width = W; tmp.height = H;
+  const im = tmp.getContext('2d').createImageData(W, H);
+  let molhadas = 0;
+  for (let y = 0; y < H; y++) {
+    const la = (2 * Math.atan(Math.exp(mN - (y + .5) / H * (mN - mS))) - Math.PI / 2) / RAD;
+    const j = Math.min(base.ny - 1, Math.floor((la - sul) / (norte - sul) * base.ny));
+    for (let x = 0; x < W; x++) {
+      const mm = acc[j * base.nx + Math.floor((x + .5) / W * base.nx)];
+      let cor; for (const [lim, c] of ESCALA_MM) if (mm >= lim) cor = c;
+      if (cor) molhadas++;
+      if (cor) im.data.set([1, 3, 5].map(k => parseInt(cor.slice(k, k + 2), 16)).concat(215), (y * W + x) * 4);
+    }
+  }
+  tmp.getContext('2d').putImageData(im, 0, 0);
+  const c = el('canvas'); c.width = W; c.height = H;
+  const x = c.getContext('2d');
+  x.beginPath();
+  (brasilGeo.features || [brasilGeo]).forEach(ft => {
+    const gm = ft.geometry, polis = gm.type === 'Polygon' ? [gm.coordinates] : gm.coordinates;
+    polis.forEach(p => p.forEach(anel => { anel.forEach(([lo, la], i) => x[i ? 'lineTo' : 'moveTo']((lo - w) / (e - w) * W, (mN - merc(la)) / (mN - mS) * H)); x.closePath(); }));
+  });
+  x.clip('evenodd'); x.drawImage(tmp, 0, 0);
+  return chuva1kmCache = { chave, url: URL.createObjectURL(await new Promise(ok => c.toBlob(ok))), molhadas, limites: [[sul, w], [norte, e]], radar: base.id.replace('/', ' · '), t: lista[0].t, res: Math.max(G.dx, G.dy) };
+}
+function produtoAlagamento() {
+  let req = 0, t = 0, soAgua = true;
+  const corpo = el('div', { text: 'Carregando…' });
+  const mover = () => { clearTimeout(t); t = setTimeout(rodar, 900); };
+  const info = el('div', { class: 'cgn-big', text: 'Baixando o radar…' }), camChuva = L.layerGroup();
+  let radarAtual = null, lendo = false;
+  const eu = ligar('alag', () => { map.off('moveend', mover); camAlag.clearLayers().remove(); camChuva.clearLayers().remove(); });
+  camAlag.addTo(map); camChuva.addTo(map);
+  if (!map.getPane('cgnChuva')) { const p = map.createPane('cgnChuva'); p.style.zIndex = 350; p.style.pointerEvents = 'none'; }
+  async function radar() {
+    const centro = map.getCenter();
+    if (lendo || (radarAtual && L.latLngBounds(radarAtual.limites).contains(centro) && Date.now() - radarAtual.lido < 6e5)) return;
+    lendo = true; info.textContent = 'Baixando o radar…';
+    try {
+      const r = await chuva1km(centro);
+      if (ativa !== eu) return;
+      camChuva.clearLayers();
+      L.rectangle(r.limites, { color: '#2f8cff', weight: 2, dashArray: '6 6', fill: false, interactive: false }).addTo(camChuva);
+      const img = L.imageOverlay(r.url, r.limites, { pane: 'cgnChuva', opacity: .85 }).addTo(camChuva);
+      img.getElement().style.imageRendering = 'pixelated';
+      radarAtual = { limites: r.limites, lido: Date.now() };
+      info.textContent = (r.molhadas ? 'Chuva agora pelo radar ' : 'Sem chuva agora na área do radar (por isso o mapa fica vazio): ') +
+        `${r.radar} · célula de ${num(r.res, 1)} km · dado de ${hora(r.t)}.`;
+    } catch (e) { if (ativa === eu) info.textContent = 'Radar indisponível: ' + e.message + '.'; }
+    finally { lendo = false; }
+  }
+  async function rodar() {
+    radar();
+    const meu = ++req;
+    corpo.textContent = 'Somando a chuva e buscando as áreas de risco…';
+    try {
+      const gr = gradeTela(8, 8), b = map.getBounds(), perto = map.getZoom() >= 9;
+      const [series, risco] = await Promise.all([
+        meteo(gr.pts, 'hourly=precipitation&past_days=3&forecast_days=2&timezone=UTC'),
+        perto ? areasRisco(b).then(f => ({ f }), e => ({ f: [], erro: e.message })) : Promise.resolve({ f: [] })
+      ]);
+      if (meu !== req || ativa !== eu) return;
+      const agora = Date.now(), chuva = series.map(s => chuvaDe(s, agora));
+      const perto_ = (lat, lng) => gr.pts.reduce((m, p, i) => { const d = Math.hypot(p.lat - lat, p.lng - lng); return d < m[0] ? [d, i] : m; }, [1e9, 0])[1];
+      camAlag.clearLayers();
+      let polis = risco.f.concat(geoUsuario || []);
+      const comAgua = polis.filter(ehAgua), filtrando = soAgua && comAgua.length > 0;
+      if (filtrando) polis = comAgua.concat((geoUsuario || []).filter(f => !ehAgua(f)));
+      const cont = [0, 0, 0];
+      polis.forEach(f => {
+        try {
+          const g = L.geoJSON(f), c = g.getBounds().getCenter(), ch = chuva[perto_(c.lat, c.lng)], nv = nivelChuva(ch);
+          cont[nv]++;
+          g.setStyle({ color: COR_AL[nv], weight: 2, fillColor: COR_AL[nv], fillOpacity: .4 });
+          const pop = el('div', { class: 'cgn-pop' }, el('b', { text: 'Área de risco · ' + NOME_AL[nv] }),
+            el('div', { text: `Chuva 24 h: ${num(ch.p24, 0)} mm · 72 h: ${num(ch.p72, 0)} mm · próximas 24 h: ${num(ch.f24, 0)} mm` }));
+          Object.entries(f.properties || {}).filter(([k, v]) => v != null && v !== '' && !/^(objectid|fid|shape|globalid)/i.test(k)).slice(0, 8)
+            .forEach(([k, v]) => pop.append(el('div', { text: k + ': ' + String(v).slice(0, 160) })));
+          g.bindPopup(pop).addTo(camAlag);
+        } catch (e) { /* geometria inválida */ }
+      });
+      const max = k => Math.max(0, ...chuva.map(c => c[k]));
+      const situacao = !perto && !geoUsuario ? 'Aproxime o mapa na sua cidade para ver as áreas de risco.'
+        : risco.erro ? 'Não consegui ler as áreas do SGB (' + risco.erro + '). Importe o arquivo GeoJSON da Defesa Civil.'
+          : polis.length ? `${polis.length} área(s): ${cont[2]} com chuva alta, ${cont[1]} em atenção.` + (soAgua && !comAgua.length ? ' Os dados não dizem o tipo; mostrando todo tipo de risco.' : '')
+            : 'Nenhuma área mapeada nesta tela (isso não garante que não haja risco).';
+      corpo.replaceChildren(
+        el('div', { class: 'cgn-big', text: `Máx. na tela: ${num(max('p24'), 0)} mm em 24 h · ${num(max('p72'), 0)} mm em 72 h · +${num(max('f24'), 0)} mm previstos` }),
+        el('div', { text: situacao }));
+    } catch (e) { if (meu === req) corpo.textContent = 'Indisponível: ' + e.message + '.'; }
+  }
+  const arq = el('input', { type: 'file', accept: '.geojson,.json', style: 'display:none' });
+  arq.onchange = async () => {
+    try {
+      const j = JSON.parse(await arq.files[0].text());
+      geoUsuario = (j.features || [j]).filter(f => /Polygon/.test(f.geometry?.type));
+      if (!geoUsuario.length) throw Error('o arquivo não tem polígonos');
+      map.fitBounds(L.geoJSON(geoUsuario).getBounds());
+      rodar();
+    } catch (e) { corpo.textContent = 'Arquivo inválido: ' + e.message + '.'; }
+  };
+  const chk = el('input', { type: 'checkbox' }); chk.checked = true; chk.onchange = () => { soAgua = chk.checked; rodar(); };
+  mostrarCartao('≋ RISCO DE ALAGAMENTO', info, el('div', { class: 'cgn-row' }, ...ESCALA_MM.map(([v, cor]) => el('b', { text: v + ' mm/h', style: `background:${cor};color:#000;padding:2px 5px;border-radius:4px` }))),
+    corpo, chaves([['#3ddc84', 'risco baixo'], ['#ffb000', 'atenção'], ['#ff1f1f', 'alto']]),
+    el('label', {}, chk, ' só inundação/enxurrada'),
+    el('div', { class: 'cgn-row' }, botao('IR PARA MINHA CIDADE', irParaMim, true), botao('IMPORTAR ÁREAS (GeoJSON)', () => arq.click())), arq,
+    el('div', { class: 'cgn-nota', text: 'Chuva de modelo (Open-Meteo), não de pluviômetro. Áreas: setorização de risco do SGB. Indicativo; em emergência ligue 199 (Defesa Civil) ou 193.' }));
+  map.on('moveend', mover);
+  rodar();
+}
+
+/* ================= queimadas e fumaça ================= */
+const FOCOS = 'https://dataserver-coids.inpe.br/queimadas/queimadas/focos/csv/10min/';
+const focosCache = new Map();
+function nomesFocos(horas, agora = Date.now()) {
+  const passo = 6e5, t0 = Math.floor(agora / passo) * passo, p = n => String(n).padStart(2, '0');
+  return Array.from({ length: horas * 6 }, (_, i) => {
+    const d = new Date(t0 - i * passo);
+    return `focos_10min_${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}_${p(d.getUTCHours())}${p(d.getUTCMinutes())}.csv`;
+  });
+}
+async function buscarFocos(horas) {
+  const nomes = nomesFocos(horas), todos = [];
+  let lidos = 0, erro = null;
+  for (let i = 0; i < nomes.length; i += 4) {
+    await Promise.all(nomes.slice(i, i + 4).map(async n => {
+      try {
+        if (!focosCache.has(n)) focosCache.set(n, lerFocos(await baixar(FOCOS + n, 'text', 20000)));
+        todos.push(...focosCache.get(n)); lidos++;
+      } catch (e) { if (!e.nao) erro = e; }
+    }));
+  }
+  if (!lidos) throw Error(erro ? 'o INPE não respondeu (' + erro.message + ')' : 'nenhum arquivo do INPE no período');
+  const vistos = new Set();
+  return todos.filter(f => { const k = f.lat.toFixed(3) + ',' + f.lng.toFixed(3) + f.sat; return vistos.has(k) ? false : vistos.add(k); });
+}
+function destino(lat, lng, rumo, km) {
+  return [lat + Math.cos(rumo * RAD) * km / KM_LAT, lng + Math.sin(rumo * RAD) * km / (KM_LON * Math.cos(lat * RAD))];
+}
+const camFogo = L.layerGroup();
+function produtoFogo() {
+  let horas = 3, req = 0, t = 0, timer = 0, focos = [], setas = [];
+  const corpo = el('div', { text: 'Carregando focos do INPE…' });
+  const tela = L.canvas({ padding: .3 });
+  const mover = () => { clearTimeout(t); t = setTimeout(() => rodar(false), 800); };
+  const girar = () => setas.forEach(s => { const i = s.m.getElement()?.querySelector('i'); if (i) i.style.transform = `rotate(${s.para + (map.getBearing?.() || 0)}deg)`; });
+  const eu = ligar('fogo', () => { clearInterval(timer); map.off('moveend', mover); map.off('rotate', girar); camFogo.clearLayers().remove(); tela.remove(); });
+  camFogo.addTo(map);
+  async function rodar(baixarDeNovo) {
+    const meu = ++req;
+    try {
+      if (baixarDeNovo) { corpo.textContent = 'Baixando os focos das últimas ' + horas + ' h…'; focos = await buscarFocos(horas); }
+      const b = map.getBounds().pad(.1), vis = focos.filter(f => b.contains([f.lat, f.lng])), gr = gradeTela(7, 6);
+      let vento = null;
+      try { vento = await meteo(gr.pts, 'current=wind_speed_10m,wind_direction_10m'); } catch (e) { /* focos aparecem mesmo sem vento */ }
+      if (meu !== req || ativa !== eu) return;
+      camFogo.clearLayers(); setas = [];
+      const ventoEm = (lat, lng) => {
+        if (!vento) return null;
+        let m = 1e9, k = 0;
+        gr.pts.forEach((p, i) => { const d = Math.hypot(p.lat - lat, p.lng - lng); if (d < m) { m = d; k = i; } });
+        const c = vento[k].current;
+        return c && { v: c.wind_speed_10m, para: (c.wind_direction_10m + 180) % 360 };
+      };
+      /* fumaça estimada: um leque por aglomerado, no rumo para onde o vento sopra */
+      const cel = Math.max(.1, gr.dlo / 12), grupos = new Map();
+      vis.forEach(f => { const k = Math.round(f.lat / cel) + ':' + Math.round(f.lng / cel); (grupos.get(k) || grupos.set(k, []).get(k)).push(f); });
+      [...grupos.values()].sort((a, b2) => b2.length - a.length).slice(0, 250).forEach(g => {
+        const lat = g.reduce((s, f) => s + f.lat, 0) / g.length, lng = g.reduce((s, f) => s + f.lng, 0) / g.length, w = ventoEm(lat, lng);
+        if (!w || w.v < 2) return;
+        const km = w.v * 2;
+        L.polygon([[lat, lng], destino(lat, lng, w.para - 14, km), destino(lat, lng, w.para, km * 1.08), destino(lat, lng, w.para + 14, km)],
+          { renderer: tela, stroke: false, fillColor: '#c9c9c9', fillOpacity: clamp(.2 + g.length * .04, .2, .55), interactive: false }).addTo(camFogo);
+      });
+      vis.slice(0, 6000).forEach(f => L.circleMarker([f.lat, f.lng], { renderer: tela, radius: 4, color: '#3a0000', weight: 1, fillColor: '#ff4d00', fillOpacity: .95 })
+        .bindPopup(el('div', {}, el('b', { text: 'Foco de calor' }), el('div', { text: f.sat }), el('div', { text: f.data + ' (UTC)' }))).addTo(camFogo));
+      if (vento) gr.pts.forEach((p, i) => {
+        const c = vento[i].current;
+        if (!c) return;
+        const para = (c.wind_direction_10m + 180) % 360;
+        const m = L.marker([p.lat, p.lng], { interactive: false, icon: L.divIcon({ className: 'cgn-seta', iconSize: [34, 34], html: `<i>↑</i><small>${Math.round(c.wind_speed_10m)}</small>` }) }).addTo(camFogo);
+        setas.push({ m, para });
+      });
+      girar();
+      corpo.replaceChildren(el('div', { class: 'cgn-big', text: vis.length.toLocaleString('pt-BR') + ' foco(s) na tela' }),
+        el('div', { text: `${focos.length.toLocaleString('pt-BR')} no total nas últimas ${horas} h${vento ? '' : ' · vento indisponível'}` }));
+    } catch (e) { if (meu === req) corpo.textContent = 'Indisponível: ' + e.message + '.'; }
+  }
+  const h = el('select', {}, ...[1, 3, 6].map(n => el('option', { value: n, text: 'Últimas ' + n + ' h' }))); h.value = 3; h.onchange = () => { horas = +h.value; rodar(true); };
+  mostrarCartao('▲ QUEIMADA E FUMAÇA', corpo, el('div', { class: 'cgn-row' }, h, botao('↻ ATUALIZAR', () => rodar(true), true)),
+    chaves([['#ff4d00', 'foco (INPE)'], ['#c9c9c9', 'para onde o vento leva em 2 h']]),
+    el('div', { class: 'cgn-nota', text: 'Focos: Programa Queimadas/INPE. O leque é uma estimativa pelo vento a 10 m (Open-Meteo, km/h), não é a fumaça observada. Um foco não é necessariamente um incêndio. Bombeiros: 193.' }));
+  map.on('moveend', mover); map.on('rotate', girar);
+  rodar(true); timer = setInterval(() => rodar(true), 600000);
+}
+
+/* ================= geada e nevoeiro (madrugada) ================= */
+function madrugada(serie, agoraLocal) {
+  const H = serie.hourly, hoje = agoraLocal.slice(0, 10);
+  /* antes das 9h vale a madrugada de hoje; depois, a de amanhã */
+  const dia = +agoraLocal.slice(11, 13) < 9 ? hoje : new Date(Date.parse(hoje + 'T00:00Z') + 864e5).toISOString().slice(0, 10);
+  let tmin = 99, geada = 0, nev = 0, spread = 99, vento = 0, nuvem = 0, ur = 0, n = 0;
+  H.time.forEach((t, i) => {
+    if (t.slice(0, 10) !== dia || +t.slice(11, 13) > 8) return;
+    const T = H.temperature_2m[i], Td = H.dew_point_2m[i], w = H.wind_speed_10m[i], cc = H.cloud_cover[i], rh = H.relative_humidity_2m[i];
+    if (T == null) return;
+    n++;
+    geada = Math.max(geada, riscoGeada(T, w, cc));
+    nev = Math.max(nev, riscoNevoeiro(T - Td, rh, w));
+    if (T < tmin) { tmin = T; vento = w; nuvem = cc; }
+    if (T - Td < spread) { spread = T - Td; ur = rh; }
+  });
+  return n ? { dia, tmin, geada, nev, spread, vento, nuvem, ur } : null;
+}
+const camNoite = L.layerGroup();
+function produtoNoite() {
+  let tipo = 'geada', req = 0, t = 0, dados = null, gr = null;
+  const corpo = el('div', { text: 'Carregando a previsão…' }), legenda = el('div');
+  const mover = () => { clearTimeout(t); t = setTimeout(rodar, 900); };
+  const eu = ligar('noite', () => { map.off('moveend', mover); camNoite.clearLayers().remove(); });
+  camNoite.addTo(map);
+  const CORES = { geada: ['', '#7fc8ff', '#2f6bff', '#ffffff'], nev: ['', '#b9b9a5', '#e0c94a', '#ff8c1a'] };
+  function pintar() {
+    camNoite.clearLayers();
+    const k = tipo === 'geada' ? 'geada' : 'nev', cores = CORES[k];
+    legenda.replaceChildren(chaves([[cores[1], 'baixo'], [cores[2], 'médio'], [cores[3], 'alto']]));
+    let cont = 0, menor = 99, dia = '';
+    dados.forEach((d, i) => {
+      if (!d) return;
+      dia = d.dia; menor = Math.min(menor, d.tmin);
+      const nv = d[k];
+      if (nv) cont++;
+      L.rectangle(gr.caixas[i], { stroke: false, fillColor: nv ? cores[nv] : '#000', fillOpacity: nv ? .5 : 0 })
+        .bindPopup(el('div', {}, el('b', { text: (tipo === 'geada' ? 'Geada' : 'Nevoeiro') + ': ' + ['sem risco', 'baixo', 'médio', 'alto'][nv] }),
+          el('div', { text: `Mínima ${num(d.tmin)} °C · vento ${num(d.vento, 0)} km/h · nuvens ${num(d.nuvem, 0)}%` }),
+          el('div', { text: `Menor diferença T − orvalho ${num(d.spread)} °C · umidade ${num(d.ur, 0)}%` }))).addTo(camNoite);
+    });
+    const br = dia ? dia.slice(8) + '/' + dia.slice(5, 7) : '—';
+    corpo.replaceChildren(el('div', { class: 'cgn-big', text: cont ? `Risco em ${cont} de ${dados.length} pontos` : 'Sem risco na tela' }),
+      el('div', { text: `Madrugada de ${br} · menor mínima ${menor < 99 ? num(menor) + ' °C' : '—'}` }));
+  }
+  async function rodar() {
+    const meu = ++req;
+    try {
+      const g = gradeTela(10, 8);
+      const s = await meteo(g.pts, 'hourly=temperature_2m,dew_point_2m,relative_humidity_2m,wind_speed_10m,cloud_cover&forecast_days=2&timezone=America%2FSao_Paulo');
+      if (meu !== req || ativa !== eu) return;
+      const agora = new Date().toLocaleString('sv-SE', { timeZone: 'America/Sao_Paulo' });
+      gr = g; dados = s.map(x => madrugada(x, agora)); pintar();
+    } catch (e) { if (meu === req) corpo.textContent = 'Indisponível: ' + e.message + '.'; }
+  }
+  const sel_ = el('select', {}, el('option', { value: 'geada', text: 'Geada' }), el('option', { value: 'nev', text: 'Nevoeiro' }));
+  sel_.onchange = () => { tipo = sel_.value; if (dados) pintar(); };
+  mostrarCartao('✱ GEADA E NEVOEIRO', corpo, sel_, legenda,
+    el('div', { class: 'cgn-nota', text: 'Calculado da previsão Open-Meteo (temperatura a 2 m, orvalho, vento e nuvens). Baixadas e vales podem ficar mais frios que o mostrado.' }));
+  map.on('moveend', mover);
+  rodar();
+}
+
+/* ================= relatos ao vivo (Supabase) ================= */
+const TIPOS = { granizo: ['●', 'Granizo', '#9fe8ff'], alagamento: ['≋', 'Alagamento', '#2f8cff'], vento: ['➶', 'Vento forte', '#ffb000'] };
+const sb = () => (typeof cgSupabase !== 'undefined' && cgSupabase) || window.cgSupabaseClientForMaintenance;
+const faltaTabela = e => e && (e.code === '42P01' || e.code === 'PGRST205' || /cg_relatos|bucket not found/i.test(e.message || ''));
+const AVISO_SQL = 'Os relatos ainda não foram ativados: rode o arquivo relatos.sql no SQL Editor do seu Supabase.';
+async function comprimir(file) {
+  const bmp = await createImageBitmap(file), k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas'); c.width = Math.round(bmp.width * k); c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height); /* regravar o JPEG remove a localização escondida na foto */
+  return new Promise((ok, no) => c.toBlob(b => b ? ok(b) : no(Error('foto inválida')), 'image/jpeg', .8));
+}
+const camRel = L.layerGroup();
+function produtoRelatos() {
+  let timer = 0, ponto = null, tipo = 'alagamento';
+  const lista = el('div', { text: 'Carregando relatos…' });
+  const eu = ligar('relatos', () => { clearInterval(timer); camRel.clearLayers().remove(); marca.remove(); });
+  const marca = L.circleMarker([0, 0], { radius: 10, color: '#ffd400', weight: 4, fill: false, interactive: false });
+  camRel.addTo(map);
+  async function carregar() {
+    const s = sb();
+    if (!s) { lista.textContent = 'O Supabase não carregou.'; return; }
+    const desde = new Date(Date.now() - 12 * 36e5).toISOString();
+    const { data, error } = await s.from('cg_relatos').select('id,user_id,tipo,lat,lon,nota,foto_path,created_at').gte('created_at', desde).order('created_at', { ascending: false }).limit(300);
+    if (ativa !== eu) return;
+    if (error) { lista.textContent = faltaTabela(error) ? AVISO_SQL : 'Falha ao carregar: ' + error.message; return; }
+    const eu_id = (await s.auth.getSession()).data.session?.user?.id;
+    camRel.clearLayers();
+    data.forEach(r => {
+      const T = TIPOS[r.tipo];
+      if (!T) return;
+      const pop = el('div', { class: 'cgn-pop' }, el('b', { text: T[1] }), el('div', { text: `há ${idade(Date.parse(r.created_at))} min · relato de visitante, não verificado` }));
+      if (r.nota) pop.append(el('div', { text: r.nota }));
+      if (r.foto_path) pop.append(el('img', { src: s.storage.from('relatos').getPublicUrl(r.foto_path).data.publicUrl, alt: 'Foto do relato', loading: 'lazy' }));
+      if (r.user_id === eu_id) pop.append(botao('APAGAR MEU RELATO', async () => {
+        const { error: e } = await s.from('cg_relatos').delete().eq('id', r.id);
+        if (e) return alert('Não apagou: ' + e.message);
+        if (r.foto_path) await s.storage.from('relatos').remove([r.foto_path]);
+        carregar();
+      }));
+      L.marker([r.lat, r.lon], { icon: L.divIcon({ className: 'cgn-pin', iconSize: [30, 30], html: `<i style="background:${T[2]}">${T[0]}</i>` }) }).bindPopup(pop, { maxWidth: 260 }).addTo(camRel);
+    });
+    lista.textContent = data.length + ' relato(s) nas últimas 12 h';
+  }
+  const tipos = el('div', { class: 'cgn-row' }, ...Object.entries(TIPOS).map(([k, v]) => {
+    const b = botao(v[0] + ' ' + v[1], () => { tipo = k; [...tipos.children].forEach(x => x.classList.toggle('forte', x === b)); }, k === tipo);
+    return b;
+  }));
+  const onde = el('div', { text: 'Local: não escolhido' });
+  const usar = ll => { ponto = ll; marca.setLatLng(ll).addTo(map); onde.textContent = `Local: ${ll.lat.toFixed(4)}, ${ll.lng.toFixed(4)}`; };
+  const nota = el('input', { type: 'text', maxlength: '200', placeholder: 'O que está acontecendo? (opcional)' });
+  const foto = el('input', { type: 'file', accept: 'image/*' });
+  const estado = el('div', { class: 'cgn-nota' });
+  const form = el('div', { class: 'cgn-form' }, tipos,
+    el('div', { class: 'cgn-row' },
+      botao('USAR MEU GPS', () => navigator.geolocation?.getCurrentPosition(p => { const ll = L.latLng(p.coords.latitude, p.coords.longitude); usar(ll); map.setView(ll, 14); }, () => estado.textContent = 'Não consegui ler o GPS.', { timeout: 10000 })),
+      botao('TOCAR NO MAPA', async () => {
+        const guardado = [...cartao.childNodes];
+        const ll = await marcar('ponto', '◎ ONDE ACONTECEU?');
+        if (ativa !== eu) return;
+        cartao.replaceChildren(...guardado);
+      posicionar(true);
+        if (ll) usar(ll);
+      })),
+    onde, nota, foto);
+  const enviar = botao('ENVIAR RELATO', async () => {
+    const s = sb();
+    const user = s && (await s.auth.getSession()).data.session?.user;
+    if (!user) { estado.textContent = 'Entre na sua conta (LIVE USERS) para enviar.'; window.cgToggleLivePanel?.(true); return; }
+    if (!ponto) { estado.textContent = 'Escolha o local primeiro.'; return; }
+    enviar.disabled = true; estado.textContent = 'Enviando…';
+    let caminho = null;
+    try {
+      if (foto.files[0]) {
+        const blob = await comprimir(foto.files[0]);
+        caminho = user.id + '/' + Date.now() + '.jpg';
+        const { error } = await s.storage.from('relatos').upload(caminho, blob, { contentType: 'image/jpeg' });
+        if (error) { caminho = null; throw error; }
+      }
+      const { error } = await s.from('cg_relatos').insert({ tipo, lat: ponto.lat, lon: ponto.lng, nota: nota.value.trim() || null, foto_path: caminho });
+      if (error) throw error;
+      nota.value = ''; foto.value = ''; marca.remove(); ponto = null; onde.textContent = 'Local: não escolhido'; estado.textContent = 'Relato enviado.';
+      carregar();
+    } catch (e) {
+      if (caminho) await s.storage.from('relatos').remove([caminho]);
+      estado.textContent = faltaTabela(e) ? AVISO_SQL : 'Não enviou: ' + e.message;
+    } finally { enviar.disabled = false; }
+  }, true);
+  mostrarCartao('◎ RELATOS AO VIVO', lista, el('details', {}, el('summary', { text: '+ ENVIAR UM RELATO' }), form, enviar), estado,
+    el('div', { class: 'cgn-nota', text: 'O local e a foto ficam públicos. Evite rostos e placas. Em emergência ligue 193 ou 199.' }));
+  carregar(); timer = setInterval(carregar, 60000);
+}
+
+/* ================= menu de produtos ================= */
+const PRODUTOS = [
+  ['nuvem', '☁ NUVEM CONDENSADA', 'Modelo NOAA GFS · medir área', () => produtoArea('nuvem', '☁ NUVEM CONDENSADA · MEDIR ÁREA')],
+  ['camadas', '▤ MAPEAMENTO 3D', 'Camadas de refletividade · medir área', () => produtoArea('camadas', '▤ MAPEAMENTO 3D · MEDIR ÁREA')],
+  ['corte', '✂ CORTE VERTICAL', 'Linha sobre a tempestade', produtoCorte],
+  ['micro', '⚡ MICROEXPLOSÃO', 'Indício no radar', produtoMicro],
+  ['alag', '≋ ALAGAMENTO', 'Chuva × áreas de risco', produtoAlagamento],
+  ['fogo', '▲ QUEIMADA E FUMAÇA', 'Focos INPE + vento', produtoFogo],
+  ['noite', '✱ GEADA E NEVOEIRO', 'Risco na madrugada', produtoNoite],
+  ['relatos', '◎ RELATOS AO VIVO', 'Granizo, alagamento, vento', produtoRelatos]
+];
+[['ferramentas', 'FERRAMENTAS DE ÁREA E CORTE', ['nuvem', 'camadas', 'corte']],
+ ['nowcasting', 'ALERTAS E RELATOS', ['micro', 'alag', 'relatos']],
+ ['atmosfera', 'FOGO E FUMAÇA', ['fogo']],
+ ['previsoes', 'GEADA E NEVOEIRO', ['noite']]].forEach(([aba, titulo, ids]) => {
+  const host = document.querySelector(`[data-tab-content="${aba}"]`);
+  if (!host) return;
+  host.prepend(el('section', { class: 'panel' }, el('h3', { text: titulo }), ...PRODUTOS.filter(p => ids.includes(p[0])).map(([id, nome, sub, fn]) =>
+    el('div', { class: 'product cgn-prod', 'data-cgn': id, role: 'button', tabindex: '0', onclick: fn, onkeydown: e => { if (e.key === 'Enter') fn(); } },
+      el('div', {}, el('strong', { text: nome }), el('small', { text: sub })), el('div', { class: 'dot' })))));
+});
+
+window.CGNovos = { abrir3d, desligar, _t: { aguaLiquida, areaGeo, areaPlana, recortar, celulas, sinais, riscoGeada, riscoNevoeiro, lerFocos, nomesFocos, chuvaDe, madrugada, montarGrade, geo } };
+})();
+</script>
 </body>
 </html>
