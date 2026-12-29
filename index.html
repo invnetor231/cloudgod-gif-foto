@@ -1449,6 +1449,77 @@ window.cgCapesTabela=async tbody=>{
 <filter id="cgFxSuper" color-interpolation-filters="sRGB" x="0" y="0" width="100%" height="100%"><feGaussianBlur id="cgFxSuperBlur" in="SourceGraphic" stdDeviation="1.8" result="b"/><feComposite in="SourceGraphic" in2="b" operator="arithmetic" k1="0" k2="2.8" k3="-1.8" k4="0"/></filter>
 </defs></svg>
 
+<canvas id="cgIntro" role="img" aria-label="Conheça o CLOUDGOD, radar em tempo real com vários produtos" style="position:fixed;inset:0;width:100%;height:100%;z-index:2147483000;background:#050b1f"></canvas>
+<script>
+(()=>{
+const c=document.getElementById('cgIntro'),x=c.getContext('2d');
+const nuvem=(n,f)=>Array.from({length:n},(_,i)=>f(i/(n-1),Math.random()-.5,Math.random()));
+const bigorna=nuvem(46,(k,j,q)=>({x:-.05+k*1.1,y:.31+j*.05+Math.abs(k-.5)*.02,r:.07+q*.06,c:'71,85,125'}));
+const torre=nuvem(60,(k,j,q)=>({x:.53+j*(.42-.18*Math.sin(k*3.14)),y:.34+k*.27,r:.07+q*.07,c:k<.5?'100,116,160':'51,65,100'}));
+let t=0,antes=null;
+function bolha(px,py,r,cor,al){
+  const g=x.createRadialGradient(px,py-r*.35,r*.1,px,py,r);
+  g.addColorStop(0,`rgba(${cor},${al})`);g.addColorStop(.7,`rgba(${cor},${al*.75})`);g.addColorStop(1,`rgba(${cor},0)`);
+  x.fillStyle=g;x.beginPath();x.arc(px,py,r,0,7);x.fill();
+}
+function quadro(agora){
+  t+=antes===null?0:Math.min((agora-antes)/1000,.1);antes=agora;
+  if(t>=4){c.remove();return;}
+  const w=c.clientWidth,a=c.clientHeight,d=Math.min(devicePixelRatio||1,2),u=Math.min(w,a*.9);
+  if(c.width!==Math.round(w*d)||c.height!==Math.round(a*d)){c.width=Math.round(w*d);c.height=Math.round(a*d);}
+  x.setTransform(d,0,0,d,0,0);
+  const ceu=x.createLinearGradient(0,0,0,a);
+  ceu.addColorStop(0,'#050b1f');ceu.addColorStop(.55,'#1b2350');ceu.addColorStop(.82,'#2f6b63');ceu.addColorStop(1,'#d9a441');
+  x.fillStyle=ceu;x.fillRect(0,0,w,a);
+  const raio=Math.max(0,...[.7,1.9,2.15,3].map(m=>t>=m?1-(t-m)*5:0));
+  if(raio){x.fillStyle=`rgba(191,219,254,${raio*.35})`;x.fillRect(0,0,w,a);}
+  for(const p of bigorna)bolha(p.x*w+Math.sin(t+p.y*40)*6,p.y*a,p.r*u*1.5,p.c,.9);
+  for(const p of torre)bolha(p.x*w+Math.sin(t*2+p.y*30)*u*.025,p.y*a,p.r*u*1.3,p.c,.85);
+  const mx=w*.53,my=a*.63;
+  for(let i=0;i<6;i++){
+    x.fillStyle=`rgba(${20+i*7},${28+i*8},${52+i*10},.95)`;
+    x.beginPath();x.ellipse(mx+Math.sin(t*3+i)*u*.02,my+i*a*.012,u*(.36-i*.045),a*.022,0,0,7);x.fill();
+    x.strokeStyle='rgba(148,163,200,.55)';x.lineWidth=2;
+    x.beginPath();x.ellipse(mx,my+i*a*.012,u*(.36-i*.045),a*.022,0,t*4+i,t*4+i+2);x.stroke();
+  }
+  const desce=Math.min(1,Math.max(0,(t-.8)/2.2)),topo=my+a*.07,fim=topo+a*.16*desce;
+  if(desce){
+    const balanco=Math.sin(t*5)*u*.02;
+    x.fillStyle='rgba(30,41,59,.95)';x.beginPath();x.moveTo(mx-u*.07,topo);
+    x.quadraticCurveTo(mx-u*.01,(topo+fim)/2,mx+balanco-u*.008,fim);x.lineTo(mx+balanco+u*.008,fim);
+    x.quadraticCurveTo(mx+u*.03,(topo+fim)/2,mx+u*.07,topo);x.fill();
+  }
+  x.strokeStyle='rgba(186,220,255,.3)';x.lineWidth=1.5;x.beginPath();
+  for(let i=0;i<220;i++){
+    const py=a*.62+((i*37+t*a*.9)%(a*.3)),px=w*.04+((i*53)%100)/100*w*.3-(py-a*.62)*.18;
+    x.moveTo(px,py);x.lineTo(px-4,py+14);
+  }
+  x.stroke();
+  if(raio){
+    let px=w*(t<1.5?.78:t<2.6?.24:.7),py=a*.4;
+    x.strokeStyle=`rgba(255,255,255,${raio})`;x.lineWidth=3;x.shadowColor='#93c5fd';x.shadowBlur=18;
+    x.beginPath();x.moveTo(px,py);
+    for(let i=0;py<a*.88;i++){px+=Math.sin(i*7.3+t*3)*u*.04;py+=a*.04;x.lineTo(px,py);}
+    x.stroke();x.shadowBlur=0;
+  }
+  x.fillStyle='#030712';x.beginPath();x.moveTo(0,a);x.lineTo(0,a*.9);
+  x.quadraticCurveTo(w*.3,a*.875,w*.6,a*.9);x.quadraticCurveTo(w*.85,a*.92,w,a*.89);x.lineTo(w,a);x.fill();
+  x.globalAlpha=Math.min(1,t/.6);x.textAlign='center';x.textBaseline='middle';
+  x.shadowColor='#000';x.shadowBlur=14;
+  let y=a*.09;
+  [['CONHEÇA O CLOUDGOD,',44,'#ffffff'],['RADAR EM TEMPO REAL',34,'#7dd3fc'],['COM VÁRIOS PRODUTOS',34,'#7dd3fc']].forEach(([s,max,cor])=>{
+    let f=Math.min(max,a*.07);x.font=`900 ${f}px system-ui,sans-serif`;
+    f*=Math.min(1,w*.9/x.measureText(s).width);x.font=`900 ${f}px system-ui,sans-serif`;
+    x.fillStyle=cor;x.fillText(s,w/2,y);y+=f*1.4;
+  });
+  x.shadowBlur=0;x.globalAlpha=1;
+  c.style.opacity=t>3.4?(4-t)/.6:1;
+  requestAnimationFrame(quadro);
+}
+requestAnimationFrame(quadro);
+})();
+</script>
+
 <div class="startup-screen" id="startupScreen">
   <div class="startup-card startup-card-v2">
     <div class="startup-topline"><span class="startup-live-dot"></span> CENTRAL DE OPERAÇÕES <span class="startup-version">CLOUDGOD · V3.1</span></div>
