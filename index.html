@@ -2424,6 +2424,93 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </div>
 <div class="stsc-status" id="stscStatus">Camada desligada. Fonte: REDEMET/DECEA.</div>
 </section></div><div class="cg-tab-content" data-tab-content="modelos"><style>.cg-wrf-off,.cg-wrf-orig{display:none!important}</style>
+<section class="rs-panel cg-search-item" data-search-item="1" id="radiossondagem">
+<div class="rs-head">
+<div>
+<h2>RADIOSSONDAGEM · SKEW-T / LOG-P</h2>
+<small>Perfil vertical observado · temperatura, ponto de orvalho e vento</small>
+</div>
+<span class="status" style="font-size:9px">● ANÁLISE VERTICAL</span>
+</div>
+<div class="rs-controls">
+<div>
+<label for="rsStation">ESTAÇÃO (WMO)</label>
+<select id="rsStation">
+<option selected="" value="83779">São Paulo / Marte · 83779</option>
+<option value="83746">Rio de Janeiro / Galeão · 83746</option>
+<option value="83378">Brasília · 83378</option>
+<option value="82332">Manaus · 82332</option>
+<option value="82193">Belém · 82193</option>
+<option value="82900">Recife · 82900</option>
+<option value="83229">Salvador · 83229</option>
+<option value="83612">Campo Grande · 83612</option>
+<option value="83840">Curitiba · 83840</option>
+<option value="83971">Porto Alegre · 83971</option>
+</select>
+</div>
+<div>
+<label for="rsDate">DATA (OPCIONAL)</label>
+<input id="rsDate" type="date"/>
+</div>
+<div>
+<label for="rsHour">HORÁRIO UTC</label>
+<select id="rsHour">
+<option selected="" value="all">Mais recente (qualquer horário)</option>
+<option value="00">00Z</option>
+<option value="12">12Z</option>
+</select>
+</div>
+<div>
+<label for="rsUnits">UNIDADE DO VENTO</label>
+<select id="rsUnits">
+<option selected="" value="kt"> nós (kt)</option>
+<option value="ms"> m/s</option>
+</select>
+</div>
+</div>
+<div class="rs-actions">
+<button class="primary" id="rsFetchBtn" onclick="fetchLatestRadiosonde()" type="button">BUSCAR SONDAGEM AUTOMATICAMENTE</button>
+<button class="secondary" onclick="downloadRadiosondeCSV()" type="button">BAIXAR CSV</button>
+<button class="secondary" onclick="clearRadiosonde()" type="button">LIMPAR GRÁFICOS</button>
+</div>
+<div class="rs-source-note">
+<b>Carregamento automático:</b> o CLOUDGOD consulta o arquivo de radiossondagens da NOAA/IGRA, seleciona a última observação disponível da estação e converte os níveis para o Skew-T e o hodógrafo. Você não precisa copiar nem colar dados. A disponibilidade e a atualização dependem dos envios recebidos pela NOAA.
+ </div>
+<div class="rs-chart-grid">
+<div class="rs-chart-card">
+<div class="rs-chart-title">SKEW-T / LOG-P · T (vermelho) · Td (verde)</div>
+<canvas aria-label="Diagrama Skew-T" height="1010" id="rsSkewCanvas" width="900" onclick="rsTelaCheia()" style="cursor:zoom-in"></canvas>
+<div style="display:flex;gap:8px;padding:8px"><button class="primary" type="button" onclick="rsTelaCheia()" style="flex:1">⤢ TELA CHEIA</button><button class="secondary" type="button" onclick="rsBaixarPNG()" style="flex:1">BAIXAR PNG</button></div>
+<div class="rs-chart-empty" id="rsSkewEmpty">Sem sondagem carregada. Use a busca automática (NOAA/IGRA) ou, se ela falhar, cole um arquivo Text: List.</div>
+</div>
+<div class="rs-chart-card" style="display:none">
+<div class="rs-chart-title">HODÓGRAFO · PERFIL DO VENTO</div>
+<canvas aria-label="Hodógrafo" height="520" id="rsHodoCanvas" width="520"></canvas>
+<div class="rs-chart-empty" id="rsHodoEmpty">O hodógrafo será desenhado quando houver direção e velocidade do vento nos níveis da sondagem.</div>
+</div>
+<div class="rs-chart-card" style="display:none"><div class="rs-chart-title">θ · θe · θes (K)</div><canvas height="520" id="rsThetaCanvas" width="520"></canvas></div>
+<div class="rs-chart-card" style="display:none"><div class="rs-chart-title">VENTO RELATIVO À TEMPESTADE (kt) · ALTURA AGL (km)</div><canvas height="520" id="rsSRWCanvas" width="520"></canvas></div>
+</div>
+<div class="rs-metrics" id="rsMetrics">
+<div class="rs-metric"><b>NÍVEIS LIDOS</b><span>—</span></div>
+<div class="rs-metric"><b>PRESSÃO MÍNIMA</b><span>—</span></div>
+<div class="rs-metric"><b>TEMPERATURA SUPERFÍCIE</b><span>—</span></div>
+<div class="rs-metric"><b>TOPO DO PERFIL</b><span>—</span></div>
+</div>
+<div class="rs-indices" id="rsIndices" style="margin:12px 0"></div>
+<div class="rs-status" id="rsStatus">Fonte automática: NOAA/NCEI · Integrated Global Radiosonde Archive (IGRA 2.2). Clique em “Buscar sondagem automaticamente”.</div>
+<div class="rs-table-wrap" hidden="" id="rsTableWrap">
+<table class="rs-table">
+<thead><tr><th>Pressão (hPa)</th><th>Altitude (m)</th><th>Temp. (°C)</th><th>Ponto orvalho (°C)</th><th>UR (%)</th><th>Vento (°)</th><th>Velocidade (kt)</th></tr></thead>
+<tbody id="rsTableBody"></tbody>
+</table>
+</div>
+<div class="mn-source">
+  Fontes: <a href="https://weather.uwyo.edu/upperair/sounding.shtml" rel="noopener" target="_blank">University of Wyoming · Upper Air</a> ·
+  <a href="https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive" rel="noopener" target="_blank">NOAA · IGRA</a> ·
+  <a href="https://wis2bra.inmet.gov.br/oapi/collections/discovery-metadata/items/urn%3Awmo%3Amd%3Abr-inmet%3Aupper-air?f=html" rel="noopener" target="_blank">INMET · dados TEMP em BUFR</a>.
+ </div>
+</section>
 <div class="cg-wrf-unified cg-search-item" data-search-item="1" id="cgWrfUnified" style="margin:0 0 10px">
 <div id="cgWrfRodadaBox"><label for="cgWrfRodada">RODADA</label><select id="cgWrfRodada">
 <option value="sahurWrf">WRF sahur 7km • ICON</option>
@@ -7934,91 +8021,6 @@ $('gxI').textContent=a.toFixed(1)+', '+o.toFixed(1)+' · valor '+s.val(F,a,o).to
 </div>
 <div class="mn-note"><b>Transparência dos dados:</b> os mapas são imagens oficiais dos próprios centros, sem intermediários: ECMWF Open Charts (projeção América do Sul) e NOAA/NCEP Model Analyses and Guidance (GFS, setor South America). Nada é recalculado ou simulado aqui. Se o servidor de origem estiver fora do ar ou ainda não tiver publicado a rodada, o painel avisa e você pode abrir o mapa original. As demais variáveis da lista abaixo ainda não foram integradas.</div>
 <div class="mn-source">Fontes: <a href="https://charts.ecmwf.int/" rel="noopener" target="_blank">ECMWF Open Charts</a> (© ECMWF, CC BY 4.0) · <a href="https://mag.ncep.noaa.gov/" rel="noopener" target="_blank">NOAA/NCEP MAG · GFS</a> · <a href="https://previsaonumerica.cptec.inpe.br/monan/aprec/ams/" rel="noopener" target="_blank">MONAN · CPTEC/INPE</a>.</div>
-</section><section class="rs-panel cg-search-item" data-search-item="1" id="radiossondagem">
-<div class="rs-head">
-<div>
-<h2>RADIOSSONDAGEM · SKEW-T / LOG-P</h2>
-<small>Perfil vertical observado · temperatura, ponto de orvalho e vento</small>
-</div>
-<span class="status" style="font-size:9px">● ANÁLISE VERTICAL</span>
-</div>
-<div class="rs-controls">
-<div>
-<label for="rsStation">ESTAÇÃO (WMO)</label>
-<select id="rsStation">
-<option selected="" value="83779">São Paulo / Marte · 83779</option>
-<option value="83746">Rio de Janeiro / Galeão · 83746</option>
-<option value="83378">Brasília · 83378</option>
-<option value="82332">Manaus · 82332</option>
-<option value="82193">Belém · 82193</option>
-<option value="82900">Recife · 82900</option>
-<option value="83229">Salvador · 83229</option>
-<option value="83612">Campo Grande · 83612</option>
-<option value="83840">Curitiba · 83840</option>
-<option value="83971">Porto Alegre · 83971</option>
-</select>
-</div>
-<div>
-<label for="rsDate">DATA (OPCIONAL)</label>
-<input id="rsDate" type="date"/>
-</div>
-<div>
-<label for="rsHour">HORÁRIO UTC</label>
-<select id="rsHour">
-<option selected="" value="all">Mais recente (qualquer horário)</option>
-<option value="00">00Z</option>
-<option value="12">12Z</option>
-</select>
-</div>
-<div>
-<label for="rsUnits">UNIDADE DO VENTO</label>
-<select id="rsUnits">
-<option selected="" value="kt"> nós (kt)</option>
-<option value="ms"> m/s</option>
-</select>
-</div>
-</div>
-<div class="rs-actions">
-<button class="primary" id="rsFetchBtn" onclick="fetchLatestRadiosonde()" type="button">BUSCAR SONDAGEM AUTOMATICAMENTE</button>
-<button class="secondary" onclick="downloadRadiosondeCSV()" type="button">BAIXAR CSV</button>
-<button class="secondary" onclick="clearRadiosonde()" type="button">LIMPAR GRÁFICOS</button>
-</div>
-<div class="rs-source-note">
-<b>Carregamento automático:</b> o CLOUDGOD consulta o arquivo de radiossondagens da NOAA/IGRA, seleciona a última observação disponível da estação e converte os níveis para o Skew-T e o hodógrafo. Você não precisa copiar nem colar dados. A disponibilidade e a atualização dependem dos envios recebidos pela NOAA.
- </div>
-<div class="rs-chart-grid">
-<div class="rs-chart-card">
-<div class="rs-chart-title">SKEW-T / LOG-P · T (vermelho) · Td (verde)</div>
-<canvas aria-label="Diagrama Skew-T" height="1010" id="rsSkewCanvas" width="900"></canvas>
-<div class="rs-chart-empty" id="rsSkewEmpty">Sem sondagem carregada. Use a busca automática (NOAA/IGRA) ou, se ela falhar, cole um arquivo Text: List.</div>
-</div>
-<div class="rs-chart-card">
-<div class="rs-chart-title">HODÓGRAFO · PERFIL DO VENTO</div>
-<canvas aria-label="Hodógrafo" height="520" id="rsHodoCanvas" width="520"></canvas>
-<div class="rs-chart-empty" id="rsHodoEmpty">O hodógrafo será desenhado quando houver direção e velocidade do vento nos níveis da sondagem.</div>
-</div>
-<div class="rs-chart-card"><div class="rs-chart-title">θ · θe · θes (K)</div><canvas height="520" id="rsThetaCanvas" width="520"></canvas></div>
-<div class="rs-chart-card"><div class="rs-chart-title">VENTO RELATIVO À TEMPESTADE (kt) · ALTURA AGL (km)</div><canvas height="520" id="rsSRWCanvas" width="520"></canvas></div>
-</div>
-<div class="rs-metrics" id="rsMetrics">
-<div class="rs-metric"><b>NÍVEIS LIDOS</b><span>—</span></div>
-<div class="rs-metric"><b>PRESSÃO MÍNIMA</b><span>—</span></div>
-<div class="rs-metric"><b>TEMPERATURA SUPERFÍCIE</b><span>—</span></div>
-<div class="rs-metric"><b>TOPO DO PERFIL</b><span>—</span></div>
-</div>
-<div class="rs-indices" id="rsIndices" style="margin:12px 0"></div>
-<div class="rs-status" id="rsStatus">Fonte automática: NOAA/NCEI · Integrated Global Radiosonde Archive (IGRA 2.2). Clique em “Buscar sondagem automaticamente”.</div>
-<div class="rs-table-wrap" hidden="" id="rsTableWrap">
-<table class="rs-table">
-<thead><tr><th>Pressão (hPa)</th><th>Altitude (m)</th><th>Temp. (°C)</th><th>Ponto orvalho (°C)</th><th>UR (%)</th><th>Vento (°)</th><th>Velocidade (kt)</th></tr></thead>
-<tbody id="rsTableBody"></tbody>
-</table>
-</div>
-<div class="mn-source">
-  Fontes: <a href="https://weather.uwyo.edu/upperair/sounding.shtml" rel="noopener" target="_blank">University of Wyoming · Upper Air</a> ·
-  <a href="https://www.ncei.noaa.gov/products/weather-balloon/integrated-global-radiosonde-archive" rel="noopener" target="_blank">NOAA · IGRA</a> ·
-  <a href="https://wis2bra.inmet.gov.br/oapi/collections/discovery-metadata/items/urn%3Awmo%3Amd%3Abr-inmet%3Aupper-air?f=html" rel="noopener" target="_blank">INMET · dados TEMP em BUFR</a>.
- </div>
 </section></div><div class="cg-tab-content" data-tab-content="ferramentas"><section class="panel export-panel cg-search-item" data-search-item="1">
 <h3>EXPORTAÇÃO METEOROLÓGICA</h3>
 <div class="export-help"><b>GIF • MEDIR ÁREA</b><br/>Marque a área no mapa (2 toques, em cantos opostos) e gere o GIF só dela.</div>
@@ -14824,7 +14826,7 @@ function clearRadiosonde(){
  document.getElementById("rsSkewEmpty").textContent="Sem sondagem carregada. Use a busca automática (NOAA/IGRA) ou, se ela falhar, cole um arquivo Text: List.";
  document.getElementById("rsHodoEmpty").textContent="O hodógrafo será desenhado quando houver direção e velocidade do vento nos níveis da sondagem.";
  document.getElementById("rsStatus").textContent="Gráficos limpos. Nenhum dado de sondagem está carregado.";
- const a=document.getElementById("rsSkewCanvas").getContext("2d");a.clearRect(0,0,900,1010);
+ const a=document.getElementById("rsSkewCanvas").getContext("2d");a.canvas.width=900;a.canvas.height=1010;
  const b=document.getElementById("rsHodoCanvas").getContext("2d");b.clearRect(0,0,520,520);
 }
 function parseRadiosondeText(raw){
@@ -14846,7 +14848,7 @@ function plotRadiosondeText(){
  const status=document.getElementById("rsStatus");
  if(rows.length<4){status.className="rs-status";status.textContent="Não encontrei níveis suficientes. Cole o conteúdo completo da saída Text: List, incluindo as linhas numéricas com PRES, HGHT, TEMP, DWPT, RELH, DRCT e SKNT.";return;}
  drawSkewT(rows);
- drawHodograph(rows);
+ drawHodograph(rows);rsJuntar();
  renderRadiosondeTable(rows);
  const top=rows[rows.length-1],surface=rows[0];
  document.getElementById("rsMetrics").innerHTML=
@@ -14860,35 +14862,70 @@ function plotRadiosondeText(){
  document.getElementById("rsHodoEmpty").style.display="none";
  document.getElementById("rsTableWrap").hidden=false;
 }
+function rsBaixarPNG(){
+  if(!rsLoadedRows.length&&document.getElementById("rsSkewCanvas").width===900){document.getElementById("rsStatus").textContent="Carregue uma sondagem primeiro.";return;}
+  const a=document.createElement("a");a.href=document.getElementById("rsSkewCanvas").toDataURL("image/png");a.download="CLOUDGOD_sondagem.png";document.body.appendChild(a);a.click();a.remove();
+}
+function rsTelaCheia(){
+  const c=document.getElementById("rsSkewCanvas");
+  if(c.width===900){document.getElementById("rsStatus").textContent="Carregue uma sondagem primeiro.";return;}
+  const box=document.createElement("div"),img=new Image(),x=document.createElement("button");
+  box.style.cssText="position:fixed;inset:0;z-index:2147483000;background:#fff;overflow:auto;-webkit-overflow-scrolling:touch";
+  img.src=c.toDataURL("image/png");img.alt="Sondagem em tela cheia";img.style.cssText="display:block;width:100%;height:auto;margin:auto;cursor:zoom-in";
+  let zoom=false;img.onclick=()=>{zoom=!zoom;img.style.width=zoom?c.width+"px":"100%";img.style.cursor=zoom?"zoom-out":"zoom-in";};
+  x.type="button";x.textContent="✕ FECHAR";x.style.cssText="position:fixed;right:12px;bottom:12px;padding:12px 16px;border:0;border-radius:10px;background:#0a1a3f;color:#fff;font:bold 12px Arial;cursor:pointer";
+  const sair=()=>{box.remove();document.removeEventListener("keydown",esc);},esc=e=>{if(e.key==="Escape")sair();};
+  x.onclick=sair;document.addEventListener("keydown",esc);
+  box.append(img,x);document.body.appendChild(box);
+}
+// Layout da sondagem: θ à esquerda · Skew-T em pé no centro · hodógrafo e vento relativo à direita
+const RSL={side:560,skew:900,H:1400,foot:260};
+function rsJuntar(){
+  const c=document.getElementById("rsSkewCanvas"),ctx=c.getContext("2d"),S=RSL.side,X=S+RSL.skew;
+  const titulo=(t,x,y)=>{ctx.fillStyle="#0a1a3f";ctx.font="bold 17px Arial";ctx.textAlign="center";ctx.fillText(t,x+S/2,y);};
+  const img=(id,x,y)=>ctx.drawImage(document.getElementById(id),x,y);
+  img("rsThetaCanvas",0,0);titulo("θ · θe · θes (K)",0,22);
+  img("rsHodoCanvas",X,32);titulo("HODÓGRAFO · PERFIL DO VENTO",X,22);
+  img("rsSRWCanvas",X,632);titulo("VENTO RELATIVO À TEMPESTADE (kt) · ALTURA AGL (km)",X,618);
+}
 function drawSkewT(rows){
- const c=document.getElementById("rsSkewCanvas"),ctx=c.getContext("2d"),W=c.width,H=760;
- ctx.clearRect(0,0,W,c.height);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,c.height);
- const L=85,R=35,T=35,B=65,pmin=100,pmax=1050,tmin=-90,tmax=50,skew=28;
+ const c=document.getElementById("rsSkewCanvas");c.width=2*RSL.side+RSL.skew;c.height=RSL.H+RSL.foot;
+  const ctx=c.getContext("2d"),W=RSL.skew,H=RSL.H;
+ ctx.fillStyle="#fff";ctx.fillRect(0,0,c.width,c.height);
+ // redimensionar também limpa os painéis laterais da sondagem anterior
+ [["rsThetaCanvas",RSL.side,H],["rsHodoCanvas",RSL.side,RSL.side],["rsSRWCanvas",RSL.side,743]].forEach(([id,w,h])=>{const e=document.getElementById(id);e.width=w;e.height=h;});
+ ctx.save();ctx.translate(RSL.side,0);
+ const L=85,R=35,T=35,B=65,pmin=100,skew=38;
+  const P0=Math.max(...rows.filter(r=>Number.isFinite(r.p)&&Number.isFinite(r.temp)).map(r=>r.p)),pmax=P0>pmin?Math.min(1050,P0):1050;
+  // Faixa de temperatura ajustada a cada sondagem: curvas T e Td no meio do diagrama
+  const U=rows.filter(r=>r.p>=pmin&&r.p<=pmax).flatMap(r=>[r.temp,r.dew].filter(Number.isFinite).map(t=>t+skew*Math.log(1000/r.p)));
+  const uMin=U.length?Math.min(...U):-40,uMax=U.length?Math.max(...U):40,span=Math.max(90,uMax-uMin+30),tmin=(uMin+uMax-span)/2,tmax=tmin+span;
+  const quadro=()=>{ctx.save();ctx.beginPath();ctx.rect(L,T,W-L-R,H-T-B);ctx.clip();};
  const x=(temp,p)=>L+((temp+skew*Math.log(1000/p)-tmin)/(tmax-tmin))*(W-L-R);
- const y=p=>T+(Math.log(pmax)-Math.log(p))/(Math.log(pmax)-Math.log(pmin))*(H-T-B);
- const inside=(xx,yy)=>xx>=L-2&&xx<=W-R+2&&yy>=T-2&&yy<=H-B+2;
+ const y=p=>T+(Math.log(p)-Math.log(pmin))/(Math.log(pmax)-Math.log(pmin))*(H-T-B);
+ const inside=(xx,yy)=>xx>=L-60&&xx<=W-R+60&&yy>=T-60&&yy<=H-B+60;
  ctx.font="15px Arial";ctx.fillStyle="#29415d";ctx.textAlign="center";ctx.fillText("SKEW-T / LOG-P · DIAGRAMA TERMODINÂMICO",W/2,22);
  // Isóbaras e subdivisões
- [1000,925,850,700,600,500,400,300,250,200,150,100].forEach(p=>{
+ [1000,925,850,700,600,500,400,300,250,200,150,100].filter(p=>p<=pmax).forEach(p=>{
   const yy=y(p);ctx.strokeStyle="#cbd7e4";ctx.lineWidth=1.15;ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(W-R,yy);ctx.stroke();
   ctx.fillStyle="#526a83";ctx.textAlign="right";ctx.font="13px Arial";ctx.fillText(String(p),L-10,yy+4);
  });
- for(let p=1000;p>=100;p-=25){
+ for(let p=Math.floor(pmax/25)*25;p>=100;p-=25){
   if([1000,925,850,700,600,500,400,300,250,200,150,100].includes(p))continue;
   const yy=y(p);ctx.strokeStyle="#edf1f5";ctx.lineWidth=.7;ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(W-R,yy);ctx.stroke();
  }
  // Isotermas
- for(let temp=-90;temp<=50;temp+=10){
+ quadro();
+ for(let temp=-160;temp<=100;temp+=10){
   ctx.beginPath();ctx.strokeStyle=temp===0?"#9eacbd":"#e3eaf1";ctx.lineWidth=temp===0?1.8:1;
   let begun=false;
   for(let p=1050;p>=100;p-=5){const xx=x(temp,p),yy=y(p);if(!inside(xx,yy)){begun=false;continue;}if(!begun){ctx.moveTo(xx,yy);begun=true;}else ctx.lineTo(xx,yy);}
   ctx.stroke();
-  const xx=x(temp,1000);ctx.fillStyle="#526a83";ctx.textAlign="center";ctx.font="12px Arial";ctx.fillText(String(temp),xx,H-B+22);
  }
  ctx.save();
  // Adiabáticas secas: theta constante
  ctx.setLineDash([7,5]);
- for(let thetaC=-30;thetaC<=130;thetaC+=10){
+ for(let thetaC=-90;thetaC<=230;thetaC+=10){
   const thetaK=thetaC+273.15;ctx.beginPath();ctx.strokeStyle="rgba(104,119,139,.72)";ctx.lineWidth=1;
   let begun=false;
   for(let p=1050;p>=100;p-=4){
@@ -14900,7 +14937,7 @@ function drawSkewT(rows){
  ctx.setLineDash([3,5]);
  for(const w of [.4,1,2,4,8,12,16,20]){
   ctx.beginPath();ctx.strokeStyle="rgba(31,145,119,.58)";ctx.lineWidth=1;let begun=false;
-  for(let p=1050;p>=400;p-=4){
+  for(let p=1050;p>=100;p-=4){
    const e=(w*p)/(622+w),log=Math.log(e/6.112),td=243.5*log/(17.67-log),xx=x(td,p),yy=y(p);
    if(!inside(xx,yy)){begun=false;continue;}if(!begun){ctx.moveTo(xx,yy);begun=true;}else ctx.lineTo(xx,yy);
   }ctx.stroke();
@@ -14912,11 +14949,11 @@ function drawSkewT(rows){
  const moistStep=(tk,p,dp)=>{
   const tc=tk-273.15,rs=rsat(p,tc),Lv=2.5e6,Rd=287.05,Cp=1004,eps=.622,g=9.80665;
   const gamma=g*(1+Lv*rs/(Rd*tk))/(Cp+(Lv*Lv*rs*eps)/(Rd*tk*tk));
-  const dtdp=gamma*Rd*tk/(g*p*100);
+  const dtdp=gamma*Rd*tk/(g*p); // K por hPa
   return tk+dtdp*dp;
  };
- for(let startC=-10;startC<=40;startC+=10){
-  let tk=startC+273.15,p=1000;ctx.beginPath();ctx.strokeStyle="rgba(205,112,35,.55)";ctx.lineWidth=1.25;
+ for(let startC=-80;startC<=50;startC+=10){
+  let tk=startC+273.15,p=pmax;ctx.beginPath();ctx.strokeStyle="rgba(205,112,35,.55)";ctx.lineWidth=1.25;
   let begun=false;
   while(p>=100){
    const temp=tk-273.15,xx=x(temp,p),yy=y(p);
@@ -14925,8 +14962,10 @@ function drawSkewT(rows){
   }ctx.stroke();
  }
  ctx.restore();
- // Trajetória de uma parcela levantada desde o nível mais próximo da superfície.
- const valid=rows.filter(r=>Number.isFinite(r.p)&&r.p>0&&Number.isFinite(r.temp));
+ ctx.restore();
+  ctx.fillStyle="#526a83";ctx.textAlign="center";ctx.font="12px Arial";
+  for(let temp=Math.ceil(tmin/10)*10;temp<=tmax;temp+=10)ctx.fillText(String(temp),x(temp,pmax),H-B+22);
+  const valid=rows.filter(r=>Number.isFinite(r.p)&&r.p>0&&Number.isFinite(r.temp));
  const sfc=valid.reduce((a,b)=>b.p>a.p?b:a,valid[0]||null);
  if(sfc){
   const p0=sfc.p,t0=sfc.temp,td0=Number.isFinite(sfc.dew)?sfc.dew:null;
@@ -14968,7 +15007,8 @@ function drawSkewT(rows){
    if(!begun){ctx.moveTo(xx,yy);begun=true;}else ctx.lineTo(xx,yy);
   });ctx.stroke();
  }
- trace("temp","#e33c3c");trace("dew","#159b67");
+ quadro();trace("temp","#e33c3c");trace("dew","#159b67");ctx.restore();
+  ctx.fillStyle="#5c3d14";ctx.font="bold 13px Arial";ctx.textAlign="left";ctx.fillText("Superfície · "+Math.round(pmax)+" hPa",L+8,H-B-8);
  // Legenda completa
  ctx.font="bold 12px Arial";ctx.textAlign="left";
  ctx.fillStyle="#e33c3c";ctx.fillText("T",W-72,52);
@@ -14987,7 +15027,7 @@ function drawSkewT(rows){
    ctx.beginPath();ctx.strokeStyle=cols[k];ctx.lineWidth=2.5;ctx.setLineDash(k==="SFC"?[]:[9,6]);let b=false;
    G.P.forEach((p,i)=>{const t=pc.Tp[i];if(!Number.isFinite(t)){b=false;return;}const xx=x(t-273.15,p),yy=y(p);b?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);b=true;});ctx.stroke();});
   ctx.setLineDash([]);ctx.strokeStyle="#111";ctx.fillStyle="#111";ctx.lineWidth=1.3;let l0=-99;
-  rows.forEach(r=>{if(!Number.isFinite(r.dir)||!Number.isFinite(r.speed)||!(r.p<=1000&&r.p>=100))return;const yy=y(r.p);if(Math.abs(yy-l0)<14)return;l0=yy;rsBarb(ctx,W-R-145,yy,r.dir,r.speed);});
+  rows.forEach(r=>{if(!Number.isFinite(r.dir)||!Number.isFinite(r.speed)||!(r.p<=pmax&&r.p>=100))return;const yy=y(r.p);if(Math.abs(yy-l0)<14)return;l0=yy;rsBarb(ctx,W-R-85,yy,r.dir,r.speed);});
   const sf=A.parcels.SFC||A.parcels.MU||{};
   [["LCL",sf.pLcl,"#1a7f55","#e3f5ec"],["LFC",sf.pLfc,"#c0701d","#fdecd2"],["EL",sf.pEl,"#1d4ed8","#bfd3f7"]].forEach(o=>{if(!Number.isFinite(o[1]))return;const yy=y(o[1]);
    ctx.strokeStyle=o[2];ctx.lineWidth=2;ctx.setLineDash([9,5]);ctx.beginPath();ctx.moveTo(L,yy);ctx.lineTo(W-R,yy);ctx.stroke();ctx.setLineDash([]);
@@ -15011,13 +15051,14 @@ function drawSkewT(rows){
   ].forEach((c,ci)=>c.forEach((t,i)=>{ctx.font="bold 13px Arial";ctx.textAlign="left";ctx.fillStyle="#111";ctx.fillText(t,40+ci*290,H+148+i*19);}));
   rsDrawExtras(A);
  }
+ ctx.restore();
 }
 function drawHodograph(rows){
  const c=document.getElementById("rsHodoCanvas"),ctx=c.getContext("2d"),W=c.width,H=c.height;
  ctx.clearRect(0,0,W,H);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
- const cx=W/2,cy=H/2+5,scale=3.1;
+ const cx=W/2,cy=H/2+5,vmax=Math.max(60,Math.ceil(Math.max(0,...rows.filter(r=>r.dir!==null&&r.speed!==null).map(r=>r.speed))/10)*10),scale=(W/2-40)/vmax;
  ctx.font="12px Arial";ctx.fillStyle="#29415d";ctx.textAlign="center";ctx.fillText("U (kt) →",cx,20);
- [10,20,30,40,50,60].forEach(v=>{ctx.beginPath();ctx.strokeStyle="#e1e8ef";ctx.lineWidth=1;ctx.arc(cx,cy,v*scale,0,Math.PI*2);ctx.stroke();ctx.fillStyle="#75879a";ctx.fillText(String(v),cx+v*scale-8,cy-4);});
+ Array.from({length:vmax/10},(_,i)=>(i+1)*10).forEach(v=>{ctx.beginPath();ctx.strokeStyle="#e1e8ef";ctx.lineWidth=1;ctx.arc(cx,cy,v*scale,0,Math.PI*2);ctx.stroke();ctx.fillStyle="#75879a";ctx.fillText(String(v),cx+v*scale-8,cy-4);});
  ctx.beginPath();ctx.strokeStyle="#a9b8c8";ctx.moveTo(30,cy);ctx.lineTo(W-30,cy);ctx.moveTo(cx,35);ctx.lineTo(cx,H-35);ctx.stroke();
  const pts=rows.filter(r=>r.dir!==null&&r.speed!==null).map(r=>{const rad=r.dir*Math.PI/180;return{x:cx+(-r.speed*Math.sin(rad))*scale,y:cy-(-r.speed*Math.cos(rad))*scale,z:r.z,p:r.p};});
  if(pts.length){
@@ -15048,20 +15089,21 @@ function rsBarb(ctx,x,y,d,k){
  if(n>=5){if(pos===Ls)pos-=4;const a1=P(pos);ctx.beginPath();ctx.moveTo(a1[0],a1[1]);ctx.lineTo(a1[0]+px*5.5,a1[1]+py*5.5);ctx.stroke();}
 }
 function rsDrawExtras(A){
- const c1=document.getElementById("rsThetaCanvas"),c2=document.getElementById("rsSRWCanvas"),G=A.S.G,Lm=58,Rm=20,Tm=22,Bm=40;
+ const rows0=G=>G.P.filter(Number.isFinite);
+ const c1=document.getElementById("rsThetaCanvas"),c2=document.getElementById("rsSRWCanvas"),G=A.S.G,Lm=58,Rm=20,Tm=35,Bm=65,SRb=40;
  if(c1){const ctx=c1.getContext("2d"),W=c1.width,H=c1.height;ctx.clearRect(0,0,W,H);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);
   const th=[],te=[],ts=[];G.P.forEach((p,i)=>{const t=G.T[i],td=G.R[i]>0?Math.min(rsxDewFromMixr(G.R[i],p),t):null;th.push((t+273.15)*Math.pow(1000/p,RSX.k));te.push(td===null?NaN:rsxThetaE(t,td,p));ts.push(rsxThetaE(t,t,p));});
-  const all=th.concat(te.filter(Number.isFinite),ts),mn=Math.min(...all)-3,mx=Math.max(...all)+3,x=v=>Lm+(v-mn)/(mx-mn)*(W-Lm-Rm),y=p=>Tm+(Math.log(p)-Math.log(100))/(Math.log(1050)-Math.log(100))*(H-Tm-Bm);
+  const all=th.concat(te.filter(Number.isFinite),ts),mn=Math.min(...all)-3,mx=Math.max(...all)+3,x=v=>Lm+(v-mn)/(mx-mn)*(W-Lm-Rm),P0=Math.min(1050,Math.max(...rows0(G))),y=p=>Tm+(Math.log(p)-Math.log(100))/(Math.log(P0)-Math.log(100))*(H-Tm-Bm);
   ctx.font="12px Arial";ctx.fillStyle="#526a83";ctx.textAlign="right";ctx.strokeStyle="#e1e8ef";ctx.lineWidth=1;
-  [1000,850,700,500,400,300,200,100].forEach(p=>{ctx.beginPath();ctx.moveTo(Lm,y(p));ctx.lineTo(W-Rm,y(p));ctx.stroke();ctx.fillText(p,Lm-6,y(p)+4);});
-  ctx.textAlign="center";for(let k=0;k<5;k++){const v=mn+(mx-mn)*k/4;ctx.fillText(Math.round(v),x(v),H-20);}
+  [1000,925,850,700,600,500,400,300,250,200,150,100].filter(p=>p<=P0).forEach(p=>{ctx.beginPath();ctx.moveTo(Lm,y(p));ctx.lineTo(W-Rm,y(p));ctx.stroke();ctx.fillText(p,Lm-6,y(p)+4);});
+  ctx.textAlign="center";for(let k=0;k<5;k++){const v=mn+(mx-mn)*k/4;ctx.fillText(Math.round(v),x(v),H-Bm+22);}ctx.strokeStyle="#7890a8";ctx.lineWidth=2;ctx.strokeRect(Lm,Tm,W-Lm-Rm,H-Tm-Bm);
   [[th,"#159b67","θ"],[te,"#e33c3c","θe"],[ts,"#2563d6","θes"]].forEach((a,i)=>{ctx.beginPath();ctx.strokeStyle=a[1];ctx.lineWidth=2.5;let b=false;
    a[0].forEach((v,j)=>{if(!Number.isFinite(v)){b=false;return;}const xx=x(v),yy=y(G.P[j]);b?ctx.lineTo(xx,yy):ctx.moveTo(xx,yy);b=true;});ctx.stroke();ctx.fillStyle=a[1];ctx.textAlign="left";ctx.fillText(a[2],Lm+8+i*44,Tm+12);});}
  if(c2){const ctx=c2.getContext("2d"),W=c2.width,H=c2.height,bk=rsxBunkers(A.S.W);ctx.clearRect(0,0,W,H);ctx.fillStyle="#fff";ctx.fillRect(0,0,W,H);if(!bk)return;
   const pts=A.S.W.filter(w=>w.z<=16000).map(w=>({z:w.z/1000,s:Math.hypot(w.u-bk.rm.u,w.v-bk.rm.v)*RSX.KT})),mx=Math.max(50,Math.ceil(Math.max(...pts.map(p=>p.s))/10)*10);
-  const x=v=>Lm+v/mx*(W-Lm-Rm),y=z=>H-Bm-z/16*(H-Tm-Bm);ctx.font="12px Arial";ctx.fillStyle="#526a83";ctx.strokeStyle="#e1e8ef";ctx.lineWidth=1;
+  const x=v=>Lm+v/mx*(W-Lm-Rm),y=z=>H-SRb-z/16*(H-Tm-SRb);ctx.font="12px Arial";ctx.fillStyle="#526a83";ctx.strokeStyle="#e1e8ef";ctx.lineWidth=1;
   for(let z=0;z<=16;z+=2){ctx.beginPath();ctx.moveTo(Lm,y(z));ctx.lineTo(W-Rm,y(z));ctx.stroke();ctx.textAlign="right";ctx.fillText(z,Lm-6,y(z)+4);}
-  for(let v=0;v<=mx;v+=10){ctx.textAlign="center";ctx.fillText(v,x(v),H-20);}
+  for(let v=0;v<=mx;v+=10){ctx.textAlign="center";ctx.fillText(v,x(v),H-SRb+20);}
   const zc=z=>z<2?"#f2a33a":z<4?"#1f5fd0":z<9?"#1d4ed8":"#e33c3c";ctx.lineWidth=3.5;ctx.lineCap="round";
   for(let i=1;i<pts.length;i++){ctx.beginPath();ctx.strokeStyle=zc(pts[i].z);ctx.moveTo(x(pts[i-1].s),y(pts[i-1].z));ctx.lineTo(x(pts[i].s),y(pts[i].z));ctx.stroke();}
   ctx.textAlign="left";[["0-2 km","#f2a33a"],["2-4 km","#1f5fd0"],["4-9 km","#1d4ed8"],["9+ km","#e33c3c"]].forEach((a,i)=>{ctx.fillStyle=a[1];ctx.fillText(a[0],W-90,Tm+14+i*16);});}
@@ -15192,7 +15234,7 @@ async function fetchLatestRadiosonde(){
   const latest=matches.reduce((a,b)=>new Date(Date.UTC(a.year,a.month-1,a.day,a.hour))>=new Date(Date.UTC(b.year,b.month-1,b.day,b.hour))?a:b);
   rsLoadedRows=latest.rows;
   rsLoadedMeta={...latest,stationId,stationWMO,stationLabel:rsStationLabel(),source:"NOAA IGRA 2.2",fileYear:usedYear};
-  drawSkewT(rsLoadedRows);drawHodograph(rsLoadedRows);renderRadiosondeTable(rsLoadedRows);
+  drawSkewT(rsLoadedRows);drawHodograph(rsLoadedRows);rsJuntar();renderRadiosondeTable(rsLoadedRows);
   const surface=rsLoadedRows[0],top=rsLoadedRows[rsLoadedRows.length-1];
   document.getElementById("rsMetrics").innerHTML=
    `<div class="rs-metric"><b>NÍVEIS LIDOS</b><span>${rsLoadedRows.length}</span></div>
@@ -15529,7 +15571,7 @@ clearRadiosonde=function(){
  document.getElementById("rsSkewEmpty").textContent="Aguardando dados automáticos da NOAA/IGRA.";
  document.getElementById("rsHodoEmpty").textContent="O hodógrafo será exibido após carregar uma sondagem.";
  document.getElementById("rsStatus").textContent="Gráficos limpos. Clique em buscar sondagem automaticamente.";
- document.getElementById("rsSkewCanvas").getContext("2d").clearRect(0,0,900,1010);
+ document.getElementById("rsSkewCanvas").width=900;document.getElementById("rsSkewCanvas").height=1010;
  document.getElementById("rsHodoCanvas").getContext("2d").clearRect(0,0,520,520);
 };
 
