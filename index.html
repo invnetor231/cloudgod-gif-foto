@@ -2,7 +2,8 @@
 <!DOCTYPE html>
 
 <html lang="pt-BR">
-<head><style id="cg-boot">html{background:#000}html:not(.cg-pronto) body,html:not(.cg-pronto) body *{visibility:hidden!important}html:not(.cg-pronto)::after{content:"CARREGANDO…";position:fixed;inset:0;display:grid;place-items:center;color:#fff;font:700 13px sans-serif;letter-spacing:3px}</style>
+<head>
+<script>try{if(localStorage.getItem("cgPadraoRadar")!=="1"){localStorage.setItem("cgRadarPalette","apocs");localStorage.setItem("cgRadarPaletteOff","0");localStorage.setItem("cgDbzWeakLevel","100");localStorage.setItem("cgRadarTilt","8");localStorage.setItem("cgPadraoRadar","1");}}catch(e){}</script><style id="cg-boot">html{background:#000}html:not(.cg-pronto) body,html:not(.cg-pronto) body *{visibility:hidden!important}html:not(.cg-pronto)::after{content:"CARREGANDO…";position:fixed;inset:0;display:grid;place-items:center;color:#fff;font:700 13px sans-serif;letter-spacing:3px}</style>
 <script>setTimeout(function(){document.documentElement.classList.add("cg-pronto")},12000)</script>
 <script>
 /* consultas de previsão sem modelo definido passam a usar o NOAA GFS (entregue pela API do Open-Meteo) */
@@ -2045,8 +2046,8 @@ window.cgCapesTabela=async tbody=>{
 <input id="cgDbzWeak" max="100" min="15" step="1" type="range" value="100"/>
 <label for="cgPalSel">PALETA DE REFLETIVIDADE · REDEMET</label>
 <select id="cgPalSel" onchange="setRadarPalette(this.value)" style="width:100%;margin:5px 0 6px">
-<option value="orig" selected>PALETA DO MOTOR</option><option value="custom">MINHA PALETA</option>
-<option value="apocs">APOCS BR</option>
+<option value="orig">PALETA DO MOTOR</option><option value="custom">MINHA PALETA</option>
+<option value="apocs" selected>APOCS BR</option>
 <option value="garebear">GAREBEAR REF</option>
 </select>
 <details style="margin:4px 0 8px"><summary>Minha paleta (.pal)</summary>
@@ -2058,8 +2059,8 @@ window.cgCapesTabela=async tbody=>{
 <input id="cgPalOff" max="15" min="-15" oninput="setRadarPaletteOffset(this.value,false)" onchange="setRadarPaletteOffset(this.value,true)" step="1" type="range" value="0"/>
 <div id="cgPalLegend" style="display:none;margin-bottom:8px"><div class="dbz-bar" id="cgPalBar"></div><div class="dbz-labels" id="cgPalLabels"></div></div>
 <div class="storm-note" id="cgPalStatus" style="margin:0 0 8px;display:none"></div>
-<label>INCLINAÇÃO DO MAPA (3D) <span id="radarTiltValue">0°</span></label>
-<input id="radarTilt" max="60" min="0" step="1" type="range" value="0"/>
+<label>INCLINAÇÃO DO MAPA (3D) <span id="radarTiltValue">8°</span></label>
+<input id="radarTilt" max="60" min="0" step="1" type="range" value="8"/>
 <div class="cg-elev" id="cgElevBox">
 <label>TILT / NÍVEL DA REFLECTIVIDADE <span id="cgElevValue">TODOS</span></label>
 <div class="cg-elev-grid" id="cgElevGrid"></div>
@@ -12483,7 +12484,7 @@ const CG_PALS={
  garebear:{name:"GAREBEAR REF",txt:CG_PAL_TXT.garebear}
 };
 const CG_PAL_MIN=-30,CG_PAL_MAX=105,CG_PAL_RES=2; // LUT de -30 a 105 dBZ, passo de 0,5
-let cgPalKey=(function(){try{const k=localStorage.getItem("cgRadarPalette");return k&&CG_PALS[k]?k:"orig";}catch(_){return "orig";}})();
+let cgPalKey=(function(){try{const k=localStorage.getItem("cgRadarPalette");return k&&CG_PALS[k]?k:"apocs";}catch(_){return "apocs";}})();
 function cgParsePal(txt){
  const stops=[];
  String(txt).split(/\r?\n/).forEach(line=>{
@@ -21202,7 +21203,7 @@ window.ozoneGlobeUpdate=function(g,info){
   const v=document.getElementById("cgDbzWeakValue");if(v)v.textContent=p+"%";
   return p;
  }
- let level=55;try{const s=localStorage.getItem(KEY);if(s!==null&&Number.isFinite(+s))level=+s;}catch(_){}
+ let level=100;try{const s=localStorage.getItem(KEY);if(s!==null&&Number.isFinite(+s))level=+s;}catch(_){}
  level=applyWeak(level);
  const sl=document.getElementById("cgDbzWeak");
  let weakT=null;
