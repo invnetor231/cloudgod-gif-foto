@@ -18164,11 +18164,20 @@ function stpThompson(cape,lcl,srh1,bwd6,cin){
  const tCin=n>-50?1:n<-200?0:(200+n)/150;
  return tCape*tLcl*tSrh*tBwd*tCin;
 }
+// A API pode devolver horários ISO com Z/offset ou sem sufixo.
+// Não acrescente 'Z' cegamente: '...Z' + 'Z' vira uma data inválida.
+function parseGfsTime(value){
+ if(typeof value!=='string')return NaN;
+ let ms=Date.parse(value);
+ if(Number.isFinite(ms))return ms;
+ ms=Date.parse(value+'Z');
+ return Number.isFinite(ms)?ms:NaN;
+}
 function evalCell(d){
  const h=d&&d.hourly;if(!h||!Array.isArray(h.time))return null;
  const elev=Number(d.elevation)||0;
  const t0=Math.floor(Date.now()/3600000)*3600000;
- const s=h.time.findIndex(t=>Date.parse(t+'Z')>=t0);if(s<0)return null;
+ const s=h.time.findIndex(t=>parseGfsTime(t)>=t0);if(s<0)return null;
  const g=(k,i)=>{const a=h[k];if(!a)return NaN;const v=a[i];return(v===null||v===undefined)?NaN:Number(v);};
  const days=[0,0,0,0,0,0],stp=[0,0,0,0,0,0],ing=[null,null,null,null,null,null];
  let used=0,usedStp=0;
@@ -18206,7 +18215,7 @@ function evalCell(d){
   if(v>=1)cat=5;
   if(Number.isFinite(cape)||Number.isFinite(rain))used++;
   if(cat>days[b])days[b]=cat;
-  if(v>stp[b]){stp[b]=v;ing[b]=[Date.parse(h.time[i]+'Z'),Math.round(cape),Math.round(lcl),Math.round(srh1),+sh06.toFixed(1),Math.round(cin),Math.round(srh3),+sh01.toFixed(1)];}
+  if(v>stp[b]){stp[b]=v;ing[b]=[parseGfsTime(h.time[i]),Math.round(cape),Math.round(lcl),Math.round(srh1),+sh06.toFixed(1),Math.round(cin),Math.round(srh3),+sh01.toFixed(1)];}
  }
  if(used<24||usedStp<24)return null;
  return {c:Math.max(...days),d:days,s:stp.map(v=>+v.toFixed(2)),m:ing};
