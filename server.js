@@ -283,6 +283,10 @@ let h5wasmModulePromise;
 app.disable('x-powered-by');
 app.set('trust proxy', 1);
 
+// Alerta de chuva no celular (cg-push.js). Se falhar, o resto do site continua no ar.
+try { app.use(require('./cg-push')); }
+catch (e) { console.warn('[CG] alerta desligado:', e.message); }
+
 app.get(['/', '/index.html'], (_req, res) => {
   res.set('Cache-Control', 'no-store');
   res.sendFile(path.join(__dirname, 'index.html'), (error) => {

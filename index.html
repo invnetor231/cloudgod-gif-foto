@@ -1523,6 +1523,18 @@ window.cgCapesTabela=async tbody=>{
 <div class="status" id="status">● INICIALIZANDO</div>
 </header>
 <main>
+<section id="cgAlerta" aria-labelledby="cgAlertaTitulo">
+<style>
+#cgAlerta{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;margin:0 0 14px;padding:18px;border-radius:16px;background:#1d4ed8;color:#fff}
+#cgAlerta h2{margin:0 0 4px;font-size:20px;color:#fff}
+#cgAlerta p{margin:0;font-size:14px;line-height:1.45;color:#fff}
+#cgAlertaBtn{flex:1 1 240px;max-width:360px;min-height:54px;border:0;border-radius:12px;background:#ffd60a;color:#0a1a3f;font:800 17px Arial,sans-serif;cursor:pointer}
+#cgAlertaBtn:focus-visible{outline:3px solid #fff;outline-offset:3px}
+#cgAlertaBtn:disabled{opacity:.7}
+</style>
+<div style="flex:1 1 260px"><h2 id="cgAlertaTitulo">Alerta de chuva no celular</h2><p id="cgAlertaMsg" role="status">Receba um aviso quando a chuva estiver chegando na sua região.</p></div>
+<button type="button" id="cgAlertaBtn" onclick="document.getElementById('cgAlertaMsg').textContent='O alerta ainda não carregou. Atualize a página; se continuar, falta ligar o cg-push.js no servidor.'">🔔 Ativar alerta de chuva</button>
+</section>
 
 <section class="cg-overview" aria-label="Visão geral do CLOUDGOD">
   <div>

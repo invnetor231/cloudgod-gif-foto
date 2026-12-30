@@ -133,18 +133,23 @@ function worker() {
   self.addEventListener('notificationclick', e => { e.notification.close(); e.waitUntil(clients.openWindow('/')); });
 }
 function page() {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window)) return;
-  const b = document.createElement('button');
-  b.style.cssText = 'position:fixed;left:10px;bottom:calc(10px + env(safe-area-inset-bottom,0px));z-index:2147483000;padding:11px 14px;border:2px solid #fff;border-radius:24px;background:#000;color:#fff;font:700 12px sans-serif';
-  const label = on => b.textContent = on ? '🔕 DESATIVAR ALERTA' : '🔔 ATIVAR ALERTA DE CHUVA';
+  const b = document.getElementById('cgAlertaBtn'), msg = document.getElementById('cgAlertaMsg');
+  if (!b) return;
+  const say = t => { msg.textContent = t; };
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+    b.onclick = () => say('Este navegador não recebe alertas. Abra no Chrome; no iPhone, adicione o site à Tela de Início.');
+    return;
+  }
+  const label = on => { b.textContent = on ? '🔕 Desativar alerta' : '🔔 Ativar alerta de chuva'; };
   const post = (url, data) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) })
     .then(r => { if (!r.ok) throw Error('servidor ' + r.status); });
   const current = () => navigator.serviceWorker.register('/sw-cg.js').then(() => navigator.serviceWorker.ready).then(r => r.pushManager.getSubscription());
   b.onclick = async () => {
     b.disabled = true;
     try {
+      if (Notification.permission === 'default') await Notification.requestPermission(); // logo no toque (iPhone exige)
       let sub = await current();
-      if (sub) { await post('/api/push/unsubscribe', { sub }); await sub.unsubscribe(); localStorage.removeItem('cgPlace'); return label(false); }
+      if (sub) { await post('/api/push/unsubscribe', { sub }); await sub.unsubscribe(); localStorage.removeItem('cgPlace'); say('Alerta desativado.'); return label(false); }
       if (await Notification.requestPermission() !== 'granted') throw Error('permita as notificações do site');
       b.textContent = 'Ativando…';
       const pos = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { timeout: 15000 }));
@@ -153,22 +158,23 @@ function page() {
         const a = (await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&lat=${place.lat}&lon=${place.lon}`)).json()).address;
         place.city = a.city || a.town || a.village || a.municipality || place.city;
       } catch (_) {}
-      const k = await (await fetch('/api/push/key')).text();
+      const res = await fetch('/api/push/key');
+      if (!res.ok) throw Error('faltam as chaves no servidor');
+      const k = await res.text();
       const raw = atob(k.replace(/-/g, '+').replace(/_/g, '/'));
       const reg = await navigator.serviceWorker.ready;
       sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: Uint8Array.from(raw, c => c.charCodeAt(0)) });
       await post('/api/push/subscribe', { sub, ...place, hello: true });
       localStorage.setItem('cgPlace', JSON.stringify(place));
-      label(true);
-    } catch (e) { alert('Não ativou: ' + e.message); label(false); }
+      label(true); say(`Alerta ativado para ${place.city}.`);
+    } catch (e) { say('Não ativou: ' + e.message); label(false); }
     finally { b.disabled = false; }
   };
   label(false);
-  document.body.appendChild(b);
   current().then(sub => { // reenvia ao abrir o site (o servidor pode ter reiniciado)
     const place = JSON.parse(localStorage.getItem('cgPlace') || 'null');
     if (sub && place) { label(true); post('/api/push/subscribe', { sub, ...place }).catch(() => {}); }
-  });
+  }).catch(e => console.warn('[CG]', e.message));
 }
 
 // ---------- ROTAS (funciona com Express ou http puro) ----------
