@@ -2450,26 +2450,39 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </div>
 <p id="msSt" role="status" style="font-size:11px;line-height:1.5">Toque no botão e permita o acesso à localização.</p>
 <div style="overflow:auto"><canvas id="msCv" hidden aria-label="Skew-T da sua localização" style="width:100%;height:auto;cursor:zoom-in"></canvas></div>
-<div id="msIx" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;margin-top:8px"></div>
 </div>
 </section>
 <script>
 (()=>{
  const $=id=>document.getElementById(id),say=t=>{$('msSt').textContent=t};
  let pos=null,ctl=null,n=0;
+ // usa o mesmo desenho da radiossondagem e devolve os canvas dela como estavam
+ function desenhar(destino,linhas){
+  const salvos=['rsSkewCanvas','rsThetaCanvas','rsHodoCanvas','rsSRWCanvas'].map(id=>{
+   const c=$(id),k=document.createElement('canvas');k.width=c.width;k.height=c.height;k.getContext('2d').drawImage(c,0,0);return [c,k];});
+  try{
+   drawSkewT(linhas);drawHodograph(linhas);rsJuntar();
+   const o=$('rsSkewCanvas');destino.width=o.width;destino.height=o.height;destino.getContext('2d').drawImage(o,0,0);
+  }finally{for(const [c,k] of salvos){c.width=k.width;c.height=k.height;c.getContext('2d').drawImage(k,0,0);}}
+ }
  async function gerar(){
   const my=++n;ctl&&ctl.abort();ctl=new AbortController();
-  $('msCv').hidden=true;$('msIx').textContent='';
+  $('msCv').hidden=true;
   try{
-   if(!window.cgSk||!cgSk.draw)throw new Error('motor de sondagem não carregou; recarregue a página');
+   if(!window.cgSk)throw new Error('motor de sondagem não carregou; recarregue a página');
    say('Buscando o perfil no NOAA GFS…');
    const {lat,lon}=pos,P=await cgSk.fetch(lat,lon,Date.now()+Number($('msHora').value)*36e5,ctl.signal);
    if(my!==n)return;
    $('msCv').hidden=false;
-   const A=cgSk.draw($('msCv'),P,lat,lon,'SKEW-T LOG-P · SUA LOCALIZAÇÃO · NOAA GFS');
-   say('Válido '+new Date(P.valid).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+' (hora do seu aparelho) · rodada '+P.run.ymd+' '+P.run.hh+'Z +'+P.fh+' h · fonte '+P.src+'. Toque no gráfico para ampliar.');
-   const v=(x,u)=>Number.isFinite(x)?Math.round(x)+u:'—';
-   $('msIx').innerHTML=cgSec(P.rows,cgSk.thermo).concat([['LCL',v(A.lclz,' m')],['LFC',A.lfc?v(A.lfc,' hPa'):'—'],['EL',A.el?v(A.el,' hPa'):'—'],['Cisalh. 0–1 km',v(A.sh1*1.944,' kt')],['Cisalh. 0–6 km',v(A.sh6*1.944,' kt')],['Nível 0 °C',v(A.frz,' m')],['Água precipitável',v(A.pw,' mm')]]).map(x=>'<span style="border:1px solid var(--border);border-radius:8px;padding:6px 8px">'+x[0]+': <b>'+x[1]+'</b></span>').join('');
+   const cv=$('msCv');
+   desenhar(cv,P.rows.map(r=>({p:r.p,z:r.z,temp:r.T,dew:Number.isFinite(r.Td)?r.Td:null,
+    dir:Number.isFinite(r.u+r.v)?(Math.atan2(-r.u,-r.v)*180/Math.PI+360)%360:null,
+    speed:Number.isFinite(r.u+r.v)?Math.hypot(r.u,r.v)*1.943844:null})));
+   cv.hidden=false;
+   const quando=new Date(P.valid).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),g=cv.getContext('2d');
+   g.fillStyle='#0a1a3f';g.font='bold 15px Arial';g.textAlign='left';
+   g.fillText('NOAA GFS 0,50° (previsão) · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · válido '+quando,20,cv.height-10);
+   say('Válido '+quando+' · rodada '+P.run.ymd+' '+P.run.hh+'Z +'+P.fh+' h · fonte '+P.src+'. Toque no gráfico para ampliar.');
   }catch(e){if(my===n&&e.name!=='AbortError')say('Não foi possível gerar o Skew-T: '+e.message+'. Toque no botão para tentar de novo.')}
  }
  $('msGo').onclick=()=>{
@@ -2480,7 +2493,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
    {timeout:15000,maximumAge:300000});
  };
  $('msHora').onchange=()=>{if(pos)gerar()};
- $('msCv').onclick=e=>{const c=e.currentTarget,z=c.style.width==='900px';c.style.width=z?'100%':'900px';c.style.cursor=z?'zoom-in':'zoom-out'};
+ $('msCv').onclick=e=>{const c=e.currentTarget,z=c.style.width!=='100%';c.style.width=z?'100%':c.width+'px';c.style.cursor=z?'zoom-in':'zoom-out'};
 })();
 </script>
 <section class="rs-panel cg-search-item" data-search-item="1" id="radiossondagem">
