@@ -26489,19 +26489,33 @@ document.getElementById("cg32Go").addEventListener("click",function(){
 /* CLOUDGOD V3.2 · a lista é lida do painel de produtos (o painel não é alterado) */
 (function(){
 /* EDITE AQUI os lançamentos */
-const RECENTES=["Nowcasting F2","Super Res Velocity","Super Res Reflectivity","V:Ressuper"];
+const RECENTES=["Skew-T Log-P (sua localização)","Frente • frentes no mapa","Live • ao vivo","Nowcasting F2","Super Res Velocity","Super Res Reflectivity","V:Ressuper"];
 const li=(ul,t)=>{const e=document.createElement("li");e.textContent=t;ul.appendChild(e)};
 RECENTES.forEach(t=>li(document.getElementById("cg32New"),t));
 function montar(){
- const g=new Map(),add=(k,v)=>{if(!v)return;if(!g.has(k))g.set(k,new Set());g.get(k).add(v.trim())};
- const grupo=el=>el.closest("details")?.querySelector(".pg-name,summary")?.textContent.trim()||"Outros";
+ const g=new Map(),add=(k,v)=>{v=(v||"").replace(/\s+/g," ").trim();if(!v)return;if(!g.has(k))g.set(k,new Set());g.get(k).add(v)};
+ const grupo=el=>el.closest("details")?.querySelector(".pg-name,summary")?.textContent.trim()||"Radar · outros";
  document.querySelectorAll(".product[data-product]").forEach(p=>{if(!p.closest("#startupScreen"))add(grupo(p),p.querySelector("strong")?.textContent)});
  document.querySelectorAll("#cemadenPicker option[value]:not([value=''])").forEach(o=>add("RADARES CEMADEN",o.textContent));
  document.querySelectorAll("#inList strong,#inList button").forEach(o=>add("RADAR INPE",o.textContent));
- add("NOWCASTING","Nowcasting F2");
- const box=document.getElementById("cg32All");box.textContent="";
- g.forEach((set,k)=>{const h=document.createElement("h4"),u=document.createElement("ul");h.textContent=k;set.forEach(v=>li(u,v));box.append(h,u)});
+ ["Cor real","Massas de ar","Sanduíche (tempestades)","Temperatura do fogo","Azul visível","Vermelho visível","Vegetação","Cirrus","Neve/gelo","Tamanho de partículas","Infravermelho curto","Vapor alto","Vapor médio","Vapor baixo","Topo das nuvens (fase)","Ozônio","IR janela limpa","IR longwave","IR janela suja","CO₂"].forEach(v=>add("SATÉLITE GOES-19",v));
+ /* títulos dos painéis de cada aba */
+ [["nowcasting","NOWCASTING"],["atmosfera","ATMOSFERA"],["previsoes","PREVISÕES"],["modelos","MODELOS"],["ferramentas","FERRAMENTAS"],["aviacao","AVIAÇÃO"],["radar","RADAR E SATÉLITE · painéis"]].forEach(([id,nome])=>{
+  document.querySelectorAll('.cg-tab-content[data-tab-content="'+id+'"] :is(h2,h3)').forEach(h=>{const t=h.textContent.trim();
+   if(!h.closest(".cg-wrf-off,.cg-wrf-orig,dialog")&&!/^(\d ·|LEITURA|LEGENDA|CENAS|CAMADA)/i.test(t))add(nome,t)});
+ });
+ document.querySelectorAll('.cg-tab-content[data-tab-content="modelos"] select[id$="Var"] option').forEach(o=>{if(!o.closest(".cg-wrf-off"))add("MODELOS · produtos dos mapas WRF",o.textContent)});
+ /* aviação: cada produto fica sob um subtítulo do painel */
+ document.querySelectorAll("#cgAvnPanel :is(h4,summary,b,strong)").forEach(o=>{const t=o.textContent.trim();if(!/\d$|^METEOROLOGIA/.test(t))add("AVIAÇÃO",t)});
+ document.querySelectorAll('.cg-tab-content[data-tab-content="ferramentas"] button.primary').forEach(o=>add("FERRAMENTAS",o.textContent));
+ ["SKEW-T LOG-P (PARA SUA LOCALIZAÇÃO)","FRENTE • VEJA AS FRENTES ATIVAS NO BRASIL"].forEach(v=>add("NOVIDADES",v));
+ ["LIVE • AO VIVO","Chat público","Desenhar no mapa","Nowcasting F2"].forEach(v=>add("NA TELA DO MAPA",v));
+ const box=document.getElementById("cg32All");box.textContent="";let total=0;
+ g.forEach((set,k)=>{const h=document.createElement("h4"),u=document.createElement("ul");h.textContent=k.replace(/^[^A-Za-zÀ-ú]+|(?<![-\d])\d+$/g,"")+" ("+set.size+")";set.forEach(v=>li(u,v));total+=set.size;box.append(h,u)});
+ box.previousElementSibling.textContent="Todos os produtos ("+total+")";
 }
+/* não espera o "load": uma imagem ou script lento deixava a lista em "Carregando…" */
+if(document.readyState!=="loading")montar();else addEventListener("DOMContentLoaded",montar);
 addEventListener("load",()=>{montar();setTimeout(montar,4000)});
 })();
 </script>
