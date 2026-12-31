@@ -2736,8 +2736,12 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   if(!cgCurrentUser){cgToggleLivePanel(true);return aviso('Entre na sua conta para fazer uma live.')}
   fechar();
   const {data}=await cgSupabase.from('profiles').select('username,avatar_url').eq('id',cgCurrentUser.id).maybeSingle();
-  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:face,width:{ideal:640}},audio:true})}
-  catch(_){return aviso('Permita a câmera e o microfone para fazer a live.')}
+  const pedir=audio=>navigator.mediaDevices.getUserMedia({video:{facingMode:face,width:{ideal:640}},audio});
+  try{stream=await pedir(true)}
+  catch(e){
+   try{stream=await pedir(false);aviso('Microfone não abriu ('+e.name+'). A live está sem som.')}
+   catch(e2){return aviso(e2.name==='NotAllowedError'?'Câmera bloqueada. Toque no ícone ao lado do endereço do site, abra Permissões e libere câmera e microfone.':'A câmera não abriu ('+e2.name+').')}
+  }
   await carregarIce();
   meu={k:eu,uid:cgCurrentUser.id,live:true,nome:data?.username||'Usuário',foto:data?.avatar_url||''};
   abrir(meu);video.muted=true;video.srcObject=stream;canal.track(meu);
