@@ -2441,6 +2441,48 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </div>
 <div class="stsc-status" id="stscStatus">Camada desligada. Fonte: REDEMET/DECEA.</div>
 </section></div><div class="cg-tab-content" data-tab-content="modelos"><style>.cg-wrf-off,.cg-wrf-orig{display:none!important}</style>
+<section class="mn-panel cg-search-item" data-search-item="1" id="cgMeuSkew">
+<div class="mn-head"><div><h2>SKEW-T LOG-P (PARA SUA LOCALIZAÇÃO)</h2><small>Perfil previsto pelo NOAA GFS 0,50° no ponto onde você está</small></div></div>
+<div style="padding:0 14px 14px">
+<div style="display:flex;gap:8px;flex-wrap:wrap">
+<select id="msHora" aria-label="Horário da previsão" style="flex:1;min-width:110px"><option value="0">Agora</option><option value="3">+3 h</option><option value="6">+6 h</option><option value="12">+12 h</option><option value="18">+18 h</option><option value="24">+24 h</option><option value="36">+36 h</option><option value="48">+48 h</option><option value="72">+72 h</option></select>
+<button type="button" class="primary" id="msGo" style="flex:2">USAR MINHA LOCALIZAÇÃO</button>
+</div>
+<p id="msSt" role="status" style="font-size:11px;line-height:1.5">Toque no botão e permita o acesso à localização.</p>
+<div style="overflow:auto"><canvas id="msCv" hidden aria-label="Skew-T da sua localização" style="width:100%;height:auto;cursor:zoom-in"></canvas></div>
+<div id="msIx" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;margin-top:8px"></div>
+</div>
+</section>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id),say=t=>{$('msSt').textContent=t};
+ let pos=null,ctl=null,n=0;
+ async function gerar(){
+  const my=++n;ctl&&ctl.abort();ctl=new AbortController();
+  $('msCv').hidden=true;$('msIx').textContent='';
+  try{
+   if(!window.cgSk||!cgSk.draw)throw new Error('motor de sondagem não carregou; recarregue a página');
+   say('Buscando o perfil no NOAA GFS…');
+   const {lat,lon}=pos,P=await cgSk.fetch(lat,lon,Date.now()+Number($('msHora').value)*36e5,ctl.signal);
+   if(my!==n)return;
+   $('msCv').hidden=false;
+   const A=cgSk.draw($('msCv'),P,lat,lon,'SKEW-T LOG-P · SUA LOCALIZAÇÃO · NOAA GFS');
+   say('Válido '+new Date(P.valid).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+' (hora do seu aparelho) · rodada '+P.run.ymd+' '+P.run.hh+'Z +'+P.fh+' h · fonte '+P.src+'. Toque no gráfico para ampliar.');
+   const v=(x,u)=>Number.isFinite(x)?Math.round(x)+u:'—';
+   $('msIx').innerHTML=cgSec(P.rows,cgSk.thermo).concat([['LCL',v(A.lclz,' m')],['LFC',A.lfc?v(A.lfc,' hPa'):'—'],['EL',A.el?v(A.el,' hPa'):'—'],['Cisalh. 0–1 km',v(A.sh1*1.944,' kt')],['Cisalh. 0–6 km',v(A.sh6*1.944,' kt')],['Nível 0 °C',v(A.frz,' m')],['Água precipitável',v(A.pw,' mm')]]).map(x=>'<span style="border:1px solid var(--border);border-radius:8px;padding:6px 8px">'+x[0]+': <b>'+x[1]+'</b></span>').join('');
+  }catch(e){if(my===n&&e.name!=='AbortError')say('Não foi possível gerar o Skew-T: '+e.message+'. Toque no botão para tentar de novo.')}
+ }
+ $('msGo').onclick=()=>{
+  if(!navigator.geolocation)return say('Este navegador não oferece localização.');
+  say('Obtendo sua localização…');
+  navigator.geolocation.getCurrentPosition(p=>{pos={lat:p.coords.latitude,lon:p.coords.longitude};gerar()},
+   e=>say(e.code===1?'Localização bloqueada. Libere a permissão do site no navegador e toque de novo.':'Não consegui obter sua localização. Ative o GPS e toque de novo.'),
+   {timeout:15000,maximumAge:300000});
+ };
+ $('msHora').onchange=()=>{if(pos)gerar()};
+ $('msCv').onclick=e=>{const c=e.currentTarget,z=c.style.width==='900px';c.style.width=z?'100%':'900px';c.style.cursor=z?'zoom-in':'zoom-out'};
+})();
+</script>
 <section class="rs-panel cg-search-item" data-search-item="1" id="radiossondagem">
 <div class="rs-head">
 <div>
@@ -4586,7 +4628,7 @@ function cgSec(R,thermo){
   }
   throw new Error(errs.slice(0,3).join(' | ')+(errs.some(e=>/Failed to fetch|NetworkError|Load failed/i.test(e))?' (provável bloqueio de CORS/rede no navegador)':''));
  }
- window.cgSk={fetch:skFetch,thermo:skThermo,at:skAt,mslp:async sg=>{
+ window.cgSk={draw:skDraw,fetch:skFetch,thermo:skThermo,at:skAt,mslp:async sg=>{
   const run=await capeFindRun('0p50',sg),fh=Math.max(0,Math.round((Date.now()-run.time)/36e5/3)*3);let err;
   for(const src of capeSourcesOrdered())try{
    const url=capeUrl(src,run,'0p50',fh),ix=await capeHttp(url+'.idx',{},15000,sg);if(!ix.ok)throw new Error('índice HTTP '+ix.status);
@@ -4625,7 +4667,7 @@ function cgSec(R,thermo){
   while(n>=10){g.beginPath();g.moveTo(x+dx*d,y+dy*d);g.lineTo(x+dx*(d+3)+px*11,y+dy*(d+3)+py*11);g.stroke();n-=10;d-=4;}
   if(n>=5){if(d===L)d-=4;g.beginPath();g.moveTo(x+dx*d,y+dy*d);g.lineTo(x+dx*(d+1.5)+px*5.5,y+dy*(d+1.5)+py*5.5);g.stroke();}
  }
- function skDraw(cv,P,lat,lon){
+ function skDraw(cv,P,lat,lon,titulo){
   const R=P.rows,A=skThermo(R),W=cv.width=900,H=cv.height=860,g=cv.getContext('2d');
   const Lm=62,Rm=96,Tm=40,Bm=44,tmin=-40,tmax=50,sk=32,pb=1050,pt=100;
   const X=(T,p)=>Lm+(T+sk*Math.log(1000/p)-tmin)/(tmax-tmin)*(W-Lm-Rm),Y=p=>Tm+Math.log(p/pt)/Math.log(pb/pt)*(H-Tm-Bm);
@@ -4658,7 +4700,7 @@ function cgSec(R,thermo){
   g.strokeStyle='#14305e';g.fillStyle='#14305e';g.lineWidth=1.4;
   for(const r of R)if(Number.isFinite(r.u+r.v)&&(r===R[0]||(r.p%50===0&&r.p<=R[0].p-25)))skBarb(g,W-Rm/2+10,Y(r.p),r.u,r.v);
   g.fillStyle='#333';g.textAlign='center';g.font='11px Arial';g.fillText('vento (kt)',W-Rm/2+10,Tm-8);
-  g.textAlign='left';g.font='bold 15px Arial';g.fillText('SKEW-T / LOG-P · WRF sahur 7km · '+Math.abs(lat).toFixed(2)+(lat<0?'°S ':'°N ')+Math.abs(lon).toFixed(2)+(lon<0?'°W':'°E'),Lm,22);
+  g.textAlign='left';g.font='bold 15px Arial';g.fillText((titulo||'SKEW-T / LOG-P · WRF sahur 7km')+' · '+Math.abs(lat).toFixed(2)+(lat<0?'°S ':'°N ')+Math.abs(lon).toFixed(2)+(lon<0?'°W':'°E'),Lm,22);
   {const S=cgSec(R,skThermo).slice(0,6);g.fillStyle='rgba(255,255,255,.92)';g.fillRect(Lm+6,Tm+6,178,106);g.strokeStyle='#14305e';g.lineWidth=1;g.strokeRect(Lm+6,Tm+6,178,106);g.fillStyle='#14305e';g.font='bold 12px Arial';g.textAlign='left';S.forEach((x,k)=>g.fillText(x[0]+': '+x[1],Lm+14,Tm+23+k*16));}
   return A;
  }
