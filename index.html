@@ -2160,7 +2160,111 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div class="product" data-product="cptec_picocouto" onclick="selectProduct('cptec_picocouto')">
 <div><strong>CAPPI 3 KM · PICO DO COUTO</strong><small>Radar DECEA · Nowcasting/CPTEC · Rio de Janeiro</small></div><div class="dot"></div>
 </div>
-</section></div><div class="cg-tab-content" data-tab-content="atmosfera"><section class="panel cg-search-item" data-search-item="1" id="cgUmidadePanel">
+</section></div><div class="cg-tab-content" data-tab-content="atmosfera"><section class="panel cg-search-item" data-search-item="1" id="cgFrentesPanel">
+<h3>FRENTE • VEJA AS FRENTES ATIVAS NO BRASIL</h3>
+<div class="info">Frentes desenhadas no mapa por detecção automática do CLOUDGOD (NOAA GFS, 850 hPa). Não é análise oficial.</div>
+<button type="button" class="primary" id="cgFrBtn">MOSTRAR FRENTES NO MAPA</button>
+<p id="cgFrSt" role="status" style="font-size:12px;line-height:1.5"></p>
+<p style="font-size:11px;line-height:1.6"><b style="color:#1d4ed8">▲ Fria</b> · <b style="color:#d11">◗ Quente</b> · <b>▲◗ Estacionária</b> · oclusas não são detectadas</p>
+<button type="button" onclick="cgCartaFrentes()">VER CARTA OFICIAL DO CPTEC</button>
+</section>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id),LA=-55,LO=-80,NY=48,NX=56;
+ const TIPOS={fria:['Frente fria','#1d4ed8'],quente:['Frente quente','#d11'],est:['Frente estacionária','#1d4ed8']};
+ let camada=null,ocupado=false;
+ const grade=f=>Array.from({length:NY},(_,j)=>Array.from({length:NX},(_,i)=>f(j,i)));
+ const liso=(a,n=4)=>{for(let k=0;k<n;k++)a=grade((j,i)=>{let s=0,w=0;for(let y=-1;y<2;y++)for(let x=-1;x<2;x++){const v=a[j+y]?.[i+x];if(v!==undefined){const p=(2-Math.abs(x))*(2-Math.abs(y));s+=v*p;w+=p}}return s/w});return a};
+ const dx=(a,j,i)=>((a[j][Math.min(NX-1,i+1)]-a[j][Math.max(0,i-1)])/(222*Math.cos((LA+j)*Math.PI/180)))*100;
+ const dy=(a,j,i)=>((a[Math.min(NY-1,j+1)][i]-a[Math.max(0,j-1)][i])/222)*100;
+ async function campos(){
+  const sig=new AbortController().signal,run=await capeFindRun('0p50',sig),fh=Math.max(0,Math.round((Date.now()-run.time)/108e5)*3);let erro;
+  for(const src of capeSourcesOrdered())try{
+   const url=capeUrl(src,run,'0p50',fh),ix=await capeHttp(url+'.idx',{},15000,sig);if(!ix.ok)throw new Error('índice HTTP '+ix.status);
+   const L=(await ix.text()).split('\n').map(x=>x.split(':'));
+   const F=await Promise.all(['TMP','RH','UGRD','VGRD'].map(async v=>{const k=L.findIndex(x=>x[3]===v&&x[4]==='850 mb');const r=await capeHttp(url,{headers:{Range:'bytes='+L[k][1]+'-'+(Number(L[k+1][1])-1)}},60000,sig);if(r.status!==206)throw new Error('GRIB HTTP '+r.status);return parseGrib2Field(await r.arrayBuffer())}));
+   return {F,valid:run.time+fh*36e5};
+  }catch(e){erro=e}
+  throw erro||new Error('sem fonte GFS');
+ }
+ // Análise frontal objetiva (parâmetro térmico frontal) sobre a θe em 850 hPa
+ function detectar([Tf,Rf,Uf,Vf]){
+  const amostra=f=>grade((j,i)=>cgSk.at(f,LA+j,LO+i));
+  const T=amostra(Tf).map(l=>l.map(v=>v>150?v-273.15:v)),R=amostra(Rf),U=liso(amostra(Uf),2),V=liso(amostra(Vf),2);
+  const E=liso(grade((j,i)=>{const t=T[j][i],g=Math.log(Math.max(5,R[j][i])/100)+17.67*t/(t+243.5);return rsxThetaE(t,243.5*g/(17.67-g),850)})),Ts=liso(T);
+  const G=grade((j,i)=>Math.hypot(dx(E,j,i),dy(E,j,i))),GT=grade((j,i)=>Math.hypot(dx(Ts,j,i),dy(Ts,j,i)));
+  const NXv=grade((j,i)=>dx(E,j,i)/(G[j][i]||1)),NYv=grade((j,i)=>dy(E,j,i)/(G[j][i]||1));
+  const P=liso(grade((j,i)=>-(dx(G,j,i)*NXv[j][i]+dy(G,j,i)*NYv[j][i])),1);
+  const Z=grade((j,i)=>dx(P,j,i)*NXv[j][i]+dy(P,j,i)*NYv[j][i]);
+  const pontos=new Map(),viz=new Map();
+  function corte(j0,i0,j1,i1){
+   const a=Z[j0][i0],b=Z[j1][i1];if((a>0)===(b>0))return null;
+   const k=j0+','+i0+','+j1+','+i1,t=a/(a-b),m=A=>A[j0][i0]+(A[j1][i1]-A[j0][i0])*t;
+   if(!(m(P)>.3&&m(G)>2&&m(GT)>.7))return null;
+   const lat=LA+j0+(j1-j0)*t,lon=LO+i0+(i1-i0)*t,nx=m(NXv),ny=m(NYv);
+   pontos.set(k,{lat,lon,nx,ny,vn:m(U)*nx+m(V)*ny});return k;
+  }
+  for(let j=2;j<NY-3;j++)for(let i=2;i<NX-3;i++){
+   const c=[corte(j,i,j,i+1),corte(j,i+1,j+1,i+1),corte(j+1,i,j+1,i+1),corte(j,i,j+1,i)].filter(Boolean);
+   for(let k=0;k+1<c.length;k+=2)for(const [a,b] of [[c[k],c[k+1]],[c[k+1],c[k]]])viz.set(a,[...(viz.get(a)||[]),b]);
+  }
+  const visto=new Set(),linhas=[],km=(a,b)=>111*Math.hypot(a.lat-b.lat,(a.lon-b.lon)*Math.cos(a.lat*Math.PI/180));
+  for(const ini of [...viz.keys()].sort((a,b)=>viz.get(a).length-viz.get(b).length)){
+   if(visto.has(ini))continue;const l=[];let k=ini;
+   while(k){visto.add(k);l.push(pontos.get(k));k=viz.get(k).find(x=>!visto.has(x))}
+   if(l.reduce((s,p,i)=>i?s+km(l[i-1],p):0,0)<600)continue;
+   l.forEach((p,i)=>{const w=l.slice(Math.max(0,i-4),i+5),m=w.reduce((s,q)=>s+q.vn,0)/w.length;p.tipo=m>1.5?'fria':m<-1.5?'quente':'est'});
+   linhas.push(l);
+  }
+  return {linhas,km};
+ }
+ // linhas e símbolos usam o mesmo SVG dentro do rotatePane: andam e giram juntos com o mapa
+ let rend=null;
+ function desenhar({linhas,km}){
+  if(!rend){const pane=map.createPane('cgFrentes',map.getPane('rotatePane')||map.getPane('mapPane'));pane.style.zIndex=455;rend=L.svg({pane:'cgFrentes',padding:1})}
+  const g=L.layerGroup(),sim=L.layerGroup().addTo(g),marcas=[];
+  const simbolo=(p,tri,cor,lado)=>marcas.push({p,tri,cor,lado});
+  // triângulos e semicírculos têm tamanho fixo na tela, refeitos quando o zoom muda
+  g.pintar=()=>{
+   sim.clearLayers();const z=map.getZoom();
+   for(const {p,tri,cor,lado} of marcas){
+    const c=map.project([p.lat,p.lon],z),nx=p.nx*lado,ny=-p.ny*lado;
+    const forma=tri?[[-7,0],[0,10],[7,0]]:[0,30,60,90,120,150,180].map(a=>[7*Math.cos(a*Math.PI/180),7*Math.sin(a*Math.PI/180)]);
+    L.polygon(forma.map(([t,h])=>map.unproject([c.x-ny*t+nx*h,c.y+nx*t+ny*h],z)),{renderer:rend,stroke:false,fillColor:cor,fillOpacity:1,interactive:false}).addTo(sim);
+   }
+  };
+  for(const l of linhas){
+   let ini=0,dist=150,n=0;
+   for(let i=1;i<l.length;i++){
+    const p=l[i];dist+=km(l[i-1],p);
+    if(dist>=220){dist=0;const t=p.tipo;if(t==='fria')simbolo(p,true,'#1d4ed8',1);else if(t==='quente')simbolo(p,false,'#d11',-1);else n++%2?simbolo(p,false,'#d11',-1):simbolo(p,true,'#1d4ed8',1)}
+    if(i===l.length-1||l[i+1].tipo!==l[ini+1].tipo){
+     const t=l[ini+1].tipo,c=l.slice(ini,i+1).map(q=>[q.lat,q.lon]),nome=TIPOS[t][0]+' (detecção automática)';
+     L.polyline(c,{renderer:rend,color:TIPOS[t][1],weight:4}).bindPopup(nome).addTo(g);
+     if(t==='est')L.polyline(c,{renderer:rend,color:'#d11',weight:4,dashArray:'14 14',interactive:false}).addTo(g);
+     ini=i;
+    }
+   }
+  }
+  g.addTo(map);g.pintar();map.on('zoomend',g.pintar);return g;
+ }
+ const diz=t=>{$('cgFrSt').textContent=t};
+ function tirar(){if(camada)map.off('zoomend',camada.pintar);camada?.remove();camada=null;$('cgFrBtn').textContent='MOSTRAR FRENTES NO MAPA';diz('')}
+ async function mostrar(){
+  if(ocupado)return;ocupado=true;tirar();diz('Analisando o NOAA GFS…');$('cgFrBtn').textContent='ANALISANDO…';
+  try{
+   const {F,valid}=await campos(),r=detectar(F);camada=desenhar(r);
+   const br=r.linhas.flatMap(l=>{const d=l.filter(p=>p.lat>-34&&p.lat<-8&&p.lon>-58&&p.lon<-34);if(!d.length)return[];const p=d[d.length>>1];return[TIPOS[p.tipo][0]+' perto de '+Math.round(-p.lat)+'°S '+Math.round(-p.lon)+'°W']});
+   diz((br.length?br.join(' · '):'Nenhuma frente detectada na região do Brasil')+'. Válido '+new Date(valid).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'})+'.');
+   map.fitBounds([[-42,-70],[-12,-35]]);map.getContainer().scrollIntoView({block:'center',behavior:'smooth'});
+  }catch(e){diz('Não foi possível analisar as frentes: '+e.message)}
+  ocupado=false;$('cgFrBtn').textContent=camada?'TIRAR DO MAPA':'MOSTRAR FRENTES NO MAPA';
+ }
+ window.cgFrentes=mostrar;
+ $('cgFrBtn').onclick=()=>camada?tirar():mostrar();
+})();
+</script>
+<section class="panel cg-search-item" data-search-item="1" id="cgUmidadePanel">
 <h3>UMIDADE DO AR</h3>
 <div class="info">Umidade relativa no centro do mapa · NOAA GFS.</div>
 <div class="instability-grid">
@@ -2454,7 +2558,6 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 @media(min-width:600px){#cgMeuSkew .ms-num{grid-template-columns:repeat(4,1fr)}}
 #cgMeuSkew .ms-num b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
 #cgMeuSkew canvas{display:block;width:100%;max-width:760px;height:auto;margin:0 auto 8px;background:#fff;border-radius:10px;cursor:zoom-in}
-#cgMeuSkew #msLive[aria-pressed=true]{background:#c4161c;border-color:#c4161c;animation:msPisca 1.6s infinite}
 #cgMeuSkew .ms-novo{animation:msPisca .6s 6}
 @keyframes msPisca{50%{opacity:.45}}
 @media(prefers-reduced-motion:reduce){#cgMeuSkew *{animation:none!important}}
@@ -2465,7 +2568,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div class="ms-c">
 <button type="button" class="primary" id="msGo">USAR MINHA LOCALIZAÇÃO</button>
 <div class="ms-fila"><input id="msCid" type="search" placeholder="Outra cidade" aria-label="Outra cidade" style="flex:1;min-width:0"><button type="button" id="msBus" style="flex:0">Buscar</button></div>
-<div class="ms-fila"><button type="button" id="msMapa">Tocar no mapa</button><button type="button" id="msLive" aria-pressed="false">LIVE • AO VIVO</button></div>
+<div class="ms-fila"><button type="button" id="msMapa">Tocar no mapa</button></div>
 <div id="msMap" hidden style="height:260px;border-radius:10px;margin-bottom:8px"></div>
 <div class="ms-fila" id="msHoras" aria-label="Horário da previsão"></div>
 <p id="msSt" role="status" style="font-size:11px;line-height:1.5">Toque no botão e permita o acesso à localização.</p>
@@ -2483,10 +2586,55 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 </div>
 </section>
 <style>
+#cgFrente{position:fixed;inset:0;z-index:2147482500;overflow:auto;background:#fff;color:#111;font:14px/1.5 Arial;padding:calc(12px + env(safe-area-inset-top,0px)) 12px calc(20px + env(safe-area-inset-bottom,0px))}
+#cgFrente h2{margin:0 0 8px;font-size:18px}
+#cgFrente button{min-height:42px;margin:0 6px 8px 0;padding:8px 14px;border:0;border-radius:9px;background:#111;color:#fff;font-weight:700}
+#cgFrente button:disabled{opacity:.35}
+#cgFrente img{display:block;width:100%;height:auto;cursor:zoom-in}
+#cgFrente a{color:#0b4fb3}
+#cgFrente i{display:inline-block;width:22px;height:5px;margin-right:6px;vertical-align:middle}
+</style>
+<script>
+(()=>{
+ const PASSO=216e5,z=n=>String(n).padStart(2,'0');
+ let tela=null,hora=0,pedido=0;
+ const url=t=>{const d=new Date(t);return 'https://img0.cptec.inpe.br/~rgptimg/Produtos-Pagina/Carta-Sinotica/Analise/Superficie/superficie_'+d.getUTCFullYear()+z(d.getUTCMonth()+1)+z(d.getUTCDate())+z(d.getUTCHours())+'.gif'};
+ const agora=()=>Math.floor(Date.now()/PASSO)*PASSO;
+ const q=s=>tela.querySelector(s);
+ // procura a carta a partir de t, andando de 6 em 6 horas, até achar uma publicada
+ function carregar(t,dir,n=0){
+  const meu=++pedido,img=new Image();q('.st').textContent='Procurando a carta…';
+  img.onload=()=>{if(!tela||meu!==pedido)return;hora=t;const tem=q('img');tem.src=img.src;tem.hidden=false;
+   const d=new Date(t),velha=Date.now()-t>864e5;
+   q('.st').textContent='Análise de '+z(d.getUTCDate())+'/'+z(d.getUTCMonth()+1)+'/'+d.getUTCFullYear()+' às '+z(d.getUTCHours())+'Z (CPTEC/INPE).'+(velha?' Atenção: tem mais de 24 h e não mostra a situação atual.':' Toque na carta para ampliar.');
+   q('.mais').disabled=t>=agora()};
+  img.onerror=()=>{if(!tela||meu!==pedido)return;const prox=t+dir*PASSO;
+   if(n<19&&prox<=agora())carregar(prox,dir,n+1);
+   else q('.st').textContent=dir>0?'Não há carta mais nova publicada.':'Não consegui carregar a carta. Abra pelo site do CPTEC no link abaixo.'};
+  img.src=url(t);
+ }
+ window.cgCartaFrentes=()=>{
+  if(tela)return;tela=document.createElement('div');tela.id='cgFrente';tela.setAttribute('role','dialog');
+  tela.innerHTML='<button type="button" class="x">✕ Fechar</button><h2>FRENTE • VEJA AS FRENTES ATIVAS NO BRASIL</h2><button type="button" class="menos">◀ Anterior</button><button type="button" class="mais">Próxima ▶</button><p class="st" role="status"></p><img alt="Carta sinótica de superfície com as frentes" hidden>'+
+   '<p><b>Como ler a carta</b><br><i style="background:#1d4ed8"></i>Frente fria: linha com triângulos<br><i style="background:#d11"></i>Frente quente: linha com semicírculos<br><i style="background:linear-gradient(90deg,#1d4ed8 50%,#d11 50%)"></i>Frente estacionária: símbolos alternados<br><i style="background:#7c3aed"></i>Frente oclusa: triângulos e semicírculos do mesmo lado</p>'+
+   '<p><a href="http://tempo.cptec.inpe.br/analisesinotica/" target="_blank" rel="noopener">Abrir a análise sinótica no CPTEC/INPE</a></p>';
+  document.body.appendChild(tela);
+  q('.x').onclick=()=>{tela.remove();tela=null};
+  q('.menos').onclick=()=>carregar((hora||agora())-PASSO,-1);
+  q('.mais').onclick=()=>carregar((hora||agora())+PASSO,1);
+  q('img').onclick=e=>{const i=e.currentTarget,g=i.style.width==='250%';i.style.width=g?'100%':'250%'};
+  carregar(agora(),-1);
+ };
+})();
+</script>
+<style>
 #cgLiveFotos{position:fixed;left:10px;bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:2147482000;display:flex;flex-direction:column;gap:8px}
 .cg-lv-foto{width:52px;height:52px;flex:none;padding:0;border:3px solid #e0121a;border-radius:50%;object-fit:cover;overflow:hidden;background:#111;color:#fff;font:bold 20px/46px Arial;text-align:center;animation:cgLvPisca 1s infinite}
 .cg-lv-foto img{width:100%;height:100%;object-fit:cover;display:block}
 .cg-ao-vivo{animation:cgLvPisca 1s infinite;filter:drop-shadow(0 0 7px #e0121a)}
+#cgLiveBtn{background:#c4161c!important;color:#fff!important}
+#cgLiveBtn[aria-pressed=true]{animation:cgLvPisca 1s infinite}
+#cgLvAviso{position:fixed;left:12px;right:12px;top:calc(12px + env(safe-area-inset-top,0px));z-index:2147483001;padding:12px;border-radius:10px;background:#111;color:#fff;font:bold 13px/1.4 Arial;text-align:center}
 @keyframes cgLvPisca{50%{opacity:.3}}
 .cg-lv{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#000;color:#fff;font:13px Arial}
 .cg-lv video{flex:1;min-height:0;width:100%;object-fit:contain}
@@ -2500,7 +2648,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  const eu=Math.random().toString(36).slice(2),pcs=new Map(),fila=new Map();
  let canal,pronto=false,stream=null,meu=null,alvo=null,lista=[],tela=null,video,info,face='user';
  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
- const aviso=t=>{const s=document.getElementById('msSt');if(s)s.textContent=t};
+ const aviso=t=>{document.getElementById('cgLvAviso')?.remove();const a=el('div','',t);a.id='cgLvAviso';a.setAttribute('role','status');document.body.appendChild(a);setTimeout(()=>a.remove(),6000)};
  const envia=(para,tipo,dados)=>canal.send({type:'broadcast',event:'s',payload:{para,de:eu,tipo,dados}});
  function foto(p,tag){
   const b=el(tag,'cg-lv-foto'),url=cgSafeAvatar(p.foto);
@@ -2545,7 +2693,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   marcar();
  }
  function fechar(){
-  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;canal.untrack();document.getElementById('msLive')?.setAttribute('aria-pressed','false')}
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;canal.untrack();document.getElementById('cgLiveBtn')?.setAttribute('aria-pressed','false')}
   else if(alvo)envia(alvo,'sair');
   alvo=null;pcs.forEach(p=>p.close());pcs.clear();fila.clear();tela?.remove();tela=null;marcar();
  }
@@ -2579,10 +2727,11 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   catch(_){return aviso('Permita a câmera e o microfone para fazer a live.')}
   meu={k:eu,uid:cgCurrentUser.id,live:true,nome:data?.username||'Usuário',foto:data?.avatar_url||''};
   abrir(meu);video.muted=true;video.srcObject=stream;canal.track(meu);
-  document.getElementById('msLive').setAttribute('aria-pressed','true');marcar();
+  document.getElementById('cgLiveBtn').setAttribute('aria-pressed','true');marcar();
  }
  document.addEventListener('DOMContentLoaded',()=>{
-  const b=document.getElementById('msLive');
+  const b=el('button','cg-lay-btn','🔴 LIVE • AO VIVO');b.type='button';b.id='cgLiveBtn';b.setAttribute('aria-pressed','false');document.getElementById('cgDock')?.appendChild(b);
+  window.cgLive=()=>b.click();
   if(!cgSupabase){b.onclick=()=>aviso('A live precisa do Supabase, que não carregou. Atualize a página.');return}
   b.onclick=iniciar;
   canal=cgSupabase.channel('cg-lives',{config:{presence:{key:eu}}});
@@ -8690,6 +8839,8 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button onclick="cgSplitToggle();closeEconomyMenu()">DIVIDIR TELA</button>
 <button onclick="cgOpenPublicChat();closeEconomyMenu()">CHAT PÚBLICO</button>
 <button onclick="cgDesenhar();closeEconomyMenu()">DESENHAR</button>
+<button onclick="cgLive();closeEconomyMenu()">LIVE • AO VIVO</button>
+<button onclick="cgFrentes();closeEconomyMenu()">FRENTE • VEJA AS FRENTES ATIVAS NO BRASIL</button>
 <hr style="border:0;border-top:1px solid #e7edf5;margin:10px 0"/>
 <button class="secondary" onclick="toggleEconomy()">SAIR DO MODO ECONOMIA</button>
 <button class="secondary" onclick="requestLocation()">MINHA LOCALIZAÇÃO</button>
