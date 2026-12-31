@@ -26118,14 +26118,6 @@ body.economy .cg-lay-btn{display:none}
  botao("cgLayoutBtn","MUDAR LAYOUT",()=>{tela.hidden=false;});
 })();
 </script>
-<!-- Satélite: só os produtos antigos, sem o pacote 39+1 -->
-<style>#x39,details[data-group="satelite"] .pg-body>.cg-goes,details[data-group="satelite"] .pg-body>h4{display:none!important}</style>
-<script>
-addEventListener("load",()=>{
- const g=document.querySelector('details[data-group="satelite"]');if(!g)return;
- const n=g.querySelector(".pg-count");if(n)n.textContent=g.querySelectorAll(".product:not(.cg-goes)").length;
-});
-</script>
 <!-- ALTERAR LAYOUT: arrastar e redimensionar os blocos -->
 <style>
 body:not(.economy) #cgLayoutBtn{background:#1d4ed8;color:#fff}
