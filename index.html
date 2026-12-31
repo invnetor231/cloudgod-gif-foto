@@ -1531,7 +1531,7 @@ window.cgCapesTabela=async tbody=>{
 #cgAlertaBtn{flex:1 1 240px;max-width:360px;min-height:54px;border:0;border-radius:12px;background:#ffd60a;color:#0a1a3f;font:800 17px Arial,sans-serif;cursor:pointer}
 #cgAlertaBtn:focus-visible{outline:3px solid #fff;outline-offset:3px}
 #cgAlertaBtn:disabled{opacity:.7}
-html.cg-pane #cgAlerta{display:none!important}
+html.cg-pane #cgAlerta,html.cg-pane #cgDock{display:none!important}
 </style>
 <div style="flex:1 1 260px"><h2 id="cgAlertaTitulo">Alerta de chuva no celular</h2><p id="cgAlertaMsg" role="status">Receba um aviso quando a chuva estiver chegando na sua região.</p></div>
 <button type="button" id="cgAlertaBtn" onclick="document.getElementById('cgAlertaMsg').textContent='O alerta ainda não carregou. Atualize a página; se continuar, falta ligar o cg-push.js no servidor.'">🔔 Ativar alerta de chuva</button>
