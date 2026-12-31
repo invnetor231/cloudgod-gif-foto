@@ -22472,6 +22472,12 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
 .cgsv-box input[type=range]{width:100%;margin:6px 0 0}
 .cgsv-warn{color:#ffd27a;margin-top:4px}
 .cgsv-hint{color:#0a1a3f;margin-top:6px;font-size:10px}
+#map~.cgsv-box{width:auto;margin:8px}
+#map~.cgsv-box .cgsv-warn{color:#8a5a00}
+html.cg-pane #map~.cgsv-box{flex:none;margin:0;padding:3px 8px;border:0;border-radius:0;font-size:9px;line-height:1.25}
+html.cg-pane #map~.cgsv-box :is(strong,.cgsv-hint,div:has(>[data-base])){display:none!important}
+html.cg-pane #map~.cgsv-box .cgsv-bar{height:6px;margin:2px 0 0}
+html.cg-pane #map~.cgsv-box .cgsv-warn{margin:0}
 </style>
 <script id="cgsv-script">
 /* SUPER RES VELOCITY · CLOUDGOD: todos os radares de uma vez, sem seletor.
@@ -22766,6 +22772,8 @@ function show(){
    return box;
   };
   control.addTo(map);
+  /* painel sai de cima do mapa e vai para baixo dele (no modo economia o mapa ocupa a tela toda) */
+  if(!document.body.classList.contains("economy")){map.getContainer().after(box);setTimeout(()=>map.invalidateSize(),0);}
   map.setView([-24.6,-51.5],6);
   map.on("moveend",onMove);
   barTimer=setInterval(bar,500); /* mantém a barra com os quadros deste produto */
@@ -22779,7 +22787,7 @@ function show(){
   open=false;token++;clearInterval(timer);clearInterval(barTimer);clearTimeout(retry);clearTimeout(moveTimer);radars=[];steps=[];
   [...layers.keys()].forEach(drop);
   if(sat)map.removeLayer(sat);
-  if(control)map.removeControl(control);
+  if(control){map.removeControl(control);setTimeout(()=>map.invalidateSize(),0);}
   sat=control=box=null;
  }
  /* ---------- liga o loop aos controles da ANIMAÇÃO TEMPORAL ---------- */
@@ -23088,6 +23096,8 @@ return on.length?" · SIMEPAR "+Math.min(42,on[0].frames.length)+"/42":off?" · 
    return box;
   };
   control.addTo(map);
+  /* painel sai de cima do mapa e vai para baixo dele (no modo economia o mapa ocupa a tela toda) */
+  if(!document.body.classList.contains("economy")){map.getContainer().after(box);setTimeout(()=>map.invalidateSize(),0);}
   map.setView([-24.6,-51.5],6);
   map.on("moveend",onMove);
   barTimer=setInterval(bar,500); /* mantém a barra com os quadros deste produto */
@@ -23101,7 +23111,7 @@ return on.length?" · SIMEPAR "+Math.min(42,on[0].frames.length)+"/42":off?" · 
   open=false;token++;clearInterval(timer);clearInterval(barTimer);clearTimeout(retry);clearTimeout(moveTimer);radars=[];steps=[];
   [...layers.keys()].forEach(drop);
   if(sat)map.removeLayer(sat);
-  if(control)map.removeControl(control);
+  if(control){map.removeControl(control);setTimeout(()=>map.invalidateSize(),0);}
   sat=control=box=null;
  }
  /* ---------- liga o loop aos controles da ANIMAÇÃO TEMPORAL ---------- */
