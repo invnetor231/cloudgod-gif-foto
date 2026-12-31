@@ -2442,49 +2442,220 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 <div class="stsc-status" id="stscStatus">Camada desligada. Fonte: REDEMET/DECEA.</div>
 </section></div><div class="cg-tab-content" data-tab-content="modelos"><style>.cg-wrf-off,.cg-wrf-orig{display:none!important}</style>
 <section class="mn-panel cg-search-item" data-search-item="1" id="cgMeuSkew">
-<div class="mn-head"><div><h2>SKEW-T LOG-P (PARA SUA LOCALIZAÇÃO)</h2><small>Perfil previsto pelo NOAA GFS 0,50° no ponto onde você está</small></div></div>
-<div style="padding:0 14px 14px">
-<div style="display:flex;gap:8px;flex-wrap:wrap">
-<select id="msHora" aria-label="Horário da previsão" style="flex:1;min-width:110px"><option value="0">Agora</option><option value="3">+3 h</option><option value="6">+6 h</option><option value="12">+12 h</option><option value="18">+18 h</option><option value="24">+24 h</option><option value="36">+36 h</option><option value="48">+48 h</option><option value="72">+72 h</option></select>
-<button type="button" class="primary" id="msGo" style="flex:2">USAR MINHA LOCALIZAÇÃO</button>
-</div>
+<style>
+#cgMeuSkew .ms-c{padding:0 12px 14px}
+#cgMeuSkew [hidden]{display:none!important}
+#cgMeuSkew .ms-fila{display:flex;gap:6px;overflow-x:auto;margin:0 0 8px}
+#cgMeuSkew .ms-fila button{flex:1 0 auto;min-height:40px;padding:8px 12px;margin:0;border:1px solid #8a93a3;border-radius:9px;background:#fff;color:#111;font-size:12px;font-weight:700}
+#cgMeuSkew .ms-fila button[aria-pressed=true]{background:#111;border-color:#111;color:#fff}
+#cgMeuSkew #msGo{width:100%;min-height:46px;margin-bottom:8px}
+#cgMeuSkew .ms-num{display:grid;grid-template-columns:repeat(2,1fr);gap:1px;background:#c5cad3;border:1px solid #c5cad3;border-radius:10px;overflow:hidden;margin-bottom:10px}
+#cgMeuSkew .ms-num div{background:#fff;color:#111;padding:9px 10px;font-size:11px}
+@media(min-width:600px){#cgMeuSkew .ms-num{grid-template-columns:repeat(4,1fr)}}
+#cgMeuSkew .ms-num b{display:block;font-size:19px;font-variant-numeric:tabular-nums}
+#cgMeuSkew canvas{display:block;width:100%;max-width:760px;height:auto;margin:0 auto 8px;background:#fff;border-radius:10px;cursor:zoom-in}
+#cgMeuSkew #msLive[aria-pressed=true]{background:#c4161c;border-color:#c4161c;animation:msPisca 1.6s infinite}
+#cgMeuSkew .ms-novo{animation:msPisca .6s 6}
+@keyframes msPisca{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){#cgMeuSkew *{animation:none!important}}
+#cgMeuSkew table{width:100%;border-collapse:collapse;font-size:11px;text-align:right;font-variant-numeric:tabular-nums}
+#cgMeuSkew th,#cgMeuSkew td{padding:7px 4px;border-bottom:1px solid #c5cad3}
+</style>
+<div class="mn-head"><div><h2>SKEW-T LOG-P (PARA SUA LOCALIZAÇÃO)</h2><small>Previsão NOAA GFS 0,50° no ponto onde você está</small></div></div>
+<div class="ms-c">
+<button type="button" class="primary" id="msGo">USAR MINHA LOCALIZAÇÃO</button>
+<div class="ms-fila"><input id="msCid" type="search" placeholder="Outra cidade" aria-label="Outra cidade" style="flex:1;min-width:0"><button type="button" id="msBus" style="flex:0">Buscar</button></div>
+<div class="ms-fila"><button type="button" id="msMapa">Tocar no mapa</button><button type="button" id="msLive" aria-pressed="false">LIVE • AO VIVO</button></div>
+<div id="msMap" hidden style="height:260px;border-radius:10px;margin-bottom:8px"></div>
+<div class="ms-fila" id="msHoras" aria-label="Horário da previsão"></div>
 <p id="msSt" role="status" style="font-size:11px;line-height:1.5">Toque no botão e permita o acesso à localização.</p>
-<div style="overflow:auto"><canvas id="msCv" hidden aria-label="Skew-T da sua localização" style="width:100%;height:auto;cursor:zoom-in"></canvas></div>
+<div id="msRes" hidden>
+<div class="ms-num" id="msNum"></div>
+<div class="ms-num" id="msRisco" style="grid-template-columns:1fr"></div>
+<div class="ms-fila" id="msVer" aria-label="Gráfico"></div>
+<div class="ms-fila"><button type="button" id="msFull">⤢ TELA CHEIA</button><button type="button" id="msPng">BAIXAR PNG</button></div>
+<div id="msGraf"></div>
+<div style="overflow-x:auto" id="msTab"></div>
+<details style="margin:10px 0;font-size:12px;line-height:1.5"><summary style="font-weight:700;padding:8px 0">Nuvens e aviação</summary><div id="msAvi"></div></details>
+<div class="ms-fila"><button type="button" id="msEvo">Evolução 48 h</button><button type="button" id="msObs">Previsto x observado</button><button type="button" id="msZap">Compartilhar</button></div>
+<div id="msExtra" style="font-size:12px;line-height:1.5"></div>
+</div>
 </div>
 </section>
+<style>
+#cgLiveFotos{position:fixed;left:10px;bottom:calc(90px + env(safe-area-inset-bottom,0px));z-index:2147482000;display:flex;flex-direction:column;gap:8px}
+.cg-lv-foto{width:52px;height:52px;flex:none;padding:0;border:3px solid #e0121a;border-radius:50%;object-fit:cover;overflow:hidden;background:#111;color:#fff;font:bold 20px/46px Arial;text-align:center;animation:cgLvPisca 1s infinite}
+.cg-lv-foto img{width:100%;height:100%;object-fit:cover;display:block}
+.cg-ao-vivo{animation:cgLvPisca 1s infinite;filter:drop-shadow(0 0 7px #e0121a)}
+@keyframes cgLvPisca{50%{opacity:.3}}
+.cg-lv{position:fixed;inset:0;z-index:2147483000;display:flex;flex-direction:column;background:#000;color:#fff;font:13px Arial}
+.cg-lv video{flex:1;min-height:0;width:100%;object-fit:contain}
+.cg-lv .b{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:calc(10px + env(safe-area-inset-top,0px)) 10px calc(10px + env(safe-area-inset-bottom,0px))}
+.cg-lv button.a{min-height:42px;padding:8px 14px;border:0;border-radius:9px;background:#fff;color:#111;font-weight:700}
+.cg-lv.mini{inset:auto 10px 90px auto;width:130px;height:190px;border-radius:12px;overflow:hidden}
+.cg-lv.mini .b{padding:4px;justify-content:center}.cg-lv.mini .t,.cg-lv.mini .h{display:none}
+</style>
+<script>
+(()=>{
+ const eu=Math.random().toString(36).slice(2),pcs=new Map(),fila=new Map();
+ let canal,pronto=false,stream=null,meu=null,alvo=null,lista=[],tela=null,video,info,face='user';
+ const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+ const aviso=t=>{const s=document.getElementById('msSt');if(s)s.textContent=t};
+ const envia=(para,tipo,dados)=>canal.send({type:'broadcast',event:'s',payload:{para,de:eu,tipo,dados}});
+ function foto(p,tag){
+  const b=el(tag,'cg-lv-foto'),url=cgSafeAvatar(p.foto);
+  if(url){const i=el('img');i.src=url;i.alt='';b.appendChild(i)}else b.textContent=cgInitials(p.nome);
+  b.title=p.nome+' está ao vivo';b.setAttribute('aria-label',b.title);return b;
+ }
+ function novo(outro){
+  pcs.get(outro)?.close();
+  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});pcs.set(outro,pc);
+  pc.onicecandidate=e=>e.candidate&&envia(outro,'ice',e.candidate.toJSON());return pc;
+ }
+ const contar=()=>{if(stream&&info)info.textContent=[...pcs.values()].filter(p=>p.connectionState==='connected').length+' assistindo'};
+ async function escoar(de,pc){for(const c of fila.get(de)||[])await pc.addIceCandidate(c);fila.delete(de)}
+ async function sinal({payload:m}){
+  if(m.para!==eu)return;
+  if(m.tipo==='entrar'&&stream){
+   if(pcs.size>=8)return envia(m.de,'cheio');
+   const pc=novo(m.de);stream.getTracks().forEach(t=>pc.addTrack(t,stream));
+   pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'){pc.close();pcs.delete(m.de)}contar()};
+   await pc.setLocalDescription(await pc.createOffer());envia(m.de,'oferta',pc.localDescription.toJSON());
+  }else if(m.tipo==='oferta'&&m.de===alvo){
+   const pc=novo(m.de);
+   pc.ontrack=e=>{video.srcObject=e.streams[0];info.textContent='Assistindo';video.play().catch(()=>{video.muted=true;video.play();info.textContent='Toque no vídeo para ativar o som'})};
+   pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'&&info)info.textContent='Não conectou. Tente em outra rede, como Wi-Fi.'};
+   await pc.setRemoteDescription(m.dados);await escoar(m.de,pc);
+   await pc.setLocalDescription(await pc.createAnswer());envia(m.de,'resposta',pc.localDescription.toJSON());
+  }else if(m.tipo==='resposta'){const pc=pcs.get(m.de);if(pc){await pc.setRemoteDescription(m.dados);await escoar(m.de,pc)}}
+  else if(m.tipo==='ice'){const pc=pcs.get(m.de);if(pc&&pc.remoteDescription)await pc.addIceCandidate(m.dados);else fila.set(m.de,[...(fila.get(m.de)||[]),m.dados])}
+  else if(m.tipo==='sair'){pcs.get(m.de)?.close();pcs.delete(m.de);contar()}
+  else if(m.tipo==='cheio'&&m.de===alvo)info.textContent='A live está cheia (8 pessoas).';
+ }
+ function marcar(){
+  if(typeof cgLiveMarkers==='undefined')return;
+  for(const [id,mk] of cgLiveMarkers)mk.getElement()?.classList.toggle('cg-ao-vivo',lista.some(p=>p.uid===id)||!!(stream&&meu.uid===id));
+ }
+ function sync(){
+  lista=Object.values(canal.presenceState()).map(a=>a[a.length-1]).filter(p=>p&&p.live&&p.k!==eu);
+  let box=document.getElementById('cgLiveFotos');
+  if(!box){box=el('div');box.id='cgLiveFotos';document.body.appendChild(box)}
+  box.replaceChildren(...lista.map(p=>{const b=foto(p,'button');b.type='button';b.onclick=()=>assistir(p);return b}));
+  if(alvo&&!lista.some(p=>p.k===alvo)){fechar();aviso('A live terminou.')}
+  marcar();
+ }
+ function fechar(){
+  if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;canal.untrack();document.getElementById('msLive')?.setAttribute('aria-pressed','false')}
+  else if(alvo)envia(alvo,'sair');
+  alvo=null;pcs.forEach(p=>p.close());pcs.clear();fila.clear();tela?.remove();tela=null;marcar();
+ }
+ function abrir(p){
+  tela=el('div','cg-lv');const topo=el('div','b'),base=el('div','b'),txt=el('div','t');
+  info=el('small','',stream?'0 assistindo':'Conectando…');
+  txt.append(el('b','',p.nome+' • AO VIVO'),el('br'),info);topo.append(foto(p,'div'),txt);
+  video=el('video');video.autoplay=true;video.playsInline=true;video.onclick=()=>{video.muted=!!stream;video.play()};
+  const bt=(t,f,c='a')=>{const b=el('button',c,t);b.type='button';b.onclick=f;base.appendChild(b);return b};
+  bt(stream?'Encerrar':'Sair',fechar);
+  const m=bt('Minimizar',()=>{m.textContent=tela.classList.toggle('mini')?'Abrir':'Minimizar'});
+  if(stream){bt('Virar câmera',virar,'a h');base.appendChild(el('small','h','Qualquer pessoa no app pode assistir.'))}
+  tela.append(topo,video,base);document.body.appendChild(tela);
+ }
+ async function virar(){
+  face=face==='user'?'environment':'user';
+  const velho=stream.getVideoTracks()[0];velho.stop();
+  try{const t=(await navigator.mediaDevices.getUserMedia({video:{facingMode:face}})).getVideoTracks()[0];
+   stream.removeTrack(velho);stream.addTrack(t);video.srcObject=stream;
+   pcs.forEach(pc=>pc.getSenders().find(s=>s.track?.kind==='video')?.replaceTrack(t));
+  }catch(_){info.textContent='Não consegui trocar de câmera.'}
+ }
+ function assistir(p){if(stream)return;fechar();alvo=p.k;abrir(p);envia(p.k,'entrar')}
+ async function iniciar(){
+  if(stream)return;
+  if(!pronto)return aviso('Conectando ao servidor da live… toque de novo em instantes.');
+  if(!cgCurrentUser){cgToggleLivePanel(true);return aviso('Entre na sua conta para fazer uma live.')}
+  fechar();
+  const {data}=await cgSupabase.from('profiles').select('username,avatar_url').eq('id',cgCurrentUser.id).maybeSingle();
+  try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:face,width:{ideal:640}},audio:true})}
+  catch(_){return aviso('Permita a câmera e o microfone para fazer a live.')}
+  meu={k:eu,uid:cgCurrentUser.id,live:true,nome:data?.username||'Usuário',foto:data?.avatar_url||''};
+  abrir(meu);video.muted=true;video.srcObject=stream;canal.track(meu);
+  document.getElementById('msLive').setAttribute('aria-pressed','true');marcar();
+ }
+ document.addEventListener('DOMContentLoaded',()=>{
+  const b=document.getElementById('msLive');
+  if(!cgSupabase){b.onclick=()=>aviso('A live precisa do Supabase, que não carregou. Atualize a página.');return}
+  b.onclick=iniciar;
+  canal=cgSupabase.channel('cg-lives',{config:{presence:{key:eu}}});
+  canal.on('presence',{event:'sync'},sync).on('broadcast',{event:'s'},sinal)
+   .subscribe(s=>{pronto=s==='SUBSCRIBED';if(pronto&&stream)canal.track(meu)});
+  setInterval(marcar,3000);addEventListener('pagehide',()=>{if(tela)fechar()});
+ });
+})();
+</script>
 <script>
 (()=>{
  const $=id=>document.getElementById(id),say=t=>{$('msSt').textContent=t};
- let pos=null,ctl=null,n=0;
- // usa o mesmo desenho da radiossondagem e devolve os canvas dela como estavam
- function desenhar(destino,linhas){
+ let pos=null,ctl=null,n=0,hora=0,vista=0,cheio=null;
+ // recortes [x,y,largura,altura] da imagem completa
+ const VER=[['Skew-T',[[560,0,900,1400]]],['Vento',[[1460,0,560,592],[1460,592,560,808]]],['θ',[[0,0,560,1390]]],['Completo',[null]]];
+ function fila(id,nomes,atual,escolher){
+  $(id).replaceChildren(...nomes.map((t,i)=>{const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-pressed',i===atual);
+   b.onclick=()=>{[...$(id).children].forEach(x=>x.setAttribute('aria-pressed',x===b));escolher(i)};return b}));
+ }
+ function ampliar(cv){
+  const box=document.createElement('div'),img=new Image(),x=document.createElement('button');let z=false;
+  box.style.cssText='position:fixed;inset:0;z-index:2147483000;background:#fff;overflow:auto';
+  img.src=cv.toDataURL();img.alt='Gráfico ampliado';img.style.cssText='display:block;width:100%;height:auto';
+  img.onclick=()=>{z=!z;img.style.width=z?cv.width+'px':'100%'};
+  x.type='button';x.textContent='Fechar';x.style.cssText='position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));padding:12px 18px;border:0;border-radius:10px;background:#111;color:#fff;font:bold 13px Arial';
+  x.onclick=()=>box.remove();box.append(img,x);document.body.appendChild(box);
+ }
+ function mostrar(){
+  $('msGraf').replaceChildren(...VER[vista][1].map(r=>{
+   const [x,y,w,h]=r||[0,0,cheio.width,cheio.height],c=document.createElement('canvas');c.width=w;c.height=h;
+   c.getContext('2d').drawImage(cheio,x,y,w,h,0,0,w,h);c.onclick=()=>ampliar(c);return c}));
+ }
+ // usa o desenho da radiossondagem e devolve os canvas dela como estavam
+ function desenhar(linhas){
   const salvos=['rsSkewCanvas','rsThetaCanvas','rsHodoCanvas','rsSRWCanvas'].map(id=>{
-   const c=$(id),k=document.createElement('canvas');k.width=c.width;k.height=c.height;k.getContext('2d').drawImage(c,0,0);return [c,k];});
+   const c=$(id),k=document.createElement('canvas');k.width=c.width;k.height=c.height;k.getContext('2d').drawImage(c,0,0);return [c,k]});
   try{
    drawSkewT(linhas);drawHodograph(linhas);rsJuntar();
-   const o=$('rsSkewCanvas');destino.width=o.width;destino.height=o.height;destino.getContext('2d').drawImage(o,0,0);
-  }finally{for(const [c,k] of salvos){c.width=k.width;c.height=k.height;c.getContext('2d').drawImage(k,0,0);}}
+   const o=$('rsSkewCanvas');cheio=document.createElement('canvas');cheio.width=o.width;cheio.height=o.height;cheio.getContext('2d').drawImage(o,0,0);
+  }finally{for(const [c,k] of salvos){c.width=k.width;c.height=k.height;c.getContext('2d').drawImage(k,0,0)}}
  }
- async function gerar(){
-  const my=++n;ctl&&ctl.abort();ctl=new AbortController();
-  $('msCv').hidden=true;
+ const f=(v,d=0)=>Number.isFinite(v)?v.toFixed(d):'—';
+ function numeros(A){
+  const s=A.parcels.SFC||{},I=A.idx;
+  $('msNum').innerHTML=[['CAPE J/kg',f(s.cape)],['CIN J/kg',f(s.cin)],['LCL m',f(s.lcl)],['Cisalh. 0–6 km kt',f(I.shear_0_6km_kt)],['SRH 0–3 km m²/s²',f(I.srh_0_3km_rm)],['STP',f(I.stp_fixed,2)],['Água precip. mm',f(I.pwv_mm)],['Nível 0 °C m',f(I.freezing_level_m_agl)]]
+   .map(([r,v])=>'<div>'+r+'<b>'+v+'</b></div>').join('');
+  $('msTab').innerHTML='<table><tr><th>Parcela</th><th>CAPE</th><th>CIN</th><th>LCL</th><th>LFC</th><th>EL</th><th>LI</th></tr>'+['SFC','ML','MU'].map(k=>{const p=A.parcels[k]||{};return '<tr><th>'+k+'</th>'+[f(p.cape),f(p.cin),f(p.lcl),f(p.lfc),f(p.el),f(p.li,1)].map(v=>'<td>'+v+'</td>').join('')+'</tr>'}).join('')+'</table>';
+ }
+ async function gerar(vivo){
+  const my=++n;ctl&&ctl.abort();ctl=new AbortController();if(!vivo)$('msRes').hidden=true;
   try{
    if(!window.cgSk)throw new Error('motor de sondagem não carregou; recarregue a página');
    say('Buscando o perfil no NOAA GFS…');
-   const {lat,lon}=pos,P=await cgSk.fetch(lat,lon,Date.now()+Number($('msHora').value)*36e5,ctl.signal);
+   const {lat,lon}=pos,P=await cgSk.fetch(lat,lon,Date.now()+hora*36e5,ctl.signal);
    if(my!==n)return;
-   $('msCv').hidden=false;
-   const cv=$('msCv');
-   desenhar(cv,P.rows.map(r=>({p:r.p,z:r.z,temp:r.T,dew:Number.isFinite(r.Td)?r.Td:null,
-    dir:Number.isFinite(r.u+r.v)?(Math.atan2(-r.u,-r.v)*180/Math.PI+360)%360:null,
-    speed:Number.isFinite(r.u+r.v)?Math.hypot(r.u,r.v)*1.943844:null})));
-   cv.hidden=false;
-   const quando=new Date(P.valid).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),g=cv.getContext('2d');
+   const linhas=P.rows.map(r=>{const ok=Number.isFinite(r.u+r.v);return{p:r.p,z:r.z,temp:r.T,dew:Number.isFinite(r.Td)?r.Td:null,
+    dir:ok?(Math.atan2(-r.u,-r.v)*180/Math.PI+360)%360:null,speed:ok?Math.hypot(r.u,r.v)*1.943844:null}});
+   desenhar(linhas);
+   const quando=new Date(P.valid).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),g=cheio.getContext('2d');
    g.fillStyle='#0a1a3f';g.font='bold 15px Arial';g.textAlign='left';
-   g.fillText('NOAA GFS 0,50° (previsão) · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · válido '+quando,20,cv.height-10);
-   say('Válido '+quando+' · rodada '+P.run.ymd+' '+P.run.hh+'Z +'+P.fh+' h · fonte '+P.src+'. Toque no gráfico para ampliar.');
+   g.fillText('NOAA GFS 0,50° (previsão) · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · válido '+quando,20,cheio.height-10);
+   const A=rsxAnalyze(linhas);numeros(A);mostrar();$('msRes').hidden=false;
+   say('Válido '+quando+' · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · rodada '+P.run.ymd+' '+P.run.hh+'Z +'+P.fh+' h. Toque no gráfico para ampliar.');
+   document.dispatchEvent(new CustomEvent('msPronto',{detail:{P,A,pos:{lat,lon}}}));
   }catch(e){if(my===n&&e.name!=='AbortError')say('Não foi possível gerar o Skew-T: '+e.message+'. Toque no botão para tentar de novo.')}
  }
+ window.msApi={pos:()=>pos,cheio:()=>cheio,ampliar,ir:(lat,lon)=>{pos={lat,lon};gerar()},
+  vivo:()=>{hora=0;[...$('msHoras').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===0));gerar(true)}};
+ const H=[0,3,6,12,18,24,36,48,72];
+ fila('msHoras',H.map(h=>h?'+'+h+' h':'Agora'),0,i=>{hora=H[i];if(pos)gerar()});
+ fila('msVer',VER.map(v=>v[0]),0,i=>{vista=i;mostrar()});
+ $('msFull').onclick=()=>ampliar(cheio);
+ $('msPng').onclick=()=>{const a=document.createElement('a');a.href=cheio.toDataURL('image/png');a.download='skewt_sua_localizacao.png';document.body.appendChild(a);a.click();a.remove()};
  $('msGo').onclick=()=>{
   if(!navigator.geolocation)return say('Este navegador não oferece localização.');
   say('Obtendo sua localização…');
@@ -2492,8 +2663,105 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
    e=>say(e.code===1?'Localização bloqueada. Libere a permissão do site no navegador e toque de novo.':'Não consegui obter sua localização. Ative o GPS e toque de novo.'),
    {timeout:15000,maximumAge:300000});
  };
- $('msHora').onchange=()=>{if(pos)gerar()};
- $('msCv').onclick=e=>{const c=e.currentTarget,z=c.style.width!=='100%';c.style.width=z?'100%':c.width+'px';c.style.cursor=z?'zoom-in':'zoom-out'};
+})();
+</script>
+<script>
+(()=>{
+ const $=id=>document.getElementById(id),say=t=>{$('msSt').textContent=t},api=window.msApi,f=(v,d=0)=>Number.isFinite(v)?v.toFixed(d):'—';
+ const es=t=>6.112*Math.exp(17.67*t/(t+243.5)),data=t=>new Date(t).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+ let D=null,local='',ac=null,mapa=null;
+ function dcape(R){
+  const c=R.filter(r=>r.p<=R[0].p-150&&r.p>=450&&Number.isFinite(r.Td));if(!c.length)return NaN;
+  const m=c.reduce((a,r)=>rsxThetaE(r.T,r.Td,r.p)<rsxThetaE(a.T,a.Td,a.p)?r:a);
+  let lo=m.Td,hi=m.T;for(let k=0;k<30;k++){const t=(lo+hi)/2;es(t)-.000665*m.p*(m.T-t)>es(m.Td)?hi=t:lo=t}
+  let T=lo+273.15,p=m.p,ant=m.T-lo,soma=0;
+  for(let i=R.indexOf(m)-1;i>=0;i--){
+   while(p<R[i].p){const d=Math.min(5,R[i].p-p),e=es(T-273.15),q=.622*e/(p-e);T+=(287*T+2.5e6*q)/(p*100*(1004+6.25e12*q*.622/(287*T*T)))*d*100;p+=d}
+   const dif=R[i].T-(T-273.15);soma+=Math.max(0,9.81*(ant+dif)/2/(R[i].T+273.15)*(R[i+1].z-R[i].z));ant=dif}
+  return soma;
+ }
+ function analise(){
+  const {P,A,pos}=D,R=P.rows,th=cgSk.thermo(R),I=A.idx,s=A.parcels.SFC||{},cape=Math.max(s.cape||0,(A.parcels.MU||{}).cape||0),sh=I.shear_0_6km_kt;
+  const srh=Math.abs(pos.lat<0?I.srh_0_3km_lm:I.srh_0_3km_rm);
+  const tipo=cape<100?'Tempestade pouco provável':sh<20?'Célula isolada (pulso)':sh<35?'Multicélula':srh>=100&&cape>=500?'Supercélula possível':'Linha ou multicélula organizada';
+  let hgz=0;for(let i=0;i<R.length-1;i++){const a=R[i],b=R[i+1],t=(a.T+b.T)/2;if(t<=-10&&t>=-30)hgz+=Math.max(0,9.81*(th.Tp((a.p+b.p)/2)-t)/(t+273.15)*(b.z-a.z))}
+  const dc=dcape(R),vend=dc>=1000?'alto':dc>=600?'moderado':'baixo';
+  const gran=cape>=1500&&sh>=35&&hgz>=400?'alto':cape>=800&&hgz>=200?'moderado':'baixo';
+  $('msRisco').innerHTML='<div>Se formar, tipo provável<b>'+tipo+'</b>'+(s.cin<-50?'Inibição forte pode impedir a formação':'')+'</div><div>Potencial de vendaval<b>'+vend+'</b>DCAPE '+f(dc)+' J/kg</div><div>Potencial de granizo<b>'+gran+'</b>CAPE −10 a −30 °C: '+f(hgz)+' J/kg</div>';
+  const ft=r=>Math.round((r.z-R[0].z)*3.28084/100)*100;
+  const camadas=ok=>{const o=[];let a=null,b;for(const r of R){if(ok(r)){a=a||r;b=r}else if(a){o.push(ft(a)+'–'+ft(b)+' ft');a=null}}if(a)o.push(ft(a)+'–'+ft(b)+' ft');return o.join(', ')||'nenhuma indicada'};
+  const cis=[];for(let i=0;i<R.length-1;i++){const a=R[i],b=R[i+1],dz=(b.z-a.z)*3.28084,v=Math.hypot(b.u-a.u,b.v-a.v)*1.94384/dz*1000;if(v>=4)cis.push(ft(a)+'–'+ft(b)+' ft ('+f(v,1)+' kt/1000 ft)')}
+  $('msAvi').innerHTML=[['Base estimada de nuvem convectiva',Number.isFinite(s.lcl)?Math.round(s.lcl*3.28084/100)*100+' ft':'—'],['Camadas úmidas (nuvens)',camadas(r=>r.T-r.Td<=2.5)],['Risco de gelo (0 a −20 °C)',camadas(r=>r.T<=0&&r.T>=-20&&r.T-r.Td<=3)],['Cisalhamento forte',cis.join(', ')||'nenhum indicado']].map(x=>'<p><b>'+x[0]+':</b> '+x[1]+'</p>').join('')+'<p>Estimativa de modelo, alturas acima do solo. Não use para planejar voo.</p>';
+ }
+ async function evolucao(sig,lat,lon){
+  const run=await capeFindRun('0p50',sig),ini=Math.max(0,Math.ceil((Date.now()-run.time)/36e5/3)*3),out=[];
+  const quer=[['CAPE','surface'],['CIN','surface'],['UGRD','10 m above ground'],['VGRD','10 m above ground'],['UGRD','500 mb'],['VGRD','500 mb']];
+  for(let h=0;h<=48;h+=6){
+   $('msExtra').textContent='Baixando evolução… +'+h+' h de 48 h';let V=null,erro;
+   for(const src of capeSourcesOrdered())try{
+    const url=capeUrl(src,run,'0p50',ini+h),ix=await capeHttp(url+'.idx',{},15000,sig);if(!ix.ok)throw new Error('índice HTTP '+ix.status);
+    const L=(await ix.text()).split('\n').map(x=>x.split(':'));
+    V=await Promise.all(quer.map(async([v,l])=>{const k=L.findIndex(x=>x[3]===v&&x[4]===l);const r=await capeHttp(url,{headers:{Range:'bytes='+L[k][1]+'-'+(Number(L[k+1][1])-1)}},60000,sig);if(r.status!==206)throw new Error('GRIB HTTP '+r.status);return cgSk.at(parseGrib2Field(await r.arrayBuffer()),lat,lon)}));
+    break;
+   }catch(e){if(e.name==='AbortError')throw e;erro=e}
+   if(!V)throw erro;
+   out.push({t:run.time+(ini+h)*36e5,c:V[0],i:V[1],s:Math.hypot(V[4]-V[2],V[5]-V[3])*1.94384});
+  }
+  const cv=tela(720,660),g=cv.getContext('2d');
+  [['CAPE (J/kg)','c','#d9480f'],['CIN (J/kg)','i','#1d4ed8'],['Cisalhamento 10 m–500 hPa (kt)','s','#0b7a43']].forEach(([nome,k,cor],n)=>{
+   const y0=n*220,v=out.map(o=>o[k]),mn=Math.min(0,...v),mx=Math.max(k==='c'?500:k==='s'?30:0,...v),X=j=>50+j*640/(out.length-1),Y=q=>y0+170-(q-mn)/(mx-mn||1)*120;
+   g.fillStyle='#111';g.font='bold 20px Arial';g.textAlign='left';g.fillText(nome,12,y0+24);g.strokeStyle=cor;g.lineWidth=3;g.beginPath();v.forEach((q,j)=>j?g.lineTo(X(j),Y(q)):g.moveTo(X(j),Y(q)));g.stroke();
+   g.font='15px Arial';g.textAlign='center';v.forEach((q,j)=>{g.fillText(f(q),X(j),Y(q)-8);if(j%2===0)g.fillText('dia '+new Date(out[j].t).getDate()+', '+new Date(out[j].t).getHours()+'h',X(j),y0+198)})});
+  $('msExtra').replaceChildren(cv);
+ }
+ async function comparar(sig,lat,lon){
+  const E=[['83779','São Paulo',-23.52,-46.63],['83746','Rio',-22.81,-43.25],['83378','Brasília',-15.87,-47.93],['82332','Manaus',-3.15,-59.98],['82193','Belém',-1.38,-48.48],['82900','Recife',-8.05,-34.92],['83229','Salvador',-12.9,-38.33],['83612','Campo Grande',-20.47,-54.67],['83840','Curitiba',-25.53,-49.17],['83971','Porto Alegre',-30,-51.18]];
+  const km=e=>111*Math.hypot(e[2]-lat,(e[3]-lon)*Math.cos(lat*Math.PI/180)),e=E.reduce((a,b)=>km(b)<km(a)?b:a),id='BRM000'+e[0];
+  $('msExtra').textContent='Baixando a sondagem de '+e[1]+' (NOAA/IGRA)…';
+  const O=parseIGRAStationFile(await fetchIGRAStationYear(id,new Date().getUTCFullYear()),id).pop();if(!O)throw new Error('sem sondagem da estação');
+  const t=Date.UTC(O.year,O.month-1,O.day,O.hour<24?O.hour:12),G=await cgSk.fetch(e[2],e[3],t,sig);
+  const cv=tela(720,800),g=cv.getContext('2d'),Y=p=>30+Math.log(p/100)/Math.log(10.5)*720,X=(T,p)=>40+(T+32*Math.log(1000/p)+40)/100*650;
+  g.font='15px Arial';g.strokeStyle='#ddd';g.fillStyle='#333';
+  for(const p of [1000,850,700,500,400,300,200,100]){g.beginPath();g.moveTo(40,Y(p));g.lineTo(690,Y(p));g.stroke();g.fillText(p,4,Y(p)+5)}
+  for(let T=-100;T<=40;T+=20){g.beginPath();g.moveTo(X(T,1050),Y(1050));g.lineTo(X(T,100),Y(100));g.stroke()}
+  const linha=(R,k,cor,d)=>{g.strokeStyle=cor;g.lineWidth=3;g.setLineDash(d);g.beginPath();let ini=1;for(const r of R){if(r.p<100||!Number.isFinite(r[k]))continue;g[ini?'moveTo':'lineTo'](X(r[k],r.p),Y(r.p));ini=0}g.stroke()};
+  linha(O.rows,'temp','#e0242b',[]);linha(O.rows,'dew','#1a9a3a',[]);linha(G.rows,'T','#e0242b',[9,7]);linha(G.rows,'Td','#1a9a3a',[9,7]);
+  const dif=G.rows.map(r=>{const o=O.rows.reduce((a,b)=>Math.abs(b.p-r.p)<Math.abs(a.p-r.p)?b:a);return Math.abs(o.p-r.p)<15?Math.abs(o.temp-r.T):NaN}).filter(Number.isFinite);
+  const p=document.createElement('p');p.textContent=e[1]+' ('+f(km(e))+' km). Cheio: observado em '+data(t)+'. Tracejado: GFS de '+data(G.valid)+'. Diferença média de temperatura: '+f(dif.reduce((a,b)=>a+b,0)/dif.length,1)+' °C.'+(Math.abs(G.valid-t)>108e5?' Atenção: horários diferentes, comparação apenas aproximada.':'');
+  $('msExtra').replaceChildren(p,cv);
+ }
+ function tela(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);c.onclick=()=>api.ampliar(c);return c}
+ async function rodar(fn){
+  if(!D)return;ac&&ac.abort();const c=ac=new AbortController();
+  try{await fn(c.signal,D.pos.lat,D.pos.lon)}catch(e){if(e.name!=='AbortError')$('msExtra').textContent='Não foi possível carregar: '+e.message}
+ }
+ $('msEvo').onclick=()=>rodar(evolucao);$('msObs').onclick=()=>rodar(comparar);
+ $('msZap').onclick=()=>api.cheio().toBlob(async b=>{
+  const arq=new File([b],'skewt.png',{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[arq]})){try{await navigator.share({files:[arq],title:'SKEW-T LOG-P'})}catch(_){}}
+  else{$('msPng').click();say('Este navegador não envia a imagem direto. Ela foi baixada: anexe no WhatsApp.')}
+ });
+ async function buscar(){
+  const q=$('msCid').value.trim();if(!q)return;say('Procurando '+q+'…');
+  try{const r=(await(await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q='+encodeURIComponent(q))).json())[0];
+   if(!r)return say('Não encontrei essa cidade. Tente incluir o estado.');api.ir(+r.lat,+r.lon)}
+  catch(e){say('A busca de cidade falhou. Toque em "Tocar no mapa".')}
+ }
+ $('msBus').onclick=buscar;$('msCid').onkeydown=e=>{if(e.key==='Enter')buscar()};
+ $('msMapa').onclick=()=>{
+  const box=$('msMap');if(mapa){mapa.remove();mapa=null;box.hidden=true;return}
+  if(!window.L)return say('O mapa não carregou. Use a busca por cidade.');
+  box.hidden=false;const p=api.pos();mapa=L.map(box).setView(p?[p.lat,p.lon]:[-15,-52],p?7:4);
+  // segue o mapa de fundo escolhido no painel
+  const base=typeof baseMapLayer!=='undefined'&&baseMapLayer&&baseMapLayer._url?baseMapLayer:null;
+  L.tileLayer(base?base._url:'https://tile.openstreetmap.org/{z}/{x}/{y}.png',base?{...base.options}:{attribution:'© OpenStreetMap'}).addTo(mapa);
+  mapa.on('click',e=>{const c=e.latlng.wrap();api.ir(c.lat,c.lng)});
+ };
+ document.addEventListener('msPronto',ev=>{
+  D=ev.detail;const l=D.pos.lat.toFixed(2)+D.pos.lon.toFixed(2),k=D.P.run.ymd+D.P.run.hh+D.P.fh+l;
+  if(l!==local){ac&&ac.abort();$('msExtra').textContent='';local=l}
+  analise();
+ });
 })();
 </script>
 <section class="rs-panel cg-search-item" data-search-item="1" id="radiossondagem">
