@@ -2648,6 +2648,18 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  const eu=Math.random().toString(36).slice(2),pcs=new Map(),fila=new Map();
  let canal,pronto=false,stream=null,meu=null,alvo=null,lista=[],tela=null,video,info,face='user';
  const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
+ /* STUN acha o caminho direto; TURN (função turn-credentials do Supabase) repassa o vídeo quando não há caminho direto */
+ let ice=[{urls:'stun:stun.l.google.com:19302'}],iceAte=0;
+ async function carregarIce(){
+  if(Date.now()<iceAte||!cgCurrentUser)return;
+  try{
+   const {data}=await Promise.race([cgSupabase.functions.invoke('turn-credentials'),new Promise(ok=>setTimeout(ok,4000,{}))]);
+   if(data?.iceServers){ /* navegadores bloqueiam a porta 53 */
+    ice=data.iceServers.map(x=>({...x,urls:[x.urls].flat().filter(u=>!/:53(\?|$)/.test(u))})).filter(x=>x.urls.length);
+    iceAte=Date.now()+36e5;
+   }
+  }catch(_){}
+ }
  const aviso=t=>{document.getElementById('cgLvAviso')?.remove();const a=el('div','',t);a.id='cgLvAviso';a.setAttribute('role','status');document.body.appendChild(a);setTimeout(()=>a.remove(),6000)};
  const envia=(para,tipo,dados)=>canal.send({type:'broadcast',event:'s',payload:{para,de:eu,tipo,dados}});
  function foto(p,tag){
@@ -2657,7 +2669,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  }
  function novo(outro){
   pcs.get(outro)?.close();
-  const pc=new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});pcs.set(outro,pc);
+  const pc=new RTCPeerConnection({iceServers:ice});pcs.set(outro,pc);
   pc.onicecandidate=e=>e.candidate&&envia(outro,'ice',e.candidate.toJSON());return pc;
  }
  const contar=()=>{if(stream&&info)info.textContent=[...pcs.values()].filter(p=>p.connectionState==='connected').length+' assistindo'};
@@ -2665,6 +2677,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
  async function sinal({payload:m}){
   if(m.para!==eu)return;
   if(m.tipo==='entrar'&&stream){
+   await carregarIce();if(!stream)return;
    if(pcs.size>=8)return envia(m.de,'cheio');
    const pc=novo(m.de);stream.getTracks().forEach(t=>pc.addTrack(t,stream));
    pc.onconnectionstatechange=()=>{if(pc.connectionState==='failed'){pc.close();pcs.delete(m.de)}contar()};
@@ -2716,7 +2729,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
    pcs.forEach(pc=>pc.getSenders().find(s=>s.track?.kind==='video')?.replaceTrack(t));
   }catch(_){info.textContent='Não consegui trocar de câmera.'}
  }
- function assistir(p){if(stream)return;fechar();alvo=p.k;abrir(p);envia(p.k,'entrar')}
+ async function assistir(p){if(stream)return;fechar();alvo=p.k;abrir(p);const t=tela;await carregarIce();if(tela===t)envia(p.k,'entrar')}
  async function iniciar(){
   if(stream)return;
   if(!pronto)return aviso('Conectando ao servidor da live… toque de novo em instantes.');
@@ -2725,6 +2738,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const {data}=await cgSupabase.from('profiles').select('username,avatar_url').eq('id',cgCurrentUser.id).maybeSingle();
   try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:face,width:{ideal:640}},audio:true})}
   catch(_){return aviso('Permita a câmera e o microfone para fazer a live.')}
+  await carregarIce();
   meu={k:eu,uid:cgCurrentUser.id,live:true,nome:data?.username||'Usuário',foto:data?.avatar_url||''};
   abrir(meu);video.muted=true;video.srcObject=stream;canal.track(meu);
   document.getElementById('cgLiveBtn').setAttribute('aria-pressed','true');marcar();
