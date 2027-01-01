@@ -2565,7 +2565,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
 #cgMeuSkew table{width:100%;border-collapse:collapse;font-size:11px;text-align:right;font-variant-numeric:tabular-nums}
 #cgMeuSkew th,#cgMeuSkew td{padding:7px 4px;border-bottom:1px solid #c5cad3}
 </style>
-<div class="mn-head"><div><h2>SKEW-T LOG-P (PARA SUA LOCALIZAÇÃO)</h2><small>Previsão NOAA GFS 0,50° no ponto onde você está</small></div></div>
+<div class="mn-head"><div><h2>SKEW-T LOG-P (PARA SUA LOCALIZAÇÃO)</h2><small>Previsão por modelo no ponto onde você está</small></div></div>
 <div class="ms-c">
 <button type="button" class="primary" id="msGo">USAR MINHA LOCALIZAÇÃO</button>
 <div class="ms-fila"><input id="msCid" type="search" placeholder="Outra cidade" aria-label="Outra cidade" style="flex:1;min-width:0"><button type="button" id="msBus" style="flex:0">Buscar</button></div>
@@ -2803,17 +2803,17 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const my=++n;ctl&&ctl.abort();ctl=new AbortController();if(!vivo)$('msRes').hidden=true;
   try{
    if(!window.cgSk)throw new Error('motor de sondagem não carregou; recarregue a página');
-   say('Buscando o perfil no NOAA GFS…');
-   const {lat,lon}=pos,P=await cgSk.fetch(lat,lon,Date.now()+hora*36e5,ctl.signal);
+   const md=cgMod.nome(cgMod.sel);say('Buscando o perfil: '+md+'…');
+   const {lat,lon}=pos,P=await cgMod.perfil(cgMod.sel,lat,lon,Date.now()+hora*36e5,ctl.signal);
    if(my!==n)return;
    const linhas=P.rows.map(r=>{const ok=Number.isFinite(r.u+r.v);return{p:r.p,z:r.z,temp:r.T,dew:Number.isFinite(r.Td)?r.Td:null,
     dir:ok?(Math.atan2(-r.u,-r.v)*180/Math.PI+360)%360:null,speed:ok?Math.hypot(r.u,r.v)*1.943844:null}});
    desenhar(linhas);
    const quando=new Date(P.valid).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'}),g=cheio.getContext('2d');
    g.fillStyle='#0a1a3f';g.font='bold 15px Arial';g.textAlign='left';
-   g.fillText('NOAA GFS 0,50° (previsão) · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · válido '+quando,20,cheio.height-10);
+   g.fillText(md+' (previsão) · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · válido '+quando,20,cheio.height-10);
    const A=rsxAnalyze(linhas);numeros(A);mostrar();$('msRes').hidden=false;
-   say('Válido '+quando+' · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · rodada '+P.run.ymd+' '+P.run.hh+'Z +'+P.fh+' h. Toque no gráfico para ampliar.');
+   say('Válido '+quando+' · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · '+md+(P.run?' · rodada '+P.run.ymd+' '+P.run.hh+'Z +'+P.fh+' h':' via Open-Meteo')+'. Toque no gráfico para ampliar.');
    document.dispatchEvent(new CustomEvent('msPronto',{detail:{P,A,pos:{lat,lon}}}));
   }catch(e){if(my===n&&e.name!=='AbortError')say('Não foi possível gerar o Skew-T: '+e.message+'. Toque no botão para tentar de novo.')}
  }
@@ -8870,6 +8870,13 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 document.addEventListener("DOMContentLoaded",()=>{cptecLoadStation();});
 
 </script>
+<script id="cgPerfLeaflet">
+/* Desempenho: timers rápidos descansam com a aba escondida; o mapa carrega menos durante o zoom */
+(()=>{const si=window.setInterval.bind(window);
+window.setInterval=(fn,ms,...a)=>si(typeof fn==='function'&&ms<5000?(...b)=>{if(!document.hidden)fn(...b)}:fn,ms,...a);
+if(window.L&&L.GridLayer)L.GridLayer.mergeOptions({updateWhenZooming:false,keepBuffer:1});})();
+</script>
+
 <script src="https://unpkg.com/leaflet-rotate@0.2.8/dist/leaflet-rotate-src.js"></script>
 <script>
 L.Map.mergeOptions({fadeAnimation:false,markerZoomAnimation:false});
@@ -17064,9 +17071,10 @@ const values=points.map(p=>({...p,value:cgSk.at(F.field,p.lat,p.lon)/100}));
  window.refreshInstabilityPanel=async function(){
 const b=document.getElementById("instabilityRefresh"),set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v;};
 if(typeof map==="undefined"||!map.getCenter)return;
-const c=map.getCenter(),lat=c.lat,lon=c.lng;b.disabled=true;status.textContent="Baixando o perfil oficial NOAA GFS...";
+const c=map.getCenter(),lat=c.lat,lon=map.wrapLatLng?map.wrapLatLng(c).lng:c.lng,mid=window.instMod||"gfs",nm=window.cgMod?cgMod.nome(mid):"NOAA GFS 0,50°",vez=window.instVez=(window.instVez||0)+1;b.disabled=true;status.textContent="Baixando o perfil: "+nm+"...";
 try{
-const P=await cgSk.fetch(lat,lon,Date.now()),R=P.rows,A=cgSk.thermo(R),S=cgSec(R,cgSk.thermo),z0=R[0].z;
+const P=await(window.cgMod?cgMod.perfil(mid,lat,lon,Date.now()):cgSk.fetch(lat,lon,Date.now()));if(vez!==window.instVez)return;
+const R=P.rows,A=cgSk.thermo(R),S=cgSec(R,cgSk.thermo),z0=R[0].z;
 const w=h=>{for(let i=0;i<R.length-1;i++){const x=R[i],y=R[i+1];if(z0+h<=y.z){const f=Math.max(0,(z0+h-x.z)/(y.z-x.z));return [x.u+(y.u-x.u)*f,x.v+(y.v-x.v)*f];}}return [NaN,NaN];};
 const mean=(a,z)=>{let u=0,v=0,n=0;for(let h=a;h<=z;h+=250){const q=w(h);u+=q[0];v+=q[1];n++;}return [u/n,v/n];};
 const m=mean(0,6000),lo=mean(0,500),hi=mean(5500,6000),dx=hi[0]-lo[0],dy=hi[1]-lo[1],d=Math.hypot(dx,dy)||1,k=lat<0?-7.5:7.5,cu=m[0]+k*dy/d,cv=m[1]-k*dx/d;
@@ -17076,8 +17084,9 @@ set("instCAPE",val(0));set("instCIN",val(1));set("instLI",S[7][1].replace(" °C"
 set("instShear",Number.isFinite(A.sh6)?(A.sh6*3.6).toFixed(1)+" km/h":"N/D");set("instShearDetail","Diferença vetorial 10 m–6 km · SRH 0–3 km do movimento ciclônico (negativa no Hemisfério Sul)");
 let x=document.getElementById("instExtra");if(!x){x=document.createElement("div");x.id="instExtra";x.className="instability-grid";document.querySelector("#instabilityPanel .instability-grid").after(x);}
 x.innerHTML=S.filter((q,i)=>i!==1&&i!==7).map(q=>'<div class="instability-metric"><b>'+q[0]+'</b><strong>'+q[1]+'</strong></div>').join("");
-status.textContent="NOAA GFS 0,50° oficial · rodada "+P.run.ymd+" "+P.run.hh+"Z +"+P.fh+" h · válido "+new Date(P.valid).toLocaleString("pt-BR")+" · centro "+lat.toFixed(2)+"°, "+lon.toFixed(2)+"°";
-}catch(e){status.textContent="Não foi possível consultar o NOAA GFS: "+e.message;}
+window.instOk=nm;const sel=document.querySelector("#instabilityPanel .instability-head span");if(sel)sel.textContent=nm;
+status.textContent=nm+(P.run?" · rodada "+P.run.ymd+" "+P.run.hh+"Z +"+P.fh+" h":" via Open-Meteo")+" · válido "+new Date(P.valid).toLocaleString("pt-BR")+" · centro "+lat.toFixed(2)+"°, "+lon.toFixed(2)+"°";
+}catch(e){if(vez!==window.instVez)return;status.textContent="Não foi possível consultar "+nm+": "+e.message+(window.instOk?". Os valores na tela ainda são da consulta anterior ("+window.instOk+").":"");}
 b.disabled=false;b.textContent="ATUALIZAR NO CENTRO DO MAPA";
 refreshBulletinData();
 };
@@ -27977,5 +27986,72 @@ window.CGNovos = { abrir3d, desligar, _t: { aguaLiquida, areaGeo, areaPlana, rec
 })();
 </script>
 <script src="/cg-push.js" defer></script>
+<script>
+/* Seletor de modelos do Skew-T. GFS: NOAA direto. Demais: Open-Meteo. */
+(()=>{
+ const M=[['gfs','GFS','NOAA GFS 0,50°'],['ecmwf_ifs025','ECMWF','ECMWF Global 0,25°'],['icon_global','ICON','ICON Global'],['ukmo_global_deterministic_10km','UKMET','UKMET Global 10 km']];
+ const NIV=[1000,975,950,925,900,850,800,750,700,650,600,550,500,450,400,350,300,250,200,150,100];
+ const VAR=['temperature','relative_humidity','geopotential_height','wind_speed','wind_direction'];
+ const nome=id=>M.find(m=>m[0]===id)[2];
+ async function perfil(id,lat,lon,ms,signal){
+  if(id==='gfs')return cgSk.fetch(lat,lon,ms,signal);
+  const h=['temperature_2m','relative_humidity_2m','surface_pressure','wind_speed_10m','wind_direction_10m',...NIV.flatMap(p=>VAR.map(v=>v+'_'+p+'hPa'))];
+  const r=await fetch('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&models='+id+'&forecast_days=5&timeformat=unixtime&wind_speed_unit=ms&hourly='+h.join(','),{signal});
+  if(r.status===429)throw new Error('limite de consultas do Open-Meteo atingido (HTTP 429); tente mais tarde ou use o GFS');
+  if(!r.ok)throw new Error('Open-Meteo HTTP '+r.status);
+  const j=await r.json(),H=j.hourly,t=H.time;
+  let i=0;t.forEach((x,k)=>{if(Math.abs(x*1000-ms)<Math.abs(t[i]*1000-ms))i=k});
+  const g=k=>H[k]&&H[k][i]!=null?H[k][i]:NaN;
+  const linha=(p,z,T,rh,s,d)=>{const a=Math.log(Math.max(rh,1)/100)+17.67*T/(T+243.5),w=d*Math.PI/180;return{p,z,T,Td:243.5*a/(17.67-a),u:-s*Math.sin(w),v:-s*Math.cos(w)}};
+  const ps=g('surface_pressure'),T2=g('temperature_2m');
+  if(!Number.isFinite(ps+T2))throw new Error(nome(id)+' sem dados nesse horário ou local');
+  const rows=[linha(ps,j.elevation,T2,g('relative_humidity_2m'),g('wind_speed_10m'),g('wind_direction_10m'))];
+  for(const p of NIV){const q='_'+p+'hPa',T=g('temperature'+q),z=g('geopotential_height'+q);
+   if(p<ps-5&&Number.isFinite(T+z))rows.push(linha(p,z,T,g('relative_humidity'+q),g('wind_speed'+q),g('wind_direction'+q)))}
+  if(rows.length<6)throw new Error(nome(id)+' devolveu um perfil incompleto');
+  return{rows,valid:t[i]*1000};
+ }
+ const api=window.cgMod={sel:'gfs',nome,perfil};
+ const botoes=(box,escolher)=>M.forEach(([id,rot])=>{const b=document.createElement('button');b.type='button';b.textContent=rot;b.dataset.m=id;if(id==='gfs'){const r=document.createElement('small');r.textContent='RECOMENDADO';r.style.cssText='display:inline-block;margin-left:6px;padding:2px 6px;border-radius:6px;background:#c1121f !important;color:#fff !important;-webkit-text-fill-color:#fff !important;font-size:10px;font-weight:800';b.appendChild(r)}b.className='secondary';
+  b.style.cssText='flex:0 0 auto;min-height:40px;margin:0';
+  b.onclick=()=>{[...box.children].forEach(x=>{x.setAttribute('aria-pressed',x===b);x.style.outline=x===b?'3px solid #0b4fb3':''});escolher(id)};box.appendChild(b)});
+ const fila=()=>{const d=document.createElement('div');d.className='ms-fila';d.style.cssText='display:flex;gap:6px;overflow-x:auto;padding:3px;margin:0 0 8px';d.setAttribute('aria-label','Modelo');return d};
+ // painel "para sua localização"
+ const go=document.getElementById('msGo');
+ if(go){const f=fila();botoes(f,id=>{api.sel=id;const p=msApi.pos();if(p)msApi.ir(p.lat,p.lon)});go.before(f);
+  f.firstChild.setAttribute('aria-pressed','true');f.firstChild.style.outline='3px solid #0b4fb3';
+  const a=document.createElement('p');a.style.cssText='font-size:11px;margin:0 0 8px';a.textContent='"Evolução 48 h" e "Previsto x observado" continuam usando o GFS.';go.before(a)}
+ // painel INSTABILIDADE ATMOSFÉRICA
+ const grade=document.querySelector('#instabilityPanel .instability-grid');
+ if(grade){const f=fila();f.style.marginTop='10px';botoes(f,id=>{window.instMod=id;refreshInstabilityPanel()});grade.before(f);
+  f.firstChild.setAttribute('aria-pressed','true');f.firstChild.style.outline='3px solid #0b4fb3'}
+ // painel RADIOSSONDAGEM
+ const acoes=document.querySelector('#radiossondagem .rs-actions');
+ if(!acoes)return;
+ const t=document.createElement('p'),f=fila(),st=document.getElementById('rsStatus');let ctl=null;
+ t.style.cssText='font-size:12px;margin:10px 0 6px';t.textContent='Ou veja a previsão de um modelo na sua localização (ou no último ponto escolhido no Skew-T acima):';
+ const ponto=()=>Promise.resolve(window.msApi&&msApi.pos()||new Promise((ok,no)=>navigator.geolocation?navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lon:p.coords.longitude}),()=>no(new Error('não consegui obter sua localização')),{timeout:15000}):no(new Error('navegador sem localização'))));
+ botoes(f,async id=>{
+  ctl&&ctl.abort();const c=ctl=new AbortController();st.className='rs-status';st.textContent='Buscando '+nome(id)+'…';
+  try{
+   const {lat,lon}=await ponto(),P=await perfil(id,lat,lon,Date.now(),c.signal);if(c!==ctl)return;
+   const L=P.rows.map(r=>{const ok=Number.isFinite(r.u+r.v);return{p:r.p,z:r.z,temp:r.T,dew:Number.isFinite(r.Td)?r.Td:null,dir:ok?(Math.atan2(-r.u,-r.v)*180/Math.PI+360)%360:null,speed:ok?Math.hypot(r.u,r.v)*1.943844:null}});
+   drawSkewT(L);drawHodograph(L);rsJuntar();
+   const cv=document.getElementById('rsSkewCanvas'),g=cv.getContext('2d'),txt=nome(id)+' (PREVISÃO, não observado) · '+lat.toFixed(2)+', '+lon.toFixed(2)+' · '+new Date(P.valid).toLocaleString('pt-BR',{dateStyle:'short',timeStyle:'short'});
+   g.fillStyle='#0a1a3f';g.font='bold 15px Arial';g.textAlign='left';g.fillText(txt,20,cv.height-10);
+   if(typeof rsLoadedRows!=='undefined')rsLoadedRows=[];
+   document.getElementById('rsMetrics').innerHTML='';document.getElementById('rsTableWrap').hidden=true;
+   document.getElementById('rsSkewEmpty').style.display='none';document.getElementById('rsHodoEmpty').style.display='none';
+   st.className='rs-status good';st.textContent=txt;
+  }catch(e){if(c===ctl&&e.name!=='AbortError'){st.className='rs-status';st.textContent='Não foi possível gerar: '+e.message+'. O gráfico na tela não mudou.'}}
+ });
+ acoes.after(t,f);
+})();
+</script>
+<style id="cgPerfCss">
+*,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-attachment:scroll!important}
+button,a,[role=button]{touch-action:manipulation}
+@media (pointer:coarse),(max-width:900px){*,*::before,*::after{box-shadow:none!important;text-shadow:none!important}}
+</style>
 </body>
 </html>
