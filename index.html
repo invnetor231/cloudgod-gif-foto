@@ -1955,13 +1955,16 @@ html.cg-pane #cgAlerta,html.cg-pane #cgDock{display:none!important}
 </div>
 </details>
 <details class="pg" data-group="satelite">
-<summary><span class="pg-ico">◎</span><span class="pg-name">SATÉLITE</span><span class="pg-count">3</span><i class="pg-chev"></i></summary>
+<summary><span class="pg-ico">◎</span><span class="pg-name">SATÉLITE</span><span class="pg-count">4</span><i class="pg-chev"></i></summary>
 <div class="pg-body">
 <div class="product" data-product="infrared" onclick="selectProduct('infrared')">
 <div><strong>INFRAVERMELHO REALÇADO</strong><small>Satélite · imagem infravermelha da América do Sul</small></div><div class="dot"></div>
 </div>
 <div class="product" data-product="brightness" onclick="selectProduct('brightness')">
 <div><strong>IR LONGWAVE · TEMPERATURA DE BRILHO (BT)</strong><small>GOES-19 ABI Banda 13 · setor América do Sul · NASA GIBS · 2 km · 10,3 µm</small></div><div class="dot"></div>
+</div>
+<div class="product" data-product="ir_wn" onclick="selectProduct('ir_wn')">
+<div><strong>IR GOES-19 + HIMAWARI-9</strong><small>Banda 13 · Américas + Ásia/Pacífico · paleta Weathernerds</small></div><div class="dot"></div>
 </div>
 <div aria-label="Tabela de cores de referência da temperatura de brilho" class="bt-legend" id="btColorLegend">
 <label style="display:block;font-size:10px;color:#0b2a6f;margin:2px 0 4px" for="btQuality">QUALIDADE (SÓ NA FONTE RESERVA NOAA)</label>
@@ -3513,6 +3516,7 @@ Selecione uma estação para visualizar a reflectividade CAPPI 3 km, consultar o
   const keys=Object.keys(cache);if(keys.length>=3)delete cache[keys[0]];
   return cache[hour]=data;
  }
+ window.cgWrfQuadro=frame;
  function show(i){at=i;$('sxMap').src=frames[i].url;$('sxMap').hidden=false;say(frames[i].label);}
  async function run(all){
   reset();const mine=token,range=[];
@@ -9424,6 +9428,7 @@ function btFrameUrl(ms,size){
 function btCfg(){return BT_QUALITY[document.getElementById("btQuality")?.value]||BT_QUALITY["2k"];}
 function btWantedFrames(){
  const c=btCfg(),v=document.getElementById("loopFrameCount")?.value||"all";
+ if(window.btWn)return v==="all"?45:Math.max(1,Math.min(45,Number(v)||45));
  return v==="all"?c.def:Math.max(1,Math.min(c.max,Number(v)||c.def));
 }
 function btMakeCanvas(width){
@@ -9815,7 +9820,7 @@ const BT_GIBS="https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/GOES-East_ABI_
 const btIso=ms=>new Date(ms).toISOString().slice(0,19)+"Z";
 const btRefreshNOAA=refreshGOES13;
 // existe imagem nesse horário? (um bloco sobre o Brasil precisa vir com pixels)
-function btGibsExists(ms){
+function btGibsExists(ms,sat){
  return new Promise(resolve=>{
   const im=new Image();im.crossOrigin="anonymous";
   const timer=setTimeout(()=>resolve(false),12000);
@@ -9830,8 +9835,118 @@ function btGibsExists(ms){
    }catch(_){resolve(true);}
   };
   im.onerror=()=>{clearTimeout(timer);resolve(false);};
-  im.src=BT_GIBS.replace("{t}",btIso(ms))+"3/4/2.png";
+  im.src=sat?btWnUrl(sat,ms)+sat.probe+".png":BT_GIBS.replace("{t}",btIso(ms))+"3/4/2.png";
  });
+}
+// ---- IR GOES-19 + HIMAWARI-9 (NASA GIBS) repintado: cor oficial da NASA → temperatura → paleta ----
+// PALETA do Weathernerds (ir1), copiada da barra de cores: 1 faixa por °C, de +50 (primeira) até −90 °C (última)
+const BT_WN_PAL="0606060606060b0b0b0d0d0d1010101313131616161818181b1b1b1e1e1e2121212323232626262929292c2c2c2e2e2e3131313333333636363838383b3b3b3d3d3d4040404242424545454747474b4b4b4e4e4e5151515353535656565858585b5b5b5d5d5d6060606363636666666868686b6b6b6d6d6d7070707272727575757878787b7b7b7d7d7d8080808282828585858787878a8a8a8c8c8c8f8f8f9191919494949797979a9a9a9d9d9da0a0a0a2a2a2a5a5a5a7a7a7aaaaaaacacacafafafb2b2b2b5b5b5b7b7b7babababcbcbc78d5d534eeee1ae1ea00d3e600bad900a1cb0088be006fb00056a2003d94002182000470001967002e5d004553005b4900733f008a3400a02b00b52200ca1800de0e0eef071cff0034ff004bff0062ff0079ff0090ff00a7fe00c2ff00dcff00edf100fee300ffcb00ffb200ff9900ff7f00ff6600ff4d00ff3200ff1600ec0b00d80000bb00009d00008400006a00005100003800002105050909092121213939395252526b6b6b828282999999b4b4b4cececed3c9d3d7c4d7ceb1cec59dc5bd8abdb476b4ab62aba24da2993999902590".match(/.{6}/g).map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)));
+const btWnColor=t=>BT_WN_PAL[Math.max(0,Math.min(BT_WN_PAL.length-1,Math.floor(50-t)))];
+// tabela da NASA (Clean_Longwave_Infrared_Window_Band.xml), usada nos blocos do GOES e do Himawari
+const btWnTemp=(()=>{
+ const cold=("255,255,255 127,0,127 140,13,135 153,25,142 165,38,150 178,51,157 191,64,165 204,76,173 217,89,180 229,102,188 242,114,195 255,127,203 "+
+  "230,230,230 204,204,204 177,177,177 155,155,155 129,129,129 102,102,102 76,76,76 54,54,54 27,27,27 5,5,5 "+
+  "26,0,0 51,0,0 77,0,0 102,0,0 128,0,0 153,0,0 179,0,0 204,0,0 230,0,0 255,0,0 "+
+  "255,26,0 255,51,0 255,77,0 255,102,0 255,128,0 255,153,0 255,179,0 255,204,0 255,230,0 255,255,0 "+
+  "230,255,0 204,255,0 179,255,0 153,255,0 128,255,0 102,255,0 77,255,0 51,255,0 26,255,0 0,255,0 "+
+  "0,234,10 0,212,19 0,191,29 0,170,38 0,149,48 0,128,58 0,106,67 0,85,77 0,64,86 0,42,96 "+
+  "0,21,105 0,0,115 0,0,125 0,13,122 0,26,129 0,38,136 0,51,143 0,64,150 0,76,157 0,89,164 0,102,171 0,115,178 "+
+  "0,128,185 0,140,192 0,153,199 0,166,206 0,178,213 0,191,220 0,204,227 0,217,234 0,230,241 0,242,248 0,255,255").split(" ").map(s=>s.split(",").map(Number));
+ const warm=("197 196 194 193 192 191 189 188 187 185 184 183 181 180 179 178 176 175 174 172 171 170 169 167 166 165 163 162 161 159 158 157 156 154 153 152 150 149 148 147 145 144 143 141 140 139 138 136 135 134 132 131 130 128 127 126 125 123 122 121 119 118 117 116 114 113 112 110 109 108 106 105 104 103 101 100 99 97 96 95 94 92 91 90 88 "+
+  "87 86 84 83 82 81 79 78 77 75 74 73 72 70 69 68 66 65 64 62 61 60 59 57 56 55 53 52 51 50 48 47 46 44 43 42 41 39 38 37 35 34 33 31 30 29 28 26 25 24 22 21 20 19 17 16 15 13 12 11 9 8 7 6 4 3 2 1").split(" ").map(Number);
+ const table=cold.map((c,i)=>[c,i<62?-91.6+i:-30.35+(i-62)*.5]).concat(warm.map((g,i)=>[[g,g,g],-18.85+i*.5]));
+ const key=(r,g,b)=>r<<16|g<<8|b,cache=new Map(table.map(([c,t])=>[key(...c),t]));
+ return(r,g,b)=>{
+  const k=key(r,g,b);let out=cache.get(k);
+  if(out===undefined){
+   let best=1e9,temp=0;
+   for(const [c,t] of table){const d=(c[0]-r)**2+(c[1]-g)**2+(c[2]-b)**2;if(d<best){best=d;temp=t;}}
+   out=temp;cache.set(k,out);
+  }
+  return out;
+ };
+})();
+const BT_WN_SATS=[
+ {id:"goes",lon:-75.2,spans:[[-157,7]],probe:"3/4/2",layer:"GOES-East_ABI_Band13_Clean_Infrared"},
+ {id:"hima",lon:140.7,spans:[[59,180],[-180,-139]],probe:"3/3/7",layer:"Himawari_AHI_Band13_Clean_Infrared"}
+];
+const btWnUrl=(sat,ms)=>"https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/"+sat.layer+"/default/"+btIso(ms)+"/GoogleMapsCompatible_Level6/";
+function btWnImage(url){
+ return new Promise(resolve=>{
+  const go=n=>{
+   const im=new Image();im.crossOrigin="anonymous";
+   im.onload=()=>resolve(im);
+   im.onerror=()=>{if(n<3)setTimeout(()=>go(n+1),900*(n+1));else resolve(null);};
+   im.src=url+(n?"?r="+n:"");
+  };
+  go(0);
+ });
+}
+const btWnCache=new Map();
+function btWnGrid(url){
+ let p=btWnCache.get(url);
+ if(p){btWnCache.delete(url);btWnCache.set(url,p);return p;}
+ p=btWnImage(url).then(im=>{
+  if(!im){btWnCache.delete(url);return null;}
+  const c=document.createElement("canvas");c.width=c.height=256;
+  const x=c.getContext("2d",{willReadFrequently:true});x.drawImage(im,0,0,256,256);
+  const d=x.getImageData(0,0,256,256).data,t=new Float32Array(65536);
+  for(let i=0;i<65536;i++){const q=i*4;t[i]=d[q+3]<128?NaN:btWnTemp(d[q],d[q+1],d[q+2]);}
+  return t;
+ });
+ btWnCache.set(url,p);
+ if(btWnCache.size>(window.cgFraco?96:200))btWnCache.delete(btWnCache.keys().next().value);
+ return p;
+}
+function btWnLayer(ms,offsets,nitido){
+ const Layer=L.GridLayer.extend({createTile(coords,done){
+  const hd=nitido&&(window.devicePixelRatio||1)>1.3,S=hd?512:256;
+  const tile=document.createElement("canvas");tile.width=tile.height=S;tile.btOk=false;
+  const z=coords.z,srcZ=Math.min(6,z+(hd?1:0)),k=2**(srcZ-z); // busca um nível acima: mais detalhe real
+  const x0=Math.floor(coords.x*k),y0=Math.floor(coords.y*k);
+  const nx=Math.max(1,Math.ceil((coords.x+1)*k)-x0),ny=Math.max(1,Math.ceil((coords.y+1)*k)-y0);
+  const W=nx*256,H=ny*256,mosaic=new Float32Array(W*H).fill(NaN);
+  const n=2**z,west=coords.x/n*360-180,east=west+360/n;
+  const latOf=y=>Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI,north=latOf(coords.y),south=latOf(coords.y+1);
+  const sats=BT_WN_SATS.filter(s=>s.spans.some(([a,b])=>east>a&&west<b)).reverse(); // GOES por cima
+  const jobs=sats.map(s=>{
+   const list=[];
+   for(let j=0;j<ny;j++)for(let i=0;i<nx;i++)
+    list.push(btWnGrid(btWnUrl(s,ms-(offsets[s.id]||0))+srcZ+"/"+(y0+j)+"/"+(x0+i)+".png").then(g=>({g,i,j})));
+   return Promise.all(list);
+  });
+  Promise.all(jobs).then(all=>{
+   let ok=true;
+   all.forEach((parts,si)=>{
+    let pixels=0;
+    parts.forEach(({g,i,j})=>{
+     if(!g){ok=false;return;}
+     for(let y=0;y<256;y++)for(let x=0;x<256;x++){
+      const v=g[y*256+x];if(v===v){mosaic[(j*256+y)*W+i*256+x]=v;pixels++;}
+     }
+    });
+    const s=sats[si],dlon=Math.abs((((west+east)/2-s.lon+540)%360)-180);
+    const expected=(dlon<55&&Math.abs((north+south)/2)<55)||(west<=s.lon&&east>=s.lon&&south<=0&&north>=0);
+    if(!pixels&&expected)ok=false;
+   });
+   const ctx=tile.getContext("2d"),img=ctx.createImageData(S,S),o=img.data,step=k*256/S;
+   const ox=(coords.x*k-x0)*256-.5,oy=(coords.y*k-y0)*256-.5;
+   for(let y=0;y<S;y++){
+    const fy=Math.max(0,Math.min(H-1,oy+(y+.5)*step)),ya=fy|0,yb=Math.min(H-1,ya+1),wy=fy-ya;
+    for(let x=0;x<S;x++){
+     const fx=Math.max(0,Math.min(W-1,ox+(x+.5)*step)),xa=fx|0,xb=Math.min(W-1,xa+1),wx=fx-xa;
+     const top=mosaic[ya*W+xa]*(1-wx)+mosaic[ya*W+xb]*wx,bot=mosaic[yb*W+xa]*(1-wx)+mosaic[yb*W+xb]*wx;
+     let t=top*(1-wy)+bot*wy;
+     if(t!==t)t=mosaic[Math.round(fy)*W+Math.round(fx)];
+     if(t!==t)continue;
+     const c=btWnColor(t),q=(y*S+x)*4;o[q]=c[0];o[q+1]=c[1];o[q+2]=c[2];o[q+3]=255;
+    }
+   }
+   ctx.putImageData(img,0,0);tile.btOk=ok;done(null,tile);
+  }).catch(e=>done(e,tile));
+  return tile;
+ }});
+ return new Layer({maxNativeZoom:9,maxZoom:19,opacity:0,zIndex:300,updateWhenZooming:false,updateWhenIdle:true,keepBuffer:1,attribution:"NASA GIBS · NOAA · JMA",pane:"cgWnPane"});
 }
 // repete até 3 vezes o bloco que falhar (rede móvel / limite da NASA)
 function btGibsRetry(layer){
@@ -9859,6 +9974,31 @@ function btGibsEnsure(group,frame){
  });
  return frame.wait;
 }
+// um bloco só conta se chegou e tem pixels (a NASA pode responder com erro ou PNG vazio)
+const btProbe=document.createElement("canvas");btProbe.width=btProbe.height=8;
+function btTileOk(img){
+ if(img.tagName==="CANVAS")return img.btOk===true;
+ if(!img.complete||!img.naturalWidth)return false;
+ if(img.btSrc===img.src)return img.btOk;
+ let ok=true;
+ try{
+  const x=btProbe.getContext("2d",{willReadFrequently:true});
+  x.clearRect(0,0,8,8);x.drawImage(img,0,0,8,8);
+  const d=x.getImageData(0,0,8,8).data;ok=false;
+  for(let i=0;i<d.length&&!ok;i+=4)ok=d[i+3]>0&&d[i]+d[i+1]+d[i+2]>30;
+ }catch(_){}
+ img.btSrc=img.src;img.btOk=ok;return ok;
+}
+// true = quadro sem imagem (ou com buracos): não pode substituir o que está na tela
+function btGibsBad(group,frame){
+ if(!group||!frame||!frame.layer)return false;
+ if(!frame.ready||!group.hasLayer(frame.layer)||frame.layer.isLoading())return frame.bad===true;
+ const tiles=Object.values(frame.layer._tiles||{}).filter(t=>t.current);
+ if(!tiles.length)return frame.bad===true;
+ const score=tiles.filter(t=>btTileOk(t.el)).length/tiles.length;
+ group.best=Math.max(group.best||0,score);
+ return frame.bad=score===0||score<group.best*.9;
+}
 // pré-carrega os outros quadros do loop, 2 por vez, do mais novo para o mais antigo
 function btGibsPreload(){
  const group=goes13Layer;
@@ -9871,7 +10011,7 @@ function btGibsPreload(){
   while(alive()&&queue.length){
    await btGibsEnsure(group,queue.shift());done++;
    const el=document.getElementById("message");
-   if(el&&alive()&&!loopActive)el.textContent=done<total?"Carregando quadros IR… "+done+"/"+total:"✓ Quadros IR prontos · GOES-19 Banda 13 · NASA GIBS";
+   if(el&&alive()&&!loopActive)el.textContent=done<total?"Carregando quadros IR… "+done+"/"+total:"✓ Quadros IR prontos · "+(window.btWn?"GOES-19 + Himawari-9":"GOES-19 Banda 13")+" · NASA GIBS";
   }
  };
  worker();worker();
@@ -9880,8 +10020,8 @@ function btGibsPreload(){
 map.on("movestart zoomstart",()=>{
  const g=goes13Layer;
  if(!g||goes13Kind!=="gibs"||!frames.length||!frames[0].gibs)return;
- g.run=(g.run||0)+1;
- frames.forEach(f=>{f.ready=false;if(f.layer!==g.cur)g.removeLayer(f.layer);});
+ g.run=(g.run||0)+1;g.best=0;
+ frames.forEach(f=>{f.ready=false;f.bad=false;if(f.layer!==g.cur)g.removeLayer(f.layer);});
 });
 let btGibsMoveTimer=null;
 map.on("moveend",()=>{
@@ -9898,42 +10038,57 @@ function btGibsGroup(){
 refreshGOES13=async function(){
  const el=document.getElementById("message"),myId=++btRequestId;
  const valid=()=>myId===btRequestId&&currentProduct==="brightness";
- const wanted=Math.min(btWantedFrames(),24);
+ const wn=!!window.btWn,wanted=Math.min(btWantedFrames(),wn?45:24); // dois satélites repintados pesam mais
  btLastWanted=btWantedFrames();
  if(!goes13RefreshTimer)goes13RefreshTimer=setInterval(()=>{
   if(currentProduct==="brightness"&&!loopActive)refreshGOES13();
  },10*60*1000);
  if(el)el.textContent="Procurando a imagem mais recente do satélite…";
  const base=Math.floor(Date.now()/600000)*600000;
- let latest=0;
- for(let k=1;k<=36&&!latest;k+=6){
-  const times=[0,1,2,3,4,5].map(i=>base-(k+i)*600000);
-  const ok=await Promise.all(times.map(btGibsExists));
-  if(!valid())return;
-  latest=times[ok.indexOf(true)]||0;
+ const newest=async sat=>{
+  for(let k=1;k<=36;k+=6){
+   const times=[0,1,2,3,4,5].map(i=>base-(k+i)*600000);
+   const ok=await Promise.all(times.map(t=>btGibsExists(t,sat)));
+   if(!valid())return 0;
+   const found=times[ok.indexOf(true)];if(found)return found;
+  }
+  return 0;
+ };
+ const found=await Promise.all(wn?BT_WN_SATS.map(newest):[newest()]);
+ if(!valid())return;
+ // os dois satélites no mesmo horário; se um atrasar mais de 1 h, ele fica com a própria última imagem
+ const some=found.filter(Boolean),offsets={};
+ const latest=!some.length?0:Math.max(...some)-Math.min(...some)<=3600000?Math.min(...some):Math.max(...some);
+ if(wn)BT_WN_SATS.forEach((sat,i)=>{offsets[sat.id]=found[i]?Math.max(0,latest-found[i]):0;});
+ if(!latest){
+  if(el)el.textContent=wn?"NASA GIBS indisponível agora para GOES-19 e Himawari. Tente de novo em alguns minutos.":"NASA GIBS indisponível agora; usando a imagem da NOAA.";
+  if(wn){if(goes13Layer&&map.hasLayer(goes13Layer))map.removeLayer(goes13Layer);goes13Layer=null;frames=[];return;}
+  return btRefreshNOAA();
  }
- if(!latest){if(el)el.textContent="NASA GIBS indisponível agora; usando a imagem da NOAA.";return btRefreshNOAA();}
- if(goes13Layer&&map.hasLayer(goes13Layer))map.removeLayer(goes13Layer);
+ if(wn&&!map.getPane("cgWnPane"))map.createPane("cgWnPane").style.zIndex=250;
+ const previous=goes13Layer;
  const group=btGibsGroup();
  const list=[];
  for(let k=wanted-1;k>=0;k--){
   const ms=latest-k*600000;
-  const layer=L.tileLayer(BT_GIBS.replace("{t}",btIso(ms))+"{z}/{y}/{x}.png",
+  const layer=wn?btWnLayer(ms,offsets,k===0):L.tileLayer(BT_GIBS.replace("{t}",btIso(ms))+"{z}/{y}/{x}.png",
    {maxNativeZoom:6,maxZoom:19,opacity:0,zIndex:300,crossOrigin:"anonymous",updateWhenZooming:false,updateWhenIdle:true,keepBuffer:1,attribution:"NASA GIBS",bounds:BT_SA_VIEW,noWrap:true,pane:"cgIrPane"});
   layer.btFrame=true;
-  list.push({ms,time:btLabelFromMs(ms),images:[],bt:true,gibs:true,layer});
+  list.push({ms,time:btLabelFromMs(ms),images:[],bt:true,gibs:true,wn,layer});
  }
  // divisas e nomes das cidades por cima, nítidos em qualquer zoom
- L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+ if(!wn)L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
   {maxZoom:19,zIndex:400,crossOrigin:"anonymous",pane:"cgIrLabels"}).addTo(group);
- list.forEach(f=>btGibsRetry(f.layer));
+ if(!wn)list.forEach(f=>btGibsRetry(f.layer));
  goes13Layer=group;goes13Kind="gibs";goes13Enabled=true;
  frames=list;currentFrame=list.length-1;
  group.addTo(map);
  await btShowFrame(currentFrame);
+ if(previous&&map.hasLayer(previous))map.removeLayer(previous); // sem "piscada" na atualização
  if(!valid())return;
  btGibsPreload();
- if(el&&valid())el.textContent="✓ GOES-19 Banda 13 · América do Sul · NASA GIBS · 2 km · "+list.length+" quadros · último: "+btLabelFromMs(latest);
+ const late=wn?BT_WN_SATS.filter((sat,i)=>!found[i]).map(sat=>sat.id==="goes"?"GOES-19":"Himawari"):[];
+ if(el&&valid())el.textContent=(wn?"✓ GOES-19 + Himawari-9 IR"+(late.length?" (sem "+late.join()+" agora)":""):"✓ GOES-19 Banda 13 · América do Sul")+" · NASA GIBS · 2 km · "+list.length+" quadros · último: "+btLabelFromMs(latest);
 };
 const btShowFrameNOAA=btShowFrame;
 btShowFrame=async function(index){
@@ -9948,9 +10103,16 @@ btShowFrame=async function(index){
  document.getElementById("frameCounter").textContent=Math.min(frames.length,sel)+"/"+sel;
  document.getElementById("frameNumber").textContent=(pos+1)+" / "+act.length;
  document.getElementById("frameDate").textContent=cgHora(frame.time);
- await loading;
+ const ok=await loading;
  if(ticket!==group.ticket||goes13Layer!==group||!group.hasLayer(frame.layer))return;
+ if(!ok||btGibsBad(group,frame)){
+  // mantém a imagem anterior; se a que está na tela também é vazia (parado), volta um horário
+  const shown=frames.find(f=>f.layer===group.cur);
+  if(!loopActive&&currentFrame>0&&shown&&btGibsBad(group,shown))return btShowFrame(currentFrame-1);
+  return;
+ }
  group.cur=frame.layer;group.setOpacity();
+ if(frame.wn&&window.cgIrCarimbo)cgIrCarimbo(frame.ms);
 };
 // ============================================
 // INDICADOR EXPERIMENTAL DE AMBIENTE FAVORÁVEL A TORNADOS
@@ -14076,6 +14238,10 @@ async function runRadarLoop(token){
     }
    }
   }
+  // Satélite: pula horários que vieram vazios da NASA
+  if(currentProduct==="brightness"&&frames[0]?.gibs){
+   for(let k=0;k<indexes.length;k++){const cand=indexes[(nextPosition+k)%indexes.length];if(!btGibsBad(goes13Layer,frames[cand])){nextIndex=cand;break;}}
+  }
   // Pré-carga curta: só os próximos quadros. O conjunto inteiro é preparado em segundo plano (startLoop).
   const preloadToken=++loopPreloadToken;
   preloadRadarLoopFrames(indexes,nextPosition,preloadToken,8).catch(()=>{});
@@ -14088,7 +14254,8 @@ async function runRadarLoop(token){
  // O intervalo escolhido é o tempo entre quadros: desconta o que o carregamento já gastou.
  let wait=Math.max(0,speed-(performance.now()-t0));
  // Último quadro do loop fica parado mais tempo antes de recomeçar.
- if(currentFrame===indexes[indexes.length-1])wait=Math.max(wait,Math.max(1500,speed*3));
+ const lastIndex=currentProduct==="brightness"&&frames[0]?.gibs?[...indexes].reverse().find(i=>!btGibsBad(goes13Layer,frames[i])):indexes[indexes.length-1];
+ if(currentFrame===lastIndex)wait=Math.max(wait,Math.max(1500,speed*3));
  loopTimer=setTimeout(()=>runRadarLoop(token),wait);
 }
 // Prepara (baixa e processa) todos os quadros do loop antes de rodar rápido.
@@ -24195,32 +24362,13 @@ if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.cgCh
   const obs=E.nowcast(B,W,H,{ux,uy,kmX,kmY,vE:0,vN:0,leads:[0],r0:2.5,grow:0})[0].hit;
   return {ps,m,obs,last};}
  let ambTxt='';
-async function ambiente(){
-const la=pos[0],lo=pos[1],P=[[la,lo],[la+.5,lo],[la-.5,lo],[la,lo+.5],[la,lo-.5]];
-const r=await fetch('https://api.open-meteo.com/v1/gfs?latitude='+P.map(p=>p[0].toFixed(3))+'&longitude='+P.map(p=>p[1].toFixed(3))+'&hourly=cape,convective_inhibition,precipitation,relative_humidity_850hPa,relative_humidity_700hPa,wind_speed_10m,wind_direction_10m,wind_speed_500hPa,wind_direction_500hPa&forecast_days=2&timezone=UTC&wind_speed_unit=kmh');
-if(!r.ok)throw Error('HTTP '+r.status);
-const D=await r.json(),h=D[0].hourly,t0=Date.parse(h.time[0]+':00Z'),lim=v=>Math.max(0,Math.min(1,v));
-const PC=await window.cgCapes(la,lo).catch(()=>null);
-const uv=(H,l,i)=>{const v=H['wind_speed_'+l][i],a=H['wind_direction_'+l][i]*Math.PI/180;return[-v*Math.sin(a),-v*Math.cos(a)];};
-return t=>{const i=Math.floor((Date.now()+t*60000-t0)/3600000),cape=h.cape[i],u8=h.relative_humidity_850hPa[i],u7=h.relative_humidity_700hPa[i];
-if(cape==null||u8==null||u7==null)return null;
-const cin=Math.abs(h.convective_inhibition[i]||0),w=D.map(x=>uv(x.hourly,'10m',i));
-const conv=-((w[3][0]-w[4][0])/(111000*Math.cos(la*Math.PI/180))+(w[1][1]-w[2][1])/111000)/3.6*1e5;
-const hl=(new Date(t0+i*3600000).getUTCHours()+Math.round(lo/15)+24)%24;
-const gat=conv>=2||h.precipitation[i]>=1||(cin<50&&cape>=300&&hl>=11&&hl<=18);
-const a=uv(h,'10m',i),b=uv(h,'500hPa',i),cis=Math.hypot(b[0]-a[0],b[1]-a[1]);
-const umid=(lim((u8-40)/40)+lim((u7-30)/40))/2,p=PC&&PC.ms(t0+i*3600000),en=p?.5*p.ml+.3*p.mu+.2*p.sb:cape,inst=lim(en/1500)*(cin>150?.3:1);
-if(t===0)ambTxt='<b>AMBIENTE</b> · '+(p?'LCL '+p.lcl+' m · ':'')+'umidade 850/700: '+Math.round(u8)+'/'+Math.round(u7)+'% · '+(p?'SB/ML/MUCAPE '+p.sb+'/'+p.ml+'/'+p.mu:'CAPE '+Math.round(cape))+' · cisalhamento '+Math.round(cis)+' km/h · gatilho: '+(gat?'sim':'não')+'<br>';
-return lim((p?.35*lim((2500-p.lcl)/2000)+.25*umid+.2*inst+.2*(gat?1:0):.45*umid+.3*inst+.25*(gat?1:0))+(cis>=37&&en>=500&&gat?.05:0));};}
 async function modelFn(){
-  const j=await (await fetch('https://api.open-meteo.com/v1/forecast?latitude='+pos[0].toFixed(3)+'&longitude='+pos[1].toFixed(3)+'&hourly=precipitation,precipitation_probability&models=icon_seamless,gfs_seamless,ecmwf_ifs025&forecast_days=2&timezone=UTC')).json();
-  const h=j.hourly,t0=Date.parse(h.time[0]+':00Z'),pr=[],pb=[];
-  Object.keys(h).forEach(k=>{if(k==='time')return;(k.indexOf('precipitation_probability')===0?pb:k.indexOf('precipitation')===0?pr:[]).push(h[k]);});
-  ambTxt='';const amb=await ambiente().catch(()=>null);
-return t=>{const i=Math.floor((Date.now()+t*60000-t0)/3600000),v=[];
-   pr.forEach(a=>{if(a[i]!=null)v.push(Math.min(1,a[i]/.2));});pb.forEach(a=>{if(a[i]!=null)v.push(a[i]/100);});
-   if(!v.length)return null;const m=v.reduce((x,y)=>x+y,0)/v.length,a=amb?amb(t):null;
-return a==null?m:.75*m+.25*a;};}
+ const H=36e5,t0=Math.round(Date.now()/H)*H;
+ const qs=await Promise.all([0,1,2].map(h=>window.cgM1Noaa('gfs',t0+h*H,['chuva'])));
+ const v=qs.map(q=>Math.min(1,Math.max(0,window.cgM1Amostrar(q.f.chuva,{lat:pos[0],lng:pos[1]})/.2)));
+ ambTxt='<b>MODELO</b> · GFS (NOAA direto)';
+ return t=>v[Math.max(0,Math.min(2,Math.floor((Date.now()+t*60000-t0)/H)))];
+}
  const set=(id,t)=>{const el=$(id);if(el)el.textContent=t;};
  function panel(){let p=$('cgChuvasPrev');if(p)return p;const g=document.querySelector('#cgCptecNowcastModule .cg-chuvas-main-grid');if(!g)return null;
   p=document.createElement('div');p.id='cgChuvasPrev';p.style.cssText='margin:10px 16px;padding:12px;border:1px solid #bfd3f7;border-radius:13px;background:#feffff;color:#0a1a3f;font-size:11px;line-height:1.5';g.insertAdjacentElement('afterend',p);return p;}
@@ -24294,6 +24442,13 @@ header :is(h1,small,.status){color:#fff!important}
  <div class="ctl">
   <button type="button" id="f2Play">▶</button><input type="range" id="f2Time" min="0" max="0" value="0" aria-label="Horário"><b id="f2Clock">--:--</b>
   <label><input type="checkbox" id="f2R" checked>Radar</label><label><input type="checkbox" id="f2S" checked>Satélite IR</label><label><input type="checkbox" id="f2E">Estações</label>
+  <label><input type="checkbox" id="f2A1">NOWCASTING A1 • ESTAÇÃO METEOROLÓGICA AQUÁTICA</label><span id="f2A1Info" role="status"></span>
+  <div id="f2M1" style="display:none;flex-wrap:wrap;gap:6px;justify-content:center;width:100%">
+   <select id="f2M1Mod" aria-label="Modelo"><option value="gfs" selected>GFS 0,25° (NOAA)</option><option value="gefs">GEFS média (NOAA)</option><option value="ifs">ECMWF IFS</option><option value="wrf">WRF (Sideral)</option></select>
+   <select id="f2M1Prod" aria-label="Produto"><option value="altura" selected>500 hPa colorido</option><option value="chuva">Chuva</option><option value="refl">Refletividade (só GFS)</option><option value="nuvem">Nuvens</option><option value="cape">CAPE</option><option value="temp">Temperatura 2 m</option><option value="rajada">Rajadas</option><option value="jato">Jato 250 hPa</option><option value="pressao">Pressão (isóbaras)</option></select>
+   <select id="f2M1Hora" aria-label="Hora da previsão"><option value="0">+0 h</option><option value="3">+3 h</option><option value="6" selected>+6 h</option><option value="9">+9 h</option><option value="12">+12 h</option><option value="18">+18 h</option><option value="24">+24 h</option><option value="36">+36 h</option><option value="48">+48 h</option><option value="72">+72 h</option><option value="96">+96 h</option><option value="120">+120 h</option></select>
+   <small id="f2M1Info" role="status" style="width:100%;text-align:center"></small>
+  </div>
   <label>Opacidade<input type="range" id="f2Op" min="10" max="100" value="75"></label>
   <select id="f2Var" aria-label="Variável da estação"><option value="t">Temperatura °C</option><option value="d">Orvalho °C</option><option value="w">Vento km/h</option><option value="h">Umidade %</option></select>
   <button type="button" id="f2Gps">📍 Meu local</button>
@@ -24499,14 +24654,316 @@ async function estacoes(){
   marcar();
  }catch(e){$('f2Msg').textContent='Estações indisponíveis.'}
 }
-async function prever(p){
+/* A1 início · estações meteorológicas aquáticas (NDBC via ERDDAP da NOAA) */
+/* os dados das boias vêm do Worker cloudgod-boias (Cloudflare), que lê o arquivo latest_obs da NOAA/NDBC */
+async function a1Buscar(){
+ const c=new AbortController(),t=setTimeout(()=>c.abort(),30000);
+ try{
+  const r=await fetch('https://cloudgod-boias.santanaheitorlima1.workers.dev',{signal:c.signal});
+  if(!r.ok)throw new Error('HTTP '+r.status);
+  return await r.json();
+ }finally{clearTimeout(t);}
+}
+let a1Grupo,a1Dados=[],a1Timer,a1Giro;
+const a1Num=(v,d=0)=>v==null?'—':Number(v).toFixed(d);
+function a1Icone(e){
+ const kmh=e.wspd*3.6,cor=kmh<20?'#1d9a6c':kmh<40?'#d9a300':kmh<60?'#e8741e':'#d22f2f';
+ const calmo=e.wspd<.5,ang=calmo||e.wd==null?(calmo?90:0):e.wd+90+(map.getBearing?map.getBearing():0); // aponta para onde o vento vai
+ const t=Math.max(.18,1.5-e.wspd*.09).toFixed(2);
+ return L.divIcon({className:'cg-a1',iconSize:[12,12],iconAnchor:[6,6],html:
+  '<svg width="12" height="12" viewBox="-6 -6 12 12"><path d="M0 0V-20" stroke="#fff" stroke-width="3"/><path d="M0 0V-20" stroke="#000" stroke-width="1.4"/>'+
+  '<g transform="translate(0 -20) rotate('+ang+')"><path class="pano" style="--t:'+t+'s'+(calmo?';animation:none':'')+'" d="M0 0L15 2L14 9L0 8Z" fill="'+cor+'" stroke="#fff"/></g>'+
+  '<circle r="5" fill="'+cor+'" stroke="#fff" stroke-width="2"/></svg>'});
+}
+function a1Desenhar(){
+ if(!map||!a1Grupo||!$('f2A1').checked)return;
+ const vista=map.getBounds().pad(.1),usadas=new Set(),abertas=new Set();
+ const cel=e=>{const p=map.latLngToContainerPoint([e.lat,e.lon]);return Math.round(p.x/30)+','+Math.round(p.y/30)};
+ /* a estação com a janela aberta fica no mapa */
+ a1Grupo.eachLayer(l=>{if(l.isPopupOpen()){abertas.add(l.a1.id);usadas.add(cel(l.a1))}else a1Grupo.removeLayer(l)});
+ for(const e of a1Dados){
+  if(abertas.has(e.id)||!vista.contains([e.lat,e.lon]))continue;
+  const c=cel(e);if(usadas.has(c))continue;usadas.add(c);
+  const m=L.marker([e.lat,e.lon],{icon:a1Icone(e),title:'Estação '+e.id}).bindPopup(
+   '<b>Estação '+e.id+'</b><br>'+new Date(e.time).toISOString().slice(11,16)+' UTC<br>Vento: '+a1Num(e.wspd*3.6)+' km/h de '+a1Num(e.wd)+'°'+
+   '<br>Rajada: '+a1Num(e.gst==null?null:e.gst*3.6)+' km/h<br>Ar: '+a1Num(e.atmp,1)+' °C · Água: '+a1Num(e.wtmp,1)+' °C'+
+   '<br>Ondas: '+a1Num(e.wvht,1)+' m · Pressão: '+a1Num(e.bar,1)+' hPa');
+  m.a1=e;m.addTo(a1Grupo);
+ }
+}
+async function a1Carregar(){
+ const info=$('f2A1Info');info.textContent=a1Dados.length?'Atualizando estações…':'Carregando estações…';
+ try{
+  const t=(await a1Buscar()).table,ult=new Map();
+  for(const l of t.rows){
+   const o=Object.fromEntries(t.columnNames.map((c,i)=>[c,l[i]]));
+   if(o.wspd==null||o.latitude==null||o.longitude==null)continue;
+   const id=String(o.station).replace(/\W/g,''),v=ult.get(id);
+   if(!v||o.time>v.time)ult.set(id,{...o,id,lat:o.latitude,lon:o.longitude});
+  }
+  a1Dados=[...ult.values()];
+  if(!$('f2A1').checked)return;
+  info.textContent=a1Dados.length+' estações aquáticas';a1Desenhar();
+ }catch(e){info.textContent='Estações aquáticas indisponíveis ('+(e.name==='AbortError'?'sem resposta em 30 s':e.message)+'). Desmarque e marque para tentar de novo.';}
+}
+$('f2A1').onchange=()=>{
+ if(!map)return;
+ clearInterval(a1Timer);
+ if(!a1Grupo){a1Grupo=L.layerGroup();map.on('moveend',a1Desenhar);map.on('rotate',()=>{clearTimeout(a1Giro);a1Giro=setTimeout(a1Desenhar,200)});}
+ if($('f2A1').checked){a1Grupo.addTo(map);a1Carregar();a1Timer=setInterval(a1Carregar,600000);}
+ else{a1Grupo.clearLayers();a1Grupo.remove();$('f2A1Info').textContent='';}
+};
+/* A1 fim */
+/* M1 início · NOWCASTING A1: modelos no lugar dos radares terrestres */
+let m1Cv,m1Timer,m1Vez=0,m1RadarAntes=true,m1Dados=null;
+const m1Cache=new Map(),m1Wrf=new WeakMap();
+const M1_MM=[[.2,'#9be89b'],[1,'#22c322'],[2.5,'#0c7a0c'],[5,'#ffee00'],[10,'#ff9900'],[20,'#e80000'],[40,'#c000c0']];
+const M1_ESC={chuva:M1_MM,
+ refl:[[10,'#9be89b'],[20,'#22c322'],[30,'#0c7a0c'],[35,'#ffee00'],[45,'#ff9900'],[50,'#e80000'],[60,'#c000c0']],
+ nuvem:[[20,'#d8d8d8'],[50,'#b4b4b4'],[80,'#8a8a8a']],
+ cape:[[250,'#9be89b'],[500,'#ffee00'],[1000,'#ff9900'],[2000,'#e80000'],[3000,'#c000c0']],
+ rajada:[[20,'#9ad8ff'],[30,'#3c8cff'],[40,'#ffee00'],[50,'#ff9900'],[60,'#e80000']],
+ jato:[[60,'#bfe4ff'],[80,'#6cb8ff'],[100,'#2a6fe0'],[120,'#8a3fd0'],[150,'#e0409a']]};
+const M1_UN={chuva:'mm/h',refl:'dBZ',nuvem:'% de nuvens',cape:'J/kg',temp:'°C',rajada:'nós (rajada)',jato:'nós em 250 hPa',pressao:'hPa',altura:'dam'};
+/* nome e nível no GFS/GEFS; parâmetro e nível no IFS */
+const M1_VAR={u:['UGRD','10 m above','10u'],v:['VGRD','10 m above','10v'],z:['HGT','500 mb','gh','500'],
+ chuva:['PRATE','surface','tp'],refl:['REFC','entire atm'],nuvem:['TCDC','entire atm','tcc'],cape:['CAPE','surface|180-0 mb','mucape'],
+ temp:['TMP','2 m above','2t'],rajada:['GUST','surface','10fg'],pressao:['PRMSL','mean sea','msl'],
+ ju:['UGRD','250 mb','u','250'],jv:['VGRD','250 mb','v','250']};
+async function m1Faixa(url,ini,fim){
+ const r=await fetch(url,{headers:{Range:`bytes=${ini}-${fim}`}});
+ if(r.status!==206)throw new Error('GRIB HTTP '+r.status);
+ return parseGrib2Field(await r.arrayBuffer());
+}
+async function m1Texto(url){const r=await fetch(url,{cache:'no-store'});if(!r.ok)throw new Error('índice HTTP '+r.status);return (await r.text()).trim().split('\n');}
+async function m1Noaa(modelo,alvo,chaves){
+ const H=36e5,gefs=modelo==='gefs';let erro,rod=Math.floor((Date.now()-35e5)/(6*H))*6*H;
+ const raizes=gefs?['https://noaa-gefs-pds.s3.amazonaws.com/']:['https://noaa-gfs-bdp-pds.s3.amazonaws.com/','https://storage.googleapis.com/global-forecast-system/'];
+ for(let n=0;n<4;n++,rod-=6*H){
+  const iso=new Date(rod).toISOString(),ymd=iso.slice(0,10).replace(/-/g,''),hh=iso.slice(11,13);
+  let h=Math.round((alvo-rod)/H);if(gefs||h>120)h=Math.round(h/3)*3;
+  const fff=String(h).padStart(3,'0');
+  for(const raiz of raizes){
+   try{
+    const url=raiz+(gefs?`gefs.${ymd}/${hh}/atmos/pgrb2ap5/geavg.t${hh}z.pgrb2a.0p50.f${fff}`:`gfs.${ymd}/${hh}/atmos/gfs.t${hh}z.pgrb2.0p25.f${fff}`);
+    const L_=(await m1Texto(url+'.idx')).map(l=>l.split(':')),f={};
+    await Promise.all(chaves.map(async k=>{
+     let [nome,nivel]=M1_VAR[k];if(gefs&&k==='chuva')nome='APCP';
+     const i=L_.findIndex(l=>l[3]===nome&&new RegExp('^('+nivel+')').test(l[4])&&!/ave/.test(l[5]));
+     if(i<0)throw new Error(nome+' não existe neste modelo/hora');
+     f[k]=await m1Faixa(url,L_[i][1],L_[i+1]?L_[i+1][1]-1:'');
+     if(gefs&&k==='chuva'){const m=L_[i][5].match(/(\d+)-(\d+) hour/),d=m?m[2]-m[1]:3;f[k].values=f[k].values.map(x=>x/d);}
+     else if(k==='chuva')f[k].values=f[k].values.map(x=>x*3600);
+    }));
+    return {f,rod,h,nome:gefs?'GEFS média (NOAA)':'GFS (NOAA)'};
+   }catch(e){erro=e;}
+  }
+ }
+ throw erro;
+}
+async function m1Ifs(alvo,chaves){
+ const H=36e5;let erro;
+ for(const run of ecmwfRunCandidates().slice(0,4)){
+  const h=Math.round((alvo-run.time)/H/3)*3;
+  for(const stream of ['oper','scda'])for(const src of ecmwfSources({...run,stream})){
+   const url=passo=>src.base+src.name.replace('-0h-','-'+passo+'h-');
+   const ler=async(passo,k)=>{
+    const [nome,,par,niv]=M1_VAR[k];if(!par)throw new Error('este produto não existe no IFS aberto');
+    const e=(await m1Texto(url(passo)+'.index')).map(l=>JSON.parse(l)).find(j=>j.param===par&&(!niv||j.levelist===niv));
+    if(!e)throw new Error(par+' não está no IFS nesta hora');
+    return m1Faixa(url(passo)+'.grib2',e._offset,e._offset+e._length-1);
+   };
+   try{
+    const f={};
+    await Promise.all(chaves.map(async k=>{
+     f[k]=await ler(h,k);
+     if(k==='chuva'){
+      const ant=h>=3?await ler(h-3,k):null;
+      const fator=f[k].values.reduce((a,x)=>Math.max(a,x),0)<5?1000:1;
+      f[k].values=f[k].values.map((x,i)=>ant?Math.max(0,x-ant.values[i])*fator/3:0);
+     }
+     if(k==='nuvem'&&f[k].values.reduce((a,x)=>Math.max(a,x),0)<=1.01)f[k].values=f[k].values.map(x=>x*100);
+    }));
+    return {f,rod:run.time,h,nome:'IFS (ECMWF)'};
+   }catch(e){erro=e;if(/produto/.test(e.message))throw e;}
+  }
+ }
+ throw erro;
+}
+function m1Baixar(){
+ const H=36e5,modelo=$('f2M1Mod').value,prod=$('f2M1Prod').value,alvo=Math.round(Date.now()/H)*H+$('f2M1Hora').value*H;
+ const chave=modelo+prod+alvo;let c=m1Cache.get(chave);
+ if(c&&Date.now()-c.t<18e5)return c.p;
+ const chaves=[...(prod==='jato'?['ju','jv']:['u','v']),prod==='pressao'?'pressao':'z',...(['altura','jato','pressao'].includes(prod)?[]:[prod])];
+ const p=(modelo==='ifs'?m1Ifs(alvo,chaves):m1Noaa(modelo,alvo,chaves)).then(r=>({...r,prod,
+  quando:`${r.nome} ${new Date(r.rod).toISOString().slice(11,13)}Z +${r.h} h · válido ${new Date(r.rod+r.h*H).toISOString().slice(0,16).replace('T',' ')} UTC`}));
+ if(m1Cache.size>6)m1Cache.clear();
+ m1Cache.set(chave,{t:Date.now(),p});p.catch(()=>m1Cache.delete(chave));
+ return p;
+}
+function m1Amostrar(f,p){
+ const y=(f.lat1-p.lat)/f.dj,x=(((p.lng-f.lon1)%360+360)%360)/f.di;
+ const j=Math.max(0,Math.min(f.nj-2,Math.floor(y))),n=f.ni,i=Math.floor(x)%n,i1=(i+1)%n,u=x-Math.floor(x),v=y-j,V=f.values;
+ return (V[j*n+i]*(1-u)+V[j*n+i1]*u)*(1-v)+(V[(j+1)*n+i]*(1-u)+V[(j+1)*n+i1]*u)*v;
+}
+function m1Valores(D,pts){
+ const ler=(k,fn)=>D.f[k]?pts.map(p=>fn(m1Amostrar(D.f[k],p))):null;
+ const a=D.prod==='jato'?'ju':'u',b=D.prod==='jato'?'jv':'v',u=ler(a,x=>x),v=ler(b,x=>x);
+ const linhas=D.prod==='pressao'?ler('pressao',x=>x/100):ler('z',x=>x/10);
+ const conv={temp:x=>x-273.15,rajada:x=>x*1.94384}[D.prod]||(x=>x);
+ const spd=u.map((x,i)=>Math.hypot(x,v[i])*1.94384);
+ return {spd,dir:u.map((x,i)=>(630-Math.atan2(v[i],x)*180/Math.PI)%360),linhas,
+  campo:D.prod==='jato'?spd:D.prod==='altura'||D.prod==='pressao'?linhas:ler(D.prod,conv)};
+}
+async function m1LerWrf(pts){
+ if(!window.cgWrfQuadro)throw new Error('WRF indisponível nesta página');
+ const d=await window.cgWrfQuadro(String($('f2M1Hora').value).padStart(3,'0'));
+ let idx=m1Wrf.get(d);
+ if(!idx){idx=new Map();d.lat.forEach((la,i)=>{const k=Math.floor(la*2)+','+Math.floor(d.lon[i]*2);(idx.get(k)||idx.set(k,[]).get(k)).push(i)});m1Wrf.set(d,idx);}
+ const perto=pts.map(p=>{const l=[],a=Math.floor(p.lat*2),b=Math.floor(p.lng*2);
+  for(let y=a-1;y<=a+1;y++)for(let x=b-1;x<=b+1;x++)for(const i of idx.get(y+','+x)||[]){const q=(d.lat[i]-p.lat)**2+(d.lon[i]-p.lng)**2;if(q<.16)l.push([q,i])}
+  return l.sort((m,n)=>m[0]-n[0]).slice(0,4);});
+ const nomes=Object.keys(d.fields),acha=(re,nao)=>nomes.find(k=>re.test(k.toLowerCase())&&!(nao&&nao.test(k.toLowerCase())));
+ const ler=(k,um)=>perto.map(l=>{let t=0,w=0;if(k)for(const [q,i] of um?l.slice(0,1):l){const v=d.fields[k][i];if(Number.isFinite(v)){const f=1/(q+1e-4);t+=v*f;w+=f}}return w?t/w:null});
+ const alto=/max|gust|dz|shear|925|850|700|500|300|250|200/;
+ const ks=acha(/wind10_ms|wspd|wind_?speed|wind10|vento/,new RegExp('dir|'+alto.source)),kd=acha(/wdir|wind.*dir/,alto);
+ const ku=acha(/(^|\.)u(10)?m?(_ms)?$/),kv=acha(/(^|\.)v(10)?m?(_ms)?$/);
+ let spd=ler(ks),dir=ler(kd,1);
+ if((!ks||!kd)&&ku&&kv){const u=ler(ku),v=ler(kv);spd=u.map((x,i)=>x==null||v[i]==null?null:Math.hypot(x,v[i]));dir=u.map((x,i)=>x==null||v[i]==null?null:(630-Math.atan2(v[i],x)*180/Math.PI)%360);}
+ const dbz=acha(/refl|dbz/,/[0-9]00 ?hpa/),chuva=dbz||acha(/rain_total|prec|apcp|rain/);
+ const kz=acha(/(hgt|height|geopot|gh|(^|\.|_)z).{0,6}500|500.{0,8}(hgt|height|geopot)/);
+ return {spd:spd.map(x=>x==null?null:x*1.94384),dir,chuva:ler(chuva),escala:dbz?M1_ESC.refl:M1_MM,unidade:dbz?'dBZ':'mm acumulados',
+  z:ler(kz).map(x=>x==null?null:x/10),quando:(d.valid||'rodada '+d.date),falta:[!ks&&!ku&&'vento',!chuva&&'chuva',!kz&&'500 hPa'].filter(Boolean)};
+}
+async function m1Ler(pts){
+ const prod=$('f2M1Prod').value;
+ if($('f2M1Mod').value==='wrf'){
+  if(prod!=='chuva'&&prod!=='altura')throw new Error('o WRF só tem Chuva e 500 hPa');
+  const r=await m1LerWrf(pts),pr=prod==='altura'?'altura':r.unidade==='dBZ'?'refl':'chuva';
+  return {spd:r.spd,dir:r.dir,linhas:r.z,campo:prod==='altura'?r.z:r.chuva,prod:pr,un:prod==='altura'?'dam':r.unidade,quando:'WRF (Sideral) '+r.quando};
+ }
+ const D=await m1Baixar();return {...m1Valores(D,pts),prod:D.prod,quando:D.quando};
+}
+async function m1Ponto(p){
  const pop=L.popup().setLatLng(p).setContent('Carregando…').openOn(map);
  try{
-  const j=await(await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.lat.toFixed(3)}&longitude=${p.wrap().lng.toFixed(3)}&current=temperature_2m,relative_humidity_2m,wind_speed_10m&minutely_15=precipitation&forecast_minutely_15=8&timezone=auto`)).json();
-  const c=j.current,v=j.minutely_15.precipitation,h=j.minutely_15.time,tot=v.reduce((a,x)=>a+(x||0),0),max=Math.max(1,...v);
-  pop.setContent(`<b>Próximas 2 h: ${tot?tot.toFixed(1)+' mm de chuva':'sem chuva prevista'}</b><div class="f2bars">${v.map((x,i)=>`<i style="height:${(x||0)/max*100}%" title="${h[i].slice(11)}: ${x} mm"></i>`).join('')}</div>${h[0].slice(11)} – ${h[7].slice(11)}<br>${c.temperature_2m} °C · UR ${c.relative_humidity_2m}% · vento ${c.wind_speed_10m} km/h<br><small>Estimativa de modelo (NOAA GFS)</small>`);
- }catch(e){pop.setContent('Previsão indisponível agora.')}
+  const r=await m1Ler([{lat:p.lat,lng:p.wrap().lng}]),n=(x,c)=>x==null?'—':x.toFixed(c);
+  pop.setContent(`<b>${r.quando}</b><br>${n(r.campo[0],1)} ${r.un||M1_UN[r.prod]}<br>Vento: ${n(r.spd[0],0)} nós de ${n(r.dir[0],0)}°`);
+ }catch(e){pop.setContent(e.message)}
 }
+window.cgM1Noaa=m1Noaa;window.cgM1Amostrar=m1Amostrar;
+/* fronteiras pretas e grade tracejada, como nos mapas de modelo */
+let m1Geo;
+function m1Fronteiras(){
+ const u='https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_';
+ return m1Geo||(m1Geo=Promise.all(['admin_0_countries','admin_1_states_provinces_lines'].map(f=>fetch(u+f+'.geojson').then(r=>r.json()))).then(js=>{
+  const linhas=[],andar=c=>typeof c[0][0]==='number'?linhas.push(c):c.forEach(andar);
+  js.forEach(j=>j.features.forEach(f=>andar(f.geometry.coordinates)));return linhas;
+ }).catch(()=>{m1Geo=null;return []}));
+}
+function m1Fino(y,x,s){
+ const z=map.getZoom(),v=map.project([y,x],z).subtract(map.project(map.getCenter(),z)),a=(map.getBearing?map.getBearing():0)*Math.PI/180;
+ return {x:s.x/2+v.x*Math.cos(a)-v.y*Math.sin(a),y:s.y/2+v.x*Math.sin(a)+v.y*Math.cos(a)};
+}
+function m1Mapa(g,s,linhas){
+ const traco=l=>{let a;g.beginPath();for(const [x,y] of l){const q=m1Fino(y,x,s);a&&Math.abs(q.x-a.x)<s.x?g.lineTo(q.x,q.y):g.moveTo(q.x,q.y);a=q;}g.stroke();};
+ g.strokeStyle='#999';g.lineWidth=.5;g.setLineDash([5,5]);
+ for(let x=-180;x<=180;x+=10)traco(Array.from({length:33},(_,i)=>[x,i*5-80]));
+ for(let y=-80;y<=80;y+=10)traco(Array.from({length:73},(_,i)=>[i*5-180,y]));
+ g.setLineDash([]);g.strokeStyle='#000';g.lineWidth=.9;linhas.forEach(traco);
+}
+function m1Farpa(g,x,y,kt,dir){
+ g.save();g.translate(x,y);
+ if(kt<2.5){g.beginPath();g.arc(0,0,3,0,7);g.stroke();g.restore();return;}
+ g.rotate(dir*Math.PI/180);g.beginPath();g.moveTo(0,0);g.lineTo(0,-18);
+ let r=Math.round(kt/5)*5,p=-18;
+ while(r>=50){g.moveTo(0,p);g.lineTo(8,p-2);g.lineTo(0,p+4);r-=50;p+=5;}
+ while(r>=10){g.moveTo(0,p);g.lineTo(8,p-3);r-=10;p+=3.5;}
+ if(r>=5){if(p===-18)p+=3.5;g.moveTo(0,p);g.lineTo(4,p-1.5);}
+ g.stroke();g.restore();
+}
+function m1Pixels(g,D,W,H){
+ const {nx,ny,prod,campo:C}=D,esc=M1_ESC[prod],img=g.createImageData(W,H),px=new Uint32Array(img.data.buffer),cache=new Map();
+ const hsl=(h,s,l)=>{const f=n=>{const k=(n+h/30)%12;return Math.round(255*(l-s*Math.min(l,1-l)*Math.max(-1,Math.min(k-3,9-k,1))))};return (255<<24|f(4)<<16|f(8)<<8|f(0))>>>0};
+ const hx=c=>{const n=parseInt(c.slice(1),16);return (255<<24|(n&255)<<16|(n&65280)|n>>16)>>>0};
+ const faixas=(esc||[]).map(([l,c])=>[l,hx(c)]);
+ const cor=v=>{
+  if(prod==='altura'||prod==='temp'){const t=prod==='temp',b=Math.floor(v/(t?3:6))*(t?3:6);let c=cache.get(b);
+   if(c===undefined){c=hsl(Math.max(0,Math.min(t?270:240,t?(38-b)*5.5:(594-b)*3)),.9,.72);cache.set(b,c);}return c;}
+  let c=0xffffffff;for(const [l,k] of faixas)if(v>=l)c=k;return c;};
+ for(let y=0,o=0;y<H;y++){
+  const gy=y*(ny-1)/(H-1),j=Math.min(ny-2,gy|0),v=gy-j;
+  for(let x=0;x<W;x++,o++){
+   const gx=x*(nx-1)/(W-1),i=Math.min(nx-2,gx|0),u=gx-i,k=j*nx+i,a=C[k],b=C[k+1],c=C[k+nx],e=C[k+nx+1];
+   px[o]=a==null||b==null||c==null||e==null?0xffffffff:cor((a*(1-u)+b*u)*(1-v)+(c*(1-u)+e*u)*v);
+  }
+ }
+ g.putImageData(img,0,0);
+}
+function m1Pintar(){
+ const D=m1Dados;if(!D||!m1Cv)return;
+ const {nx,ny,s,prod}=D,d=Math.min(window.devicePixelRatio||1,3),g=m1Cv.getContext('2d');
+ m1Cv.width=s.x*d;m1Cv.height=s.y*d;m1Cv.style.width=s.x+'px';m1Cv.style.height=s.y+'px';
+ L.DomUtil.setPosition(m1Cv,map._getMapPanePos().multiplyBy(-1));
+ g.setTransform(d,0,0,d,0,0);
+ const dx=s.x/(nx-1),dy=s.y/(ny-1),esc=M1_ESC[prod];
+ m1Pixels(g,D,m1Cv.width,m1Cv.height);
+ m1Mapa(g,s,D.geo);
+ const passo=prod==='pressao'?4:6,Z=D.linhas,rot=[];
+ const zs=Z.filter(x=>x!=null),min=zs.reduce((a,x)=>Math.min(a,x),1e9),max=zs.reduce((a,x)=>Math.max(a,x),-1e9);
+ g.strokeStyle='#1230a0';g.lineWidth=1.4;
+ for(let n=Math.ceil(min/passo)*passo;n<=max;n+=passo){
+  let marca;g.beginPath();
+  for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+   const k=j*nx+i,q=[[i,j,Z[k]],[i+1,j,Z[k+1]],[i+1,j+1,Z[k+nx+1]],[i,j+1,Z[k+nx]]],c=[];if(q.some(t=>t[2]==null))continue;
+   for(let e=0;e<4;e++){const a=q[e],b=q[(e+1)%4];if((a[2]<n)!==(b[2]<n)){const t=(n-a[2])/(b[2]-a[2]);c.push([(a[0]+(b[0]-a[0])*t)*dx,(a[1]+(b[1]-a[1])*t)*dy]);}}
+   for(let m=0;m+1<c.length;m+=2){g.moveTo(...c[m]);g.lineTo(...c[m+1]);const [x,y]=c[m];if(x>18&&x<s.x-18&&y>12&&y<s.y-12&&!rot.some(r=>Math.abs(r[1]-x)<44&&Math.abs(r[2]-y)<24)&&(!marca||Math.abs(x-s.x*.7)<Math.abs(marca[0]-s.x*.7)))marca=c[m];}
+  }
+  g.stroke();if(marca)rot.push([n,...marca]);
+ }
+ g.strokeStyle='#000';g.lineWidth=1.3;
+ const giro=map.getBearing?map.getBearing():0;
+ for(let j=4;j<ny;j+=9)for(let i=4;i<nx;i+=9){const k=j*nx+i;if(D.spd[k]==null||D.dir[k]==null)continue;m1Farpa(g,i*dx,j*dy,D.spd[k],D.dir[k]+giro);}
+ g.font='bold 11px Arial';g.textAlign='center';
+ for(const [n,x,y] of rot){g.fillStyle='#fff';g.fillRect(x-15,y-8,30,15);g.strokeRect(x-15,y-8,30,15);g.fillStyle='#1230a0';g.fillText(n,x,y+3);}
+}
+async function m1Atualizar(){
+ if(!map||!$('f2A1').checked)return;
+ const vez=++m1Vez,info=$('f2M1Info'),s=map.getSize();
+ const nx=Math.ceil(s.x/3)+1,ny=Math.ceil(s.y/3)+1,pts=[];
+ for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){const p=map.containerPointToLatLng([i*s.x/(nx-1),j*s.y/(ny-1)]).wrap();pts.push({lat:Math.max(-85,Math.min(85,p.lat)),lng:p.lng});}
+ info.textContent='Carregando modelo…';
+ try{
+  const [D,geo]=await Promise.all([m1Ler(pts),m1Fronteiras()]);
+  if(vez!==m1Vez||!$('f2A1').checked)return;
+  m1Dados={...D,geo,nx,ny,s,canto:map.containerPointToLatLng([0,0]),zoom:map.getZoom()};m1Pintar();
+  info.innerHTML=D.quando+' · '+(D.un||M1_UN[D.prod])+' '+(M1_ESC[D.prod]||[]).map(([v,c])=>`<span style="background:${c};color:#000;padding:0 4px">${v}</span>`).join('');
+ }catch(e){if(vez===m1Vez){m1Limpar();info.textContent='Modelo indisponível: '+e.message;}}
+}
+function m1Limpar(){m1Dados=null;if(m1Cv)m1Cv.width=0;}
+function m1Agendar(){if(!$('f2A1').checked)return;clearTimeout(m1Timer);m1Timer=setTimeout(m1Atualizar,60);}
+function m1Seguir(){const D=m1Dados;if(!D||!m1Cv||(map.getBearing&&map.getBearing()))return;L.DomUtil.setTransform(m1Cv,map.latLngToLayerPoint(D.canto),map.getZoomScale(map.getZoom(),D.zoom));}
+const m1A1=$('f2A1').onchange;
+$('f2A1').onchange=()=>{
+ if(!map)return;
+ m1A1();
+ const on=$('f2A1').checked;
+ if(!m1Cv){
+  const pane=map.createPane('f2modelo',map.getPane('mapPane'));pane.style.zIndex=420;pane.style.pointerEvents='none';
+  map.getPane('mapPane').insertBefore(pane,map.getPane('norotatePane')||null);
+  m1Cv=L.DomUtil.create('canvas','',pane);
+  map.on('movestart zoomstart',()=>{m1Vez++});map.on('moveend rotate resize',m1Agendar);map.on('zoom',m1Seguir);m1Cv.style.transformOrigin='0 0';
+ }
+ $('f2M1').style.display=on?'flex':'none';
+ if(on){m1RadarAntes=$('f2R').checked;$('f2R').checked=false;}else $('f2R').checked=m1RadarAntes;
+ $('f2R').disabled=on;mostrar();
+ const nr=map.getPane('norotatePane')||map.getPane('markerPane');nr.style.zIndex=600;
+ map.getPane('tilePane').style.visibility=on?'hidden':'';map.getContainer().style.background=on?'#fff':'';
+ if(on){m1Atualizar();}else{m1Vez++;m1Limpar();}
+};
+$('f2M1Mod').onchange=$('f2M1Hora').onchange=$('f2M1Prod').onchange=m1Atualizar;
+
+/* M1 fim */
 function diag(t){$('f2Diag').textContent=t}
 /* mapa base com reserva: se o primeiro não entregar os blocos, passa para o próximo */
 const RESERVAS=['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}','https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png'];
@@ -24536,7 +24993,7 @@ function criar(){
  map.attributionControl.addAttribution('Radar: REDEMET/DECEA · INPE (CC BY 4.0) · SIMEPAR');
  map.on('moveend zoomend resize viewreset',desenhar);map.on('move rotate',redesenhar);
  map.on('moveend',()=>{const c=map.getCenter();history.replaceState(null,'',`#f2=${map.getZoom()}/${c.lat.toFixed(2)}/${c.lng.toFixed(2)}`);marcar()});
- map.on('click',e=>{if(!medir)return prever(e.latlng);if(pts.length>1)pts=[];pts.push(e.latlng);linha?.remove();
+ map.on('click',e=>{if(!medir)return m1Ponto(e.latlng);if(pts.length>1)pts=[];pts.push(e.latlng);linha?.remove();
   linha=L.polyline(pts,{color:'#f2c14e',dashArray:'6'}).addTo(map);
   $('f2Msg').textContent=pts.length>1?(map.distance(...pts)/1000).toFixed(1)+' km':'Toque no 2º ponto';});
  carregar();estacoes();
@@ -24554,7 +25011,7 @@ $('f2Vel').onchange=()=>{if(timer){parar();$('f2Play').click()}};
 const girar=g=>map&&map.setBearing(g===0?0:map.getBearing()+g);
 $('f2RotE').onclick=()=>girar(-15);$('f2RotN').onclick=()=>girar(0);$('f2RotD').onclick=()=>girar(15);
 $('f2Base').onchange=()=>map&&fundo(0);
-$('f2Gps').onclick=()=>navigator.geolocation?.getCurrentPosition(g=>{const p=L.latLng(g.coords.latitude,g.coords.longitude);map.setView(p,8);prever(p)},()=>$('f2Msg').textContent='Localização não permitida.');
+$('f2Gps').onclick=()=>navigator.geolocation?.getCurrentPosition(g=>{const p=L.latLng(g.coords.latitude,g.coords.longitude);map.setView(p,8);m1Ponto(p)},()=>$('f2Msg').textContent='Localização não permitida.');
 $('f2Med').onclick=e=>{medir=!medir;e.target.classList.toggle('on',medir);pts=[];linha?.remove();$('f2Msg').textContent=medir?'Toque no 1º ponto':''};
 if(location.hash.startsWith('#f2='))addEventListener('load',abrir);
 })();
@@ -24625,7 +25082,7 @@ const novo=q=>{const c=document.createElement('canvas');c.width=q.W;c.height=q.H
 async function gerar(){
  if(!ret||gerando)return;
  const ir=currentProduct==='brightness';
- const serve=window.cgSimeparMotion?.active()?false:ir?frames[0]?.gibs:['maxcappi','03km','07km','05km','10km','infrared'].includes(currentProduct)&&map.hasLayer(radarGroup)&&frames[0]?.images;
+ const serve=window.cgSimeparMotion?.active()?false:ir?frames[0]?.gibs&&!frames[0].wn:['maxcappi','03km','07km','05km','10km','infrared'].includes(currentProduct)&&map.hasLayer(radarGroup)&&frames[0]?.images;
  if(typeof GIF!=='function')return dizer('O codificador de GIF não carregou. Recarregue a página.');
  if(!serve)return gerarUniversal();
  if(typeof GIF!=='function')return dizer('O codificador de GIF não carregou. Confira a internet e recarregue a página.');
@@ -25953,7 +26410,7 @@ html{scroll-behavior:auto}
   const ms=f=>f?(Number.isFinite(f.ms)?f.ms:utc(f.time)):NaN;
   const ir=sat||currentProduct==="infrared";
   return{tipo:ir?"Satélite":"Radar",
-   fonte:sat?"NOAA GOES-19, banda 13":"REDEMET/DECEA"+(ir?", satélite infravermelho":""),
+   fonte:sat?(window.btWn?"NOAA GOES-19 + JMA Himawari-9, banda 13":"NOAA GOES-19, banda 13"):"REDEMET/DECEA"+(ir?", satélite infravermelho":""),
    ultimo:ms(frames[frames.length-1]),atual:ms(frames[currentFrame])};
  }
 
@@ -28052,6 +28509,72 @@ window.CGNovos = { abrir3d, desligar, _t: { aguaLiquida, areaGeo, areaPlana, rec
 *,*::before,*::after{-webkit-backdrop-filter:none!important;backdrop-filter:none!important;background-attachment:scroll!important}
 button,a,[role=button]{touch-action:manipulation}
 @media (pointer:coarse),(max-width:900px){*,*::before,*::after{box-shadow:none!important;text-shadow:none!important}}
+</style>
+<script>
+/* IR GOES-19 + HIMAWARI: usa o mesmo motor de animação do IR Longwave */
+(function(){
+ window.btWn=false;
+ const box=document.createElement("div");box.className="bt-legend";box.id="btWnLegend";
+ const min=-90,max=50,pos=t=>((t-min)/(max-min)*100).toFixed(2)+"%";
+ const stops=BT_WN_PAL.slice().reverse().map((c,i)=>"rgb("+c+") "+pos(min+i)+" "+pos(min+i+1)).join(",");
+ box.innerHTML='<h4>GOES-19 + HIMAWARI-9 · PALETA WEATHERNERDS · °C</h4>'+
+  '<div style="height:18px;border-radius:4px;background:linear-gradient(90deg,'+stops+')"></div>'+
+  '<div style="position:relative;height:14px;font-size:10px;color:#0a1a3f">'+[-80,-60,-40,-20,0,20,40].map(t=>'<span style="position:absolute;left:'+pos(t)+';transform:translateX(-50%)">'+t+'°</span>').join("")+'</div>';
+ document.getElementById("btColorLegend")?.after(box);
+ const css=document.createElement("style");
+ css.textContent=`#map.cg-ir-puro{background:#000!important}
+#map.cg-ir-puro .leaflet-tile-pane,#map.cg-ir-puro .leaflet-overlay-pane,#map.cg-ir-puro .leaflet-marker-pane,#map.cg-ir-puro .leaflet-shadow-pane{display:none!important}
+#cgIrStamp,#cgIrBar{position:absolute;z-index:1000;pointer-events:none;display:none;background:#fff;color:#000;border:1px solid #000;font:700 11px 'Courier New',monospace}
+#cgIrStamp{top:6px;right:6px;padding:3px 7px}
+#cgIrBar{top:34px;bottom:34px;right:6px;width:40px}
+#cgIrBar i{position:absolute;left:3px;top:6px;bottom:6px;width:16px}
+#cgIrBar div{position:absolute;left:21px;right:1px;top:6px;bottom:6px}
+#cgIrBar span{position:absolute;right:0;transform:translateY(-50%)}
+#map.cg-ir-puro #cgIrStamp,#map.cg-ir-puro #cgIrBar{display:block}`;
+ document.head.appendChild(css);
+ const mapa=document.getElementById("map"),stamp=document.createElement("div"),bar=document.createElement("div");
+ stamp.id="cgIrStamp";bar.id="cgIrBar";
+ const n=BT_WN_PAL.length;
+ bar.innerHTML='<i style="background:linear-gradient(180deg,'+BT_WN_PAL.map((c,i)=>"rgb("+c+") "+(i/n*100)+"% "+((i+1)/n*100)+"%").join()+')"></i><div>'+
+  [40,30,20,10,0,-10,-20,-30,-40,-50,-60,-70,-80,-90].map(t=>'<span style="top:'+((50-t)/140*100)+'%">'+t+'</span>').join("")+'</div>';
+ mapa.append(stamp,bar);
+ window.cgIrCarimbo=ms=>{stamp.textContent="GOES19+HIMA9 IR: "+new Date(ms).toISOString().slice(0,16).replace("T","-").replace(":","")+" UTC";};
+ let linhas=null;
+ function puro(on){
+  mapa.classList.toggle("cg-ir-puro",on);
+  if(!on){if(linhas)map.removeLayer(linhas);return;}
+  if(!linhas){
+   const pane=map.getPane("cgWnLinhas")||map.createPane("cgWnLinhas");pane.style.zIndex=410;pane.style.pointerEvents="none";
+   const renderer=L.canvas({pane:"cgWnLinhas",padding:.3});
+   linhas=L.layerGroup();
+   ["coastline","admin_0_boundary_lines_land","admin_1_states_provinces_lines"].forEach(nome=>{
+    fetch("https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_50m_"+nome+".geojson")
+     .then(r=>{if(!r.ok)throw new Error(r.status);return r.json();})
+     .then(j=>L.geoJSON(j,{renderer,interactive:false,style:{color:"#000",weight:1,opacity:1,fill:false}}).addTo(linhas))
+     .catch(e=>console.warn("Divisas não carregaram:",nome,e));
+   });
+  }
+  linhas.addTo(map);
+ }
+ const prev=window.selectProduct;
+ window.selectProduct=function(p){
+   const wn=p==="ir_wn";window.btWn=wn;puro(wn);window.btWn=wn;
+  const r=prev.call(this,wn?"brightness":p);
+  box.classList.toggle("open",wn);
+  if(wn){
+   document.getElementById("btColorLegend")?.classList.remove("open");
+   document.querySelectorAll(".product").forEach(el=>el.classList.toggle("active",el.dataset.product==="ir_wn"));
+   document.getElementById("subtitle").textContent="GOES-19 + HIMAWARI-9 · IR BANDA 13 · NASA GIBS";
+  }
+  return r;
+ };
+})();
+</script>
+<style>
+.cg-a1 svg{overflow:visible}
+.cg-a1 .pano{transform-origin:0 0;animation:cgA1 var(--t) ease-in-out infinite alternate}
+@keyframes cgA1{from{transform:skewY(-14deg) scaleX(1)}to{transform:skewY(14deg) scaleX(.82)}}
+@media(prefers-reduced-motion:reduce){.cg-a1 .pano{animation:none}}
 </style>
 </body>
 </html>
