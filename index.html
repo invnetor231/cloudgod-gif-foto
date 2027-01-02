@@ -3,7 +3,7 @@
 
 <html lang="pt-BR">
 <head>
-<script>try{if(localStorage.getItem("cgPadraoRadar")!=="1"){localStorage.setItem("cgRadarPalette","apocs");localStorage.setItem("cgRadarPaletteOff","0");localStorage.setItem("cgDbzWeakLevel","100");localStorage.setItem("cgRadarTilt","8");localStorage.setItem("cgPadraoRadar","1");}}catch(e){}</script><style id="cg-boot">html{background:#000}html:not(.cg-pronto) body,html:not(.cg-pronto) body *{visibility:hidden!important}html:not(.cg-pronto)::after{content:"CARREGANDO…";position:fixed;inset:0;display:grid;place-items:center;color:#fff;font:700 13px sans-serif;letter-spacing:3px}</style>
+<script>try{if(localStorage.getItem("cgPadraoRadar")!=="1"){localStorage.setItem("cgRadarPalette","apocs");localStorage.setItem("cgRadarPaletteOff","0");localStorage.setItem("cgDbzWeakLevel","100");localStorage.setItem("cgRadarTilt","8");localStorage.setItem("cgPadraoRadar","1");}if(localStorage.getItem("cgPadraoMapa")!=="1"){localStorage.setItem("cgMapMode","cartodark");localStorage.setItem("cgPadraoMapa","1");}}catch(e){}</script><style id="cg-boot">html{background:#000}html:not(.cg-pronto) body,html:not(.cg-pronto) body *{visibility:hidden!important}html:not(.cg-pronto)::after{content:"CARREGANDO…";position:fixed;inset:0;display:grid;place-items:center;color:#fff;font:700 13px sans-serif;letter-spacing:3px}</style>
 <script>setTimeout(function(){document.documentElement.classList.add("cg-pronto")},12000)</script>
 <script>
 /* consultas de previsão sem modelo definido passam a usar o NOAA GFS (entregue pela API do Open-Meteo) */
@@ -1477,7 +1477,7 @@ window.cgCapesTabela=async tbody=>{
       <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>RES-GOD</strong><small>Resolução de radar bruto, igual à imagem de referência.</small><em style="margin-right:10px">RES: 340M</em><em>QUALIDADE: 3K</em></button>
     </div>
     <div class="startup-bottom-grid">
-      <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option><option value="cartodark">CARTO ESCURO</option></select></label>
+      <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option><option value="cartodark" selected>CARTO ESCURO</option></select></label>
       <div class="startup-engine-state"><span class="startup-engine-icon">⌁</span><div><b>MOTOR TURBO</b><small>Inicialização automática em segundo plano</small></div><i>ATIVO</i></div>
     </div>
     <div class="startup-actions startup-actions-v2">
@@ -1548,7 +1548,7 @@ html.cg-pane #cgAlerta,html.cg-pane #cgDock{display:none!important}
     <div class="cg-overview-date" id="cgDashboardDate">HORÁRIO LOCAL</div>
     <div class="cg-central-actions" aria-label="Mapa e conta">
       <label class="cg-central-map-label" for="cgDashboardMapMode">MAPA DO DASHBOARD CENTRAL</label>
-      <select id="cgDashboardMapMode" aria-label="Escolher mapa" onchange="setBaseMap(this.value)"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option><option value="cartodark">CARTO ESCURO</option></select>
+      <select id="cgDashboardMapMode" aria-label="Escolher mapa" onchange="setBaseMap(this.value)"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option><option value="cartodark" selected>CARTO ESCURO</option></select>
       <div class="cg-central-account-actions"><button type="button" class="secondary" onclick="cgToggleLivePanel(true)">ENTRAR</button><button type="button" class="primary" onclick="cgToggleLivePanel(true)">CRIAR CONTA</button></div>
     </div>
     <div class="cg-overview-live"><i></i> PAINEL CLOUDGOD</div>
@@ -8988,8 +8988,8 @@ L.ImageOverlay.include({getEvents:function(){return {zoom:this._reset,viewreset:
 {const criar=map.createPane;map.createPane=function(nome,pai){return criar.call(this,nome,pai||this.getPane("rotatePane"));};}
 
 
-let baseMapLayer=L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{
- attribution:"© OpenStreetMap contributors",
+let baseMapLayer=L.tileLayer("https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}.png?key=cb1_5po8_1_dd7098bffb99b4c90b998f16",{
+ attribution:"© OpenStreetMap contributors © CARTO",
  maxZoom:19
 }).addTo(map);
 
@@ -9237,7 +9237,7 @@ function cgSchedule3DOverlaySync(){
 }
 
 function setBaseMap(mode){
- mode=(mode==="esri"||mode==="street"||mode==="carto"||mode==="cartodark")?mode:"street";
+ mode=(mode==="esri"||mode==="street"||mode==="carto"||mode==="cartodark")?mode:"cartodark";
  const host=document.getElementById("map");
  const start=document.getElementById("startupMapMode");
  const dashboard=document.getElementById("cgDashboardMapMode");
@@ -11018,7 +11018,7 @@ function setRenderQuality(name){
  if(loopActive)startLoop();
 }
 function enterCloudgod(){
- const mode=document.getElementById("startupMapMode")?.value||"street";
+ const mode=document.getElementById("startupMapMode")?.value||"cartodark";
  setBaseMap(mode);
  document.getElementById("startupScreen").hidden=true;
  requestAnimationFrame(()=>map.invalidateSize({pan:false,animate:false}));
@@ -11026,9 +11026,9 @@ function enterCloudgod(){
 document.addEventListener("DOMContentLoaded",()=>{
  setRenderQuality("realgod");
  const startMap=document.getElementById("startupMapMode");
- let savedMap="street";
- try{savedMap=localStorage.getItem("cgMapMode")||"street";}catch(e){}
- if(!["esri","street","carto","cartodark"].includes(savedMap))savedMap="street";
+ let savedMap="cartodark";
+ try{savedMap=localStorage.getItem("cgMapMode")||"cartodark";}catch(e){}
+ if(!["esri","street","carto","cartodark"].includes(savedMap))savedMap="cartodark";
  if(startMap)startMap.value=savedMap;
  const dashboardMap=document.getElementById("cgDashboardMapMode");
  if(dashboardMap)dashboardMap.value=savedMap;
@@ -22917,7 +22917,7 @@ osm:{nome:"OSM",modo:"street"},
 claro:{nome:"CLARO",modo:"carto"},
 dark:{nome:"ESCURO",modo:"cartodark"}
 };
-function savedBase(){let m="street";try{m=localStorage.getItem("cgMapMode")||m;}catch(_){}return Object.keys(BASES).find(k=>BASES[k].modo===m)||"osm";}
+function savedBase(){let m="cartodark";try{m=localStorage.getItem("cgMapMode")||m;}catch(_){}return Object.keys(BASES).find(k=>BASES[k].modo===m)||"osm";}
 function setBase(id){
 const sub=document.getElementById("subtitle"),titulo=sub&&sub.textContent;
 setBaseMap(BASES[id].modo);
@@ -27077,6 +27077,8 @@ html body input[type=range]{filter:grayscale(1)!important}
 html body input[type=date]::-webkit-datetime-edit,html body input[type=date]::-webkit-datetime-edit *{color:#fff!important;-webkit-text-fill-color:#fff!important}
 html body input[type=range]:not(.leaflet-container,.leaflet-container *,#startupScreen,#startupScreen *,#map,#map *,aside.side,aside.side *,[class*="legend"],[class*="legend"] *,[class*="scale"],[class*="scale"] *,.dot){filter:grayscale(1)}
 html body input:not(.leaflet-container,.leaflet-container *,#startupScreen,#startupScreen *,#map,#map *,aside.side,aside.side *,[class*="legend"],[class*="legend"] *,[class*="scale"],[class*="scale"] *,.dot)::placeholder{color:#aaa!important;-webkit-text-fill-color:#aaa}
+/* legendas do menu: têm texto branco, então o fundo precisa ser preto */
+html body aside.side .bt-legend:not(#_){background:#000!important;border:1px solid #777!important}
 </style>
 <script id="cg-pronto">
 (function(){
@@ -27094,6 +27096,8 @@ html body input:not(.leaflet-container,.leaflet-container *,#startupScreen,#star
  let fila=new Set(),t=0;
  new MutationObserver(l=>{
   l.forEach(m=>m.addedNodes.forEach(n=>{if(n.nodeType===1&&!n.closest(FORA))fila.add(n)}));
+  /* caixa que estava vazia e recebeu conteúdo: repinta ela e quem está em volta */
+  l.forEach(m=>{if(m.addedNodes.length)for(let e=m.target;e&&e!==document.body;e=e.parentElement)fila.add(e)});
   if(fila.size&&!t)t=setTimeout(()=>{t=0;const f=fila;fila=new Set();f.forEach(n=>n.isConnected&&tudo(n))},150);
  }).observe(document.body,{childList:true,subtree:true});
  document.documentElement.classList.add("cg-pronto");
