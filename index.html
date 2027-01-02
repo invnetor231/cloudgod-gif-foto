@@ -22270,7 +22270,6 @@ html body .cg-irmas .render-preset strong{margin:0;font-size:12px!important;colo
 html body .cg-irmas .render-preset small{display:block!important;margin-top:2px;font-size:11px!important;color:inherit!important;-webkit-text-fill-color:currentColor}
 html body .cg-irmas .render-preset.selected:not(#_):not(#_){background:#fff!important;color:#000!important}
 html body.cg-irma #map img.leaflet-radar-raster:not(#_){image-rendering:pixelated!important;filter:none!important}
-html body.cg-irma #map .leaflet-cgIrmaDivisas-pane{filter:brightness(0) saturate(100%) invert(84%) sepia(68%) saturate(3000%) hue-rotate(127deg)}
 #cgIrmaLegenda{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1100;width:min(300px,72%);padding:4px 6px;background:#000;border:1px solid #fff;color:#fff;font:11px/1.35 monospace;pointer-events:none}
 #cgIrmaLegenda[hidden]{display:none}
 #cgIrmaLegenda i{display:block;height:10px;margin-top:2px}
@@ -22395,18 +22394,10 @@ html body.cg-irma #map .leaflet-cgIrmaDivisas-pane{filter:brightness(0) saturate
  window.cgQName=q=>{const k=String(q||"").toLowerCase();return eh(k)?IRMAS[k].nome:nomeAntes(q);};
 
  const legenda=document.createElement("div");legenda.id="cgIrmaLegenda";legenda.hidden=true;map.getContainer().appendChild(legenda);
- const pane=map.createPane("cgIrmaDivisas");pane.style.zIndex=430;pane.style.pointerEvents="none";
- const divisas=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{pane:"cgIrmaDivisas",maxZoom:19,attribution:"Tiles © Esri"});
  const grad="linear-gradient(90deg,"+FAIXAS.map(f=>"rgb("+f[2]+") "+((f[0]-7)/68*100).toFixed(1)+"%,rgb("+f[3]+") "+((f[1]-7)/68*100).toFixed(1)+"%").join(",")+")";
- let fundoEscondido=null;
  function visual(){
   const q=currentRenderQuality,ativo=eh(q)&&cgIsRefl();
   document.body.classList.toggle("cg-irma",ativo);
-  /* fundo preto como na referência: esconde só o mapa de base */
-  const base=typeof baseMapLayer!=="undefined"&&baseMapLayer.getContainer?baseMapLayer.getContainer():null;
-  if(fundoEscondido&&(!ativo||fundoEscondido!==base)){fundoEscondido.style.visibility="";fundoEscondido=null;map.getContainer().style.removeProperty("background");}
-  if(ativo&&base){base.style.visibility="hidden";fundoEscondido=base;map.getContainer().style.setProperty("background","#000","important");}
-  if(ativo&&!map.hasLayer(divisas))divisas.addTo(map);else if(!ativo&&map.hasLayer(divisas))map.removeLayer(divisas);
   legenda.hidden=!ativo;
   if(ativo&&legenda.dataset.q!==q){
    const m=IRMAS[q];legenda.dataset.q=q;
