@@ -1483,6 +1483,13 @@ window.cgCapesTabela=async tbody=>{
       <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><span class="preset-icon">✦</span><strong>REALGOD</strong><small>Ampliação suave, sem quadradinhos, com nitidez.</small><em style="margin-right:10px">RES: 290M</em><em>NITIDEZ: ATIVA</em></button>
       <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><span class="preset-icon">◈</span><strong>RES-GOD</strong><small>Resolução de radar bruto, igual à imagem de referência.</small><em style="margin-right:10px">RES: 340M</em><em>QUALIDADE: 3K</em></button>
     </div>
+<div class="cg-irmas-titulo">4 IRMÃS • NOVO</div>
+<div class="render-presets cg-irmas" id="cgIrmasInicio">
+<button type="button" class="render-preset" data-quality="miku" onclick="setRenderQuality('miku')"><strong>MIKUNAKANO √1</strong><small>0,25 km · 0,5°</small></button>
+<button type="button" class="render-preset" data-quality="nino" onclick="setRenderQuality('nino')"><strong>NINONAKANO π2</strong><small>0,25 km · 0,5°</small></button>
+<button type="button" class="render-preset" data-quality="itsuki" onclick="setRenderQuality('itsuki')"><strong>ITUSKI ×3</strong><small>1 km · 1°</small></button>
+<button type="button" class="render-preset" data-quality="gate4" onclick="setRenderQuality('gate4')"><strong>GATEMATE §4</strong><small>0,5 km · 1°</small></button>
+</div>
     <div class="startup-bottom-grid">
       <label class="startup-map-select" for="startupMapMode"><span>02 / MAPA INICIAL</span><select id="startupMapMode"><option value="esri">ESRI</option><option value="street">OPENSTREETMAP</option><option value="carto">CARTO CLARO</option><option value="cartodark" selected>CARTO ESCURO</option></select></label>
       <div class="startup-engine-state"><span class="startup-engine-icon">⌁</span><div><b>MOTOR TURBO</b><small>Inicialização automática em segundo plano</small></div><i>ATIVO</i></div>
@@ -2097,6 +2104,13 @@ html.cg-pane #cgAlerta,html.cg-pane #cgDock{display:none!important}
 <button class="render-preset selected" data-quality="realgod" onclick="setRenderQuality('realgod')"><strong>REALGOD</strong><small>Gates radiais finos, estilo hook echo.</small></button>
 <button class="render-preset" data-quality="superres" onclick="setRenderQuality('superres')"><strong>RES-GOD</strong><small>Contornos preenchidos, estilo modelo WRF.</small></button>
 
+</div>
+<div class="cg-irmas-titulo">4 IRMÃS • NOVO</div>
+<div class="render-presets cg-irmas" id="cgIrmasPainel">
+<button type="button" class="render-preset" data-quality="miku" onclick="setRenderQuality('miku')"><strong>MIKUNAKANO √1</strong><small>0,25 km · 0,5°</small></button>
+<button type="button" class="render-preset" data-quality="nino" onclick="setRenderQuality('nino')"><strong>NINONAKANO π2</strong><small>0,25 km · 0,5°</small></button>
+<button type="button" class="render-preset" data-quality="itsuki" onclick="setRenderQuality('itsuki')"><strong>ITUSKI ×3</strong><small>1 km · 1°</small></button>
+<button type="button" class="render-preset" data-quality="gate4" onclick="setRenderQuality('gate4')"><strong>GATEMATE §4</strong><small>0,5 km · 1°</small></button>
 </div>
 <div class="storm-panel">
 <strong>CLOUDGOD STORM · PALETA ÚNICA COM 200 TONS</strong>
@@ -8876,11 +8890,7 @@ Toque em qualquer local do mapa para medir a distância em linha reta a partir d
 <button class="secondary" onclick="requestLocation()">MINHA LOCALIZAÇÃO</button>
 </div>
 <div class="footer">SUBARU ZX · REDEMET/DECEA · NOAA GOES-19 ABI BAND 13 · OPENSTREETMAP</div>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js">
-// Inicializa o visualizador regional CPTEC sem interferir na REDEMET.
-document.addEventListener("DOMContentLoaded",()=>{cptecLoadStation();});
-
-</script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script id="cgPerfLeaflet">
 /* Desempenho: timers rápidos descansam com a aba escondida; o mapa carrega menos durante o zoom */
 (()=>{const si=window.setInterval.bind(window);
@@ -16273,6 +16283,7 @@ clearRadiosonde=function(){
 // CLOUDGOD · ÁREA SELECIONADA -> POP-UP FIXO COM MAPA + NUVENS 3D
 // ============================================
 (function initAreaCloud3D(){
+ if(!document.getElementById("cloud3dModal"))return;
  if(typeof THREE==="undefined" || !window.L || !map){
   console.error("CLOUDGOD 3D: dependências ausentes", {THREE:typeof THREE, Leaflet:typeof L});
   return;
@@ -22250,6 +22261,163 @@ self.onmessage=async function(e){
  window.cgWorkerPoolInfo=()=>({supported:supported,broken:broken,workers:pool.length,queued:queue.length});
 })();
 </script>
+<!-- 4 IRMÃS: motores de imagem com gates polares e a paleta da imagem de referência -->
+<style id="cg-irmas-css">
+.cg-irmas-titulo{margin:12px 0 6px;font:900 11px system-ui,Arial,sans-serif;letter-spacing:.14em;color:#fff}
+html body .cg-irmas.render-presets{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:6px!important;border:0!important;border-radius:0!important;overflow:visible}
+html body .cg-irmas .render-preset{display:flex!important;flex-direction:column;align-items:center;justify-content:center;width:auto!important;min-width:0;min-height:50px!important;margin:0;padding:6px 4px!important;border:1px solid #777!important;border-radius:10px!important;background:#000;color:#fff;text-align:center!important;cursor:pointer}
+html body .cg-irmas .render-preset strong{margin:0;font-size:12px!important;color:inherit!important;-webkit-text-fill-color:currentColor;white-space:nowrap}
+html body .cg-irmas .render-preset small{display:block!important;margin-top:2px;font-size:11px!important;color:inherit!important;-webkit-text-fill-color:currentColor}
+html body .cg-irmas .render-preset.selected:not(#_):not(#_){background:#fff!important;color:#000!important}
+html body.cg-irma #map img.leaflet-radar-raster:not(#_){image-rendering:pixelated!important;filter:none!important}
+html body.cg-irma #map .leaflet-cgIrmaDivisas-pane{filter:brightness(0) saturate(100%) invert(84%) sepia(68%) saturate(3000%) hue-rotate(127deg)}
+#cgIrmaLegenda{position:absolute;top:8px;left:50%;transform:translateX(-50%);z-index:1100;width:min(300px,72%);padding:4px 6px;background:#000;border:1px solid #fff;color:#fff;font:11px/1.35 monospace;pointer-events:none}
+#cgIrmaLegenda[hidden]{display:none}
+#cgIrmaLegenda i{display:block;height:10px;margin-top:2px}
+#cgIrmaLegenda span{position:relative;display:block;height:13px}
+#cgIrmaLegenda b{position:absolute;transform:translateX(-50%);font-weight:400}
+</style>
+<script id="cg-irmas-js">
+(function(){
+ "use strict";
+ if(!window.map||!window.L||typeof window.setRenderQuality!=="function")return;
+ const IRMAS={
+  miku:{nome:"MIKUNAKANO √1",gateKm:.25,azDeg:.5},
+  nino:{nome:"NINONAKANO π2",gateKm:.25,azDeg:.5},
+  itsuki:{nome:"ITUSKI ×3",gateKm:1,azDeg:1},
+  gate4:{nome:"GATEMATE §4",gateKm:.5,azDeg:1}
+ };
+ const eh=q=>Object.prototype.hasOwnProperty.call(IRMAS,q);
+ /* cores medidas na barra da imagem de referência: [de, até, cor inicial, cor final] */
+ const FAIXAS=[[7,20,[47,214,241],[5,8,164]],[20,35,[3,255,3],[2,104,2]],[35,50,[255,247,10],[255,109,4]],[50,60,[255,0,0],[127,0,0]],[60,65,[255,204,255],[252,19,255]],[65,70,[120,255,250],[14,24,171]],[70,75,[255,250,254],[47,46,47]]];
+
+ /* função pura: roda no worker (ou na página, se não houver worker) */
+ function desenhar(src,w,h,o){
+  const dbz=new Float32Array(w*h),memo=new Map();
+  for(let i=0;i<w*h;i++){
+   const p=i*4;if(src[p+3]<40){dbz[i]=NaN;continue;}
+   const k=src[p]<<16|src[p+1]<<8|src[p+2];let v=memo.get(k);
+   if(v===undefined){v=cgEstDbz(src[p],src[p+1],src[p+2]);v=v==null?NaN:v;memo.set(k,v);}
+   dbz[i]=v;
+  }
+  const lut=new Uint8Array(751*4);
+  for(let n=0;n<751;n++){
+   const v=n/10;let f=null;for(const x of o.faixas)if(v>=x[0])f=x;
+   if(!f)continue;
+   const t=Math.min(1,(v-f[0])/(f[1]-f[0]-.5));
+   for(let c=0;c<3;c++)lut[n*4+c]=Math.round(f[2][c]+(f[3][c]-f[2][c])*t);
+   lut[n*4+3]=255;
+  }
+  const quadrado=w/h>.8&&w/h<1.25,polar=o.polar&&quadrado;
+  const kmpx=o.spanKm/w;
+  const ow=polar?Math.round(Math.max(w,Math.min(o.maxSide,Math.max(w*2,o.spanKm/o.gateKm*1.2)))):w;
+  const oh=polar?Math.round(h*ow/w):h;
+  const out=new Uint8ClampedArray(ow*oh*4),rad=Math.PI/180;
+  for(let y=0,q=0;y<oh;y++)for(let x=0;x<ow;x++,q+=4){
+   let sx=(x+.5)*w/ow,sy=(y+.5)*h/oh;
+   if(polar){
+    const dx=sx-w/2,dy=sy-h/2;
+    const r=(Math.floor(Math.sqrt(dx*dx+dy*dy)*kmpx/o.gateKm)+.5)*o.gateKm/kmpx;
+    const a=(Math.floor(Math.atan2(dx,-dy)/rad/o.azDeg)+.5)*o.azDeg*rad;
+    sx=w/2+r*Math.sin(a);sy=h/2-r*Math.cos(a);
+   }
+   const nx=Math.floor(sx),ny=Math.floor(sy);
+   if(nx<0||ny<0||nx>=w||ny>=h)continue;
+   const perto=dbz[ny*w+nx];
+   if(perto!==perto){ /* cinza, texto ou vazio: mantém o original */
+    const p=(ny*w+nx)*4;out[q]=src[p];out[q+1]=src[p+1];out[q+2]=src[p+2];out[q+3]=src[p+3];continue;
+   }
+   /* interpola o valor (dBZ), não a cor */
+   const fx=sx-.5,fy=sy-.5,x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0;
+   let soma=0,peso=0;
+   for(let j=0;j<2;j++)for(let i=0;i<2;i++){
+    const X=x0+i,Y=y0+j;if(X<0||Y<0||X>=w||Y>=h)continue;
+    const v=dbz[Y*w+X];if(v!==v)continue;
+    const p=(i?tx:1-tx)*(j?ty:1-ty);soma+=v*p;peso+=p;
+   }
+   const n=Math.max(0,Math.min(750,Math.round((o.interp&&peso?soma/peso:perto)*10)))*4; /* 0,5 e 1 km: gate chapado */
+   out[q]=lut[n];out[q+1]=lut[n+1];out[q+2]=lut[n+2];out[q+3]=lut[n+3];
+  }
+  return{dados:out,w:ow,h:oh};
+ }
+
+ let worker=null,seq=0;const fila=new Map();
+ function criarWorker(){
+  const codigo="const CG_PAL_SRC="+JSON.stringify(CG_PAL_SRC)+";\n"+cgHueToDbz.toString()+"\n"+cgEstDbz.toString()+"\n"+desenhar.toString()+
+  ";self.onmessage=async e=>{const m=e.data;try{const b=await createImageBitmap(await (await fetch(m.url,{mode:'cors',credentials:'omit'})).blob());const c=new OffscreenCanvas(b.width,b.height),g=c.getContext('2d');g.drawImage(b,0,0);const d=g.getImageData(0,0,c.width,c.height).data;const r=desenhar(d,c.width,c.height,m.o);const s=new OffscreenCanvas(r.w,r.h);s.getContext('2d').putImageData(new ImageData(r.dados,r.w,r.h),0,0);self.postMessage({id:m.id,blob:await s.convertToBlob({type:'image/png'})});}catch(x){self.postMessage({id:m.id,erro:String(x&&x.message||x)});}}";
+  const w=new Worker(URL.createObjectURL(new Blob([codigo],{type:"text/javascript"})));
+  w.onmessage=e=>{const j=fila.get(e.data.id);if(!j)return;fila.delete(e.data.id);clearTimeout(j.t);e.data.erro?j.no(new Error(e.data.erro)):j.ok(URL.createObjectURL(e.data.blob));};
+  w.onerror=()=>{fila.forEach(j=>{clearTimeout(j.t);j.no(new Error("worker"));});fila.clear();worker=false;};
+  return w;
+ }
+ function naPagina(url,o){
+  return new Promise((ok,no)=>{
+   const im=new Image();im.crossOrigin="anonymous";im.onerror=()=>no(new Error("imagem"));
+   im.onload=()=>{try{
+    const c=document.createElement("canvas");c.width=im.naturalWidth;c.height=im.naturalHeight;
+    const g=c.getContext("2d");g.drawImage(im,0,0);
+    const r=desenhar(g.getImageData(0,0,c.width,c.height).data,c.width,c.height,o);
+    c.width=r.w;c.height=r.h;c.getContext("2d").putImageData(new ImageData(r.dados,r.w,r.h),0,0);
+    c.toBlob(b=>b?ok(URL.createObjectURL(b)):no(new Error("png")),"image/png");
+   }catch(e){no(e);}};
+   im.src=url;
+  });
+ }
+ /* diâmetro da imagem em km, para o gate ter o tamanho certo */
+ function diametroKm(){
+  try{
+   if(/^cptec/.test(currentProduct)){const r=CPTEC_RADAR_CONFIG[cptecRadarActiveKey];if(r&&r.rangeKm)return r.rangeKm*2;}
+   const l=(frames[currentFrame].images||[]).map(im=>{const b=radarDisplayBounds(im.bounds);return (b[1][1]-b[0][1])*111.32*Math.cos((b[0][0]+b[1][0])*Math.PI/360);}).filter(v=>v>50&&v<1500).sort((a,b)=>a-b);
+   if(l.length)return l[l.length>>1];
+  }catch(e){}
+  return 500;
+ }
+ function processar(url,q){
+  if(!cgIsRefl())return Promise.resolve(url); /* velocidade e satélite não são dBZ */
+  const m=IRMAS[q],abs=new URL(url,location.href).href;
+  const o={faixas:FAIXAS,gateKm:m.gateKm,azDeg:m.azDeg,interp:m.gateKm<.5,spanKm:diametroKm(),maxSide:window.cgFraco?1400:2200,
+   polar:!/mosaic|todas_fontes|simepar/i.test(String(currentProduct))&&!/[?&]bbox=/i.test(abs)};
+  if(worker===null){try{worker=typeof OffscreenCanvas==="function"?criarWorker():false;}catch(e){worker=false;}}
+  if(!worker)return naPagina(abs,o);
+  return new Promise((ok,no)=>{const id=++seq,t=setTimeout(()=>{fila.delete(id);no(new Error("tempo esgotado"));},45000);fila.set(id,{ok,no,t});worker.postMessage({id,url:abs,o});});
+ }
+
+ Object.keys(IRMAS).forEach(k=>{
+  const m=IRMAS[k];
+  RENDER_PROFILES[k]={className:"render-smooth",speed:800,description:m.nome+" — gates de "+String(m.gateKm).replace(".",",")+" km × "+String(m.azDeg).replace(".",",")+"°"};
+  RASTER_QUALITY[k]={mode:"irma"};
+ });
+ const processarAntes=window.cgProcessRasterFrom;
+ window.cgProcessRasterFrom=function(url,q,prio){return eh(q)?processar(url,q):processarAntes.call(this,url,q,prio);};
+ const paletaAntes=window.cgPalEff;
+ window.cgPalEff=()=>eh(currentRenderQuality)?"orig":paletaAntes();
+ const nomeAntes=window.cgQName;
+ window.cgQName=q=>{const k=String(q||"").toLowerCase();return eh(k)?IRMAS[k].nome:nomeAntes(q);};
+
+ const legenda=document.createElement("div");legenda.id="cgIrmaLegenda";legenda.hidden=true;map.getContainer().appendChild(legenda);
+ const pane=map.createPane("cgIrmaDivisas");pane.style.zIndex=430;pane.style.pointerEvents="none";
+ const divisas=L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",{pane:"cgIrmaDivisas",maxZoom:19,attribution:"Tiles © Esri"});
+ const grad="linear-gradient(90deg,"+FAIXAS.map(f=>"rgb("+f[2]+") "+((f[0]-7)/68*100).toFixed(1)+"%,rgb("+f[3]+") "+((f[1]-7)/68*100).toFixed(1)+"%").join(",")+")";
+ let fundoEscondido=null;
+ function visual(){
+  const q=currentRenderQuality,ativo=eh(q)&&cgIsRefl();
+  document.body.classList.toggle("cg-irma",ativo);
+  /* fundo preto como na referência: esconde só o mapa de base */
+  const base=typeof baseMapLayer!=="undefined"&&baseMapLayer.getContainer?baseMapLayer.getContainer():null;
+  if(fundoEscondido&&(!ativo||fundoEscondido!==base)){fundoEscondido.style.visibility="";fundoEscondido=null;map.getContainer().style.removeProperty("background");}
+  if(ativo&&base){base.style.visibility="hidden";fundoEscondido=base;map.getContainer().style.setProperty("background","#000","important");}
+  if(ativo&&!map.hasLayer(divisas))divisas.addTo(map);else if(!ativo&&map.hasLayer(divisas))map.removeLayer(divisas);
+  legenda.hidden=!ativo;
+  if(ativo&&legenda.dataset.q!==q){
+   const m=IRMAS[q];legenda.dataset.q=q;
+   legenda.innerHTML=m.nome+"<br>"+String(m.gateKm).replace(".",",")+" km × "+String(m.azDeg).replace(".",",")+"° · dBZ estimado<i style='background:"+grad+"'></i><span>"+[10,20,30,40,50,60,70].map(v=>"<b style='left:"+((v-7)/68*100)+"%'>"+v+"</b>").join("")+"</span>";
+  }
+ }
+ const trocarAntes=window.setRenderQuality;
+ window.setRenderQuality=function(q){const r=trocarAntes.apply(this,arguments);visual();return r;};
+ setInterval(visual,700); /* acompanha troca de produto e de mapa */
+})();
+</script>
 <style id="cgCompassCss">
 .cg-cp-btn a{font-size:18px!important;line-height:30px!important;text-align:center;text-decoration:none}
 .cg-cp-panel{position:absolute;left:10px;bottom:30px;z-index:1200;width:min(310px,calc(100% - 20px));max-height:calc(100% - 80px);overflow:auto;background:rgba(254,255,255,0.96);border:1px solid #bfd3f7;border-radius:16px;color:#0a1a3f;padding:12px;font:12px/1.4 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.55);display:none}
@@ -22619,7 +22787,7 @@ body.economy #economyMenu{position:fixed;left:10px;right:auto;top:calc(62px + en
  const act={
   exit:()=>toggleEconomy(),menu:()=>toggleEconomyMenu(),split:()=>cgSplitToggle(),chat:()=>cgOpenPublicChat(),
   avisos:()=>cgToggleAvisos(),loc:()=>requestLocation(),live:()=>refreshRadar(),
-  png:()=>{const b=[...document.querySelectorAll("button")].find(e=>!eco.contains(e)&&/PNG/i.test(e.textContent));if(b)b.click();},
+  png:async()=>{try{downloadBlob(await canvasToBlob(await renderMapCanvas(2)),"CLOUDGOD_radar.png");}catch(err){alert("Não foi possível salvar a imagem: "+err.message);}},
   prev:()=>previousFrame(),next:()=>nextFrame(),play:()=>loopActive?pauseLoop():startLoop(),
   speed:()=>{const s=$("speed");s.selectedIndex=(s.selectedIndex+1)%s.options.length;s.dispatchEvent(new Event("change"));},
   sr:()=>{if(currentRenderQuality!=="superres"){before=currentRenderQuality;setRenderQuality("superres");}else setRenderQuality(before);}
@@ -28596,6 +28764,92 @@ button,a,[role=button]{touch-action:manipulation}
 .cg-a1 .pano{transform-origin:0 0;animation:cgA1 var(--t) ease-in-out infinite alternate}
 @keyframes cgA1{from{transform:skewY(-14deg) scaleX(1)}to{transform:skewY(14deg) scaleX(.82)}}
 @media(prefers-reduced-motion:reduce){.cg-a1 .pano{animation:none}}
+</style>
+<style id="cg-refino">
+/* ===== CLOUDGOD · REFINO VISUAL =====
+   Mantém o preto e branco. Só acabamento: alinhamento, legibilidade e toque.
+   Fica por último para vencer as camadas anteriores; apague este bloco para desfazer. */
+:root{--cgr-borda:#333;--cgr-borda-forte:#666;--cgr-raio:14px;--cgr-raio-p:10px;--cgr-gutter:clamp(10px,1.6vw,22px)}
+
+/* foco visível para teclado, e resposta ao passar o mouse */
+html body :is(button,a,input,select,textarea,summary,[role=button]):not(#_):not(#_):focus-visible{outline:2px solid #fff!important;outline-offset:2px}
+#startupScreen :is(#cg32Go,.render-preset.selected):focus-visible{outline-color:#60a5fa!important}
+@media(hover:hover){
+  html body :is(.cg-shortcut,.cg-tab-btn:not(.active),.cg-nowcasting-card button:not(.primary)):not(#_):not(#_):hover{border-color:#fff!important}
+}
+html body button:disabled{opacity:.45;cursor:not-allowed}
+
+/* cabeçalho: logos sempre redondos e subtítulo compacto */
+html body header .brand .logo:not(#_){flex:0 0 46px!important;width:46px!important;height:46px!important;min-width:46px;border-radius:50%;overflow:hidden;padding:0}
+html body header .brand .logo img:not(#_){width:100%!important;height:100%!important;object-fit:cover;border-radius:50%}
+html body header .brand>div:last-child{min-width:0}
+html body header .brand small:not(#_){display:block;line-height:1.45!important;letter-spacing:.08em!important;font-size:10px!important}
+
+/* busca de local: uma caixa só */
+html body #cgPlaceSearchInput:not(#_):not(#_){border:0!important;background:transparent!important;box-shadow:none!important;min-width:0}
+html body .cg-place-search-row:not(#_):not(#_):focus-within{border-color:#fff!important}
+
+/* blocos de baixo: alinhados com o restante da página, sem borda dupla */
+html body :is(#cgTempModule,#cgNowcastingModule,#cgCptecNowcastModule):not(#_):not(#_){box-sizing:border-box;border:0!important;padding-left:var(--cgr-gutter)!important;padding-right:var(--cgr-gutter)!important}
+html body .cg-nowcasting>.cg-nowcasting-card:not(#_):not(#_){border:1px solid var(--cgr-borda)!important;border-radius:var(--cgr-raio)!important;overflow:hidden}
+
+/* calculadora: respiro interno e campos de mesma altura */
+html body #cgNowcastingModule .cg-raincalc-grid:not(#_){padding:0 16px;gap:14px}
+html body #cgNowcastingModule .cg-raincalc-grid label:not(#_){min-width:0;gap:6px;margin:0}
+html body #cgNowcastingModule .cg-raincalc-grid input:not(#_){box-sizing:border-box;width:100%;min-height:44px;font-size:15px}
+html body #cgNowcastingModule :is(#cgRainCalcButton,.cg-raincalc-result):not(#_){box-sizing:border-box;width:calc(100% - 32px)!important;margin-left:16px!important;margin-right:16px!important}
+html body #cgNowcastingModule #cgRainCalcButton:not(#_){min-height:48px}
+html body #cgNowcastingModule :is(#cgCalToggle,#cgCalInfo):not(#_){margin-left:16px!important}
+html body #cgNowcastingModule #cgCalInfo:not(#_){font-size:13px}
+
+/* galeria: fundo preto em vez das tarjas brancas */
+html body .cg-product-gallery :is(.cg-product-tile,.cg-product-image-wrap,.cg-product-tile-info):not(#_):not(#_){background:#000!important}
+html body .cg-product-gallery .cg-product-image-wrap img:not(#_){object-fit:contain}
+html body .cg-product-gallery .cg-product-tile-info:not(#_){border-top:1px solid var(--cgr-borda)!important}
+
+/* textos miúdos */
+html body :is(.cg-nowcasting-card,.cg-product-gallery) :is(small,.cg-nowcasting-foot,.cg-nowcasting-foot *):not(#_){font-size:11px!important;line-height:1.5}
+#startupScreen :is(.startup-version,.startup-section-head span,.startup-map-select>span,.startup-engine-state small,.startup-actions p,.startup-footer span){font-size:11px!important;line-height:1.5}
+#startupScreen .startup-actions p{color:#bbb!important}
+
+/* tela inicial: cantos iguais e cartões de layout sem vãos */
+#startupScreen .startup-card :is(.startup-map-select,.startup-engine-state,#cgLayout label,#cgPular){border-radius:var(--cgr-raio-p)!important}
+#startupScreen #cg32Go{border-radius:var(--cgr-raio-p)!important;min-height:52px}
+#startupScreen #startupPresets{border-radius:var(--cgr-raio-p)!important}
+#startupScreen #cgLayout label{margin:0}
+#startupScreen #cgLayout label:has(input:checked){border:2px solid #fff!important}
+
+/* menu lateral: botões de animação sem quebrar o texto */
+html body aside.side .loop button:not(#_){white-space:nowrap;min-height:40px;padding-left:4px;padding-right:4px;font-size:11px}
+
+/* toque confortável no celular */
+@media(pointer:coarse),(max-width:700px){
+  html body :is(.cg-shortcut,.cg-tab-btn,#cgPlaceSearchButton,.cg-cptec-radar-links a):not(#_){min-height:44px}
+}
+@media(max-width:700px){
+  html body #cgNowcastingModule .cg-raincalc-grid:not(#_){grid-template-columns:1fr 1fr}
+  html body .cg-product-gallery-head span:not(#_){display:none}
+}
+@media(max-width:420px){
+  html body #cgNowcastingModule .cg-raincalc-grid:not(#_){grid-template-columns:1fr}
+}
+
+/* galeria: sem véu branco sobre a imagem e sem faixas atrás do texto */
+html body .cg-product-gallery .cg-product-image-wrap:not(#_):not(#_)::after{display:none!important}
+html body .cg-product-gallery .cg-product-tile-info :is(strong,small):not(#_):not(#_){background:transparent!important;color:#fff!important;-webkit-text-fill-color:#fff}
+
+/* campo de data legível no fundo preto */
+html body aside.side input[type=date]:not(#_){color-scheme:dark}
+html body aside.side input[type=date]:not(#_)::-webkit-datetime-edit,html body aside.side input[type=date]:not(#_)::-webkit-datetime-edit *{color:#fff!important;-webkit-text-fill-color:#fff!important}
+@media(max-width:420px){
+  html body header .brand h1:not(#_){letter-spacing:.08em!important}
+  html body header .brand small:not(#_){letter-spacing:.02em!important}
+}
+html body aside.side input[type=date]:not(#_):not(#_)::-webkit-datetime-edit-month-field,
+html body aside.side input[type=date]:not(#_):not(#_)::-webkit-datetime-edit-day-field,
+html body aside.side input[type=date]:not(#_):not(#_)::-webkit-datetime-edit-year-field,
+html body aside.side input[type=date]:not(#_):not(#_)::-webkit-datetime-edit-text{color:#fff!important;-webkit-text-fill-color:#fff!important}
+html body img.cg-product-image:not(#_):not(#_){background:#000!important}
 </style>
 </body>
 </html>
